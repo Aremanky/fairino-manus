@@ -262,3 +262,7 @@ clave_web.txt
 
 # cuRobo (lo instala arrancar_nivel6.sh)
 externos/
+
+# Modelo YOLO de herramientas: sí va al repo
+!yolo_herramientas/modelos/
+!yolo_herramientas/modelos/*.pt

@@ -16,8 +16,22 @@ protobuf==4.25.8              # la que necesita mediapipe 0.10.14
 opencv-contrib-python==4.8.1.78   # SOLO la versión contrib (trae cv2.aruco). No instaléis también
                                   # opencv-python: se pisan y puede desaparecer cv2.aruco.
 
-# IA (ACT)
-torch
+# IA (ACT) y YOLO: PyTorch para la RTX 5080 (driver 580 = CUDA 13.0), torch y torchvision SIEMPRE en pareja
+# y del índice cu130. Sin versión fija, «torch» llegó a actualizarse solo a 2.15+cu132, para el que aún no
+# hay torchvision (y sin torchvision no arranca ultralytics).
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+
+# YOLO de herramientas (yolo_herramientas/modelos/*.pt) dentro de venv_nivel6: aquí solo sus dependencias.
+# El paquete «ultralytics» NO va en este archivo: pide opencv-python, que pisa opencv-contrib-python y se
+# lleva cv2.aruco. Lo instala ./arrancar_nivel6.sh con --no-deps (versión en ULTRALYTICS_VERSION).
+ultralytics-thop==2.2.5
+polars==2.2.0
+psutil==7.2.2
+nvidia-ml-py==13.615.71
+pillow
+requests
 
 # Hardware: OrcaHand (Dynamixel), sensores táctiles, pedal, FR5, guante MANUS
 dynamixel-sdk==3.8.4
@@ -41,3 +55,4 @@ pytest==7.4.4
 #    PyPI NO es el de NVIDIA (es un paquete vacío de otra persona): con él, «import curobo» funcionaba y el de
 #    verdad no llegaba a instalarse.
 #  · toppra (opcional): tramos articulares del modo autónomo.
+#  · ultralytics (YOLO): con --no-deps, por lo de opencv (ver arriba).

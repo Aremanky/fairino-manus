@@ -5,7 +5,8 @@
 #  no se toca):
 #    0. calibraciones de antes del 24-nov que sigan en la raíz → calibraciones/datos/;
 #    1. submódulo de los táctiles (orca_core_touch);
-#    2. entorno virtual venv_nivel6 (Python 3.12) con requirements.txt (se vuelve a pasar si cambia);
+#    2. entorno virtual venv_nivel6 (Python 3.12) con requirements.txt (se vuelve a pasar si cambia)
+#       y ultralytics (YOLO) con --no-deps;
 #    3. cuRobo V2 (NVIDIA): PyTorch para la GPU (RTX 5080, sm_120), cuRobo en ./externos/curobo
 #       (versión fija) y la configuración del robot (curobo_fr5/fr5_orca.yml);
 #    4. TOPP-RA (tramos articulares del modo autónomo).
@@ -28,6 +29,8 @@ SELLO="$VENV/.requirements.sha256"          # requirements.txt con el que se ins
 CUROBO_COMMIT="824f063"                     # NVlabs/curobo main del 16-nov-2026 (la API que usa curobo_fr5/)
 CUROBO_DIR="externos/curobo"
 TORCH_INDEX="https://download.pytorch.org/whl/cu130"   # driver 580 = CUDA 13.0
+TORCH_PAREJA=("torch==2.14.1+cu130" "torchvision==0.29.1+cu130")   # las mismas que requirements.txt
+ULTRALYTICS_VERSION="8.4.222"               # YOLO; se instala con --no-deps (ver requirements.txt)
 YML="curobo_fr5/fr5_orca.yml"
 MJCF="fairino_description/mjcf/fairino_mjcf.xml"
 
@@ -157,6 +160,30 @@ else
     fi
 fi
 
+# ─────────────────────────────── 2b. Ultralytics (YOLO) ───────────────────────────────
+# Con --no-deps: sus dependencias ya vienen en requirements.txt, salvo opencv-python, que NO se instala
+# (pisaría opencv-contrib-python y desaparecería cv2.aruco; ultralytics funciona igual con la contrib).
+if [ -x "$PY" ]; then
+    echo "2b) Ultralytics (YOLO de herramientas)"
+    UV="$("$PY" -c 'import importlib.metadata as m; print(m.version("ultralytics"))' 2>/dev/null || echo no)"
+    if [ "$UV" = "$ULTRALYTICS_VERSION" ]; then
+        ok "ultralytics $UV"
+    elif [ $COMPROBAR -eq 1 ]; then
+        mal "ultralytics: hay «$UV», se espera $ULTRALYTICS_VERSION"; FALTA+=("ultralytics")
+    else
+        echo "   🔧 ultralytics ($UV → $ULTRALYTICS_VERSION), sin dependencias…"
+        if "$PY" -m pip install --no-deps "ultralytics==$ULTRALYTICS_VERSION"; then ok "ultralytics $ULTRALYTICS_VERSION"
+        else aviso "no se ha podido instalar ultralytics (sin YOLO de herramientas)"; AVISOS+=("ultralytics"); fi
+    fi
+    if "$PY" -c 'import cv2, sys; sys.exit(0 if hasattr(cv2, "aruco") else 1)' 2>/dev/null; then
+        ok "OpenCV con cv2.aruco"
+    else
+        mal "cv2.aruco no está: se ha colado opencv-python. Arreglo: $PY -m pip uninstall -y opencv-python \
+opencv-python-headless && $PY -m pip install --force-reinstall --no-deps opencv-contrib-python==4.8.1.78"
+        AVISOS+=("opencv sin aruco")
+    fi
+fi
+
 # ─────────────────────────────── 3 y 4. cuRobo y TOPP-RA ───────────────────────────────
 if [ -x "$PY" ]; then
     echo "🐍 $("$PY" -c 'import sys; print(sys.executable, sys.version.split()[0])')"
@@ -176,7 +203,7 @@ if [ -x "$PY" ]; then
             mal "PyTorch no está o no trae kernels para esta GPU ($(campo torch 2))"; FALTA+=("torch")
         else
             echo "   🔧 PyTorch no está o no trae kernels para esta GPU ($(campo torch 2)): PyTorch con CUDA 13.0…"
-            if "$PY" -m pip install --upgrade torch torchvision --index-url "$TORCH_INDEX"; then
+            if "$PY" -m pip install "${TORCH_PAREJA[@]}" --index-url "$TORCH_INDEX"; then
                 ESTADO="$(estado_python)"
             fi
             if [ "$(campo torch 2)" = "ok" ]; then ok "PyTorch $(campo torch 3)"; PROBAR_CUROBO=1
