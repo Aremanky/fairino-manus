@@ -1455,6 +1455,29 @@ AUTONOMO_MAPA_HALO_PELOTA = dict(factor=1.5, extra_px=2, delante=0.02, detras=0.
 AUTONOMO_HERRAMIENTAS_N_ESTABLE = 5      # imágenes seguidas antes de darla por buena
 AUTONOMO_HERRAMIENTAS_OLVIDO_S  = 2.0    # sin verla este tiempo → deja de aparecer
 
+# ── HERRAMIENTAS SIN MARCADORES con YOLO (30-nov, paso 12) — skill_shield/autonomo/herramientas_yolo.py ──
+# El YOLO de segmentación entrenado con yolo_herramientas/ (va en el repo: yolo_herramientas/modelos/) detecta cada
+# herramienta y su MANGO en la cámara; con la profundidad salen su punto de agarre (centro del mango), su eje largo y
+# su tamaño en el mundo. Aparecen en la lista de la web como cualquier herramienta (tipo «herramienta», ids desde 500)
+# y la Tarea las usa igual: la mano llega DESDE ARRIBA al mango (el agarre de verdad todavía se finge). Los puntos de
+# uso y de dejada siguen siendo los marcadores ArUco. Necesita ultralytics en venv_nivel6 (./arrancar_nivel6.sh).
+# Probarlo solo, sin robot:  python -m skill_shield.autonomo.herramientas_yolo
+AUTONOMO_YOLO = True
+AUTONOMO_YOLO_MODELO = "yolo_herramientas/modelos/herramientas_obra_v1.pt"
+AUTONOMO_YOLO_ROLES = ("cabeza",)        # en qué cámaras: "cabeza" y/o "a" (la de la mesa)
+AUTONOMO_YOLO_CONF = 0.5                 # confianza mínima de una herramienta
+AUTONOMO_YOLO_CONF_CLASE = {"taladro": 0.8}   # por clase (la mano salía como «taladro» a 0,73)
+AUTONOMO_YOLO_CLASES_IGNORAR = ()        # p. ej. ("cincel", "cuter"): las que casi no tenían fotos al entrenar
+AUTONOMO_YOLO_CLASE_MANGO = "mango"
+AUTONOMO_YOLO_IMGSZ = 960                # el tamaño con el que se entrenó
+AUTONOMO_YOLO_HZ = 10.0                  # imágenes por segundo como mucho (en su hilo: el vídeo no se frena)
+AUTONOMO_YOLO_DIST_MAX = 1.6             # m: la profundidad más allá no se usa (y sin ella no hay herramienta)
+AUTONOMO_YOLO_MIN_PX = 150               # máscaras más pequeñas, fuera (ruido, herramientas muy lejos)
+AUTONOMO_YOLO_N_ESTABLE = 5              # imágenes seguidas antes de darla por buena (los falsos positivos parpadean)
+AUTONOMO_YOLO_OLVIDO_S = 1.5             # sin verla este tiempo → deja de aparecer
+AUTONOMO_YOLO_SALTO_M = 0.10             # más que esto entre dos imágenes = otra herramienta
+AUTONOMO_YOLO_DISPOSITIVO = None         # None = la GPU si la hay · "cpu" · 0
+
 # ── PELOTAS (11-nov): por color + profundidad, sin marcadores — skill_shield/autonomo/pelotas.py ──
 # Cada pelota: rangos HSV de OpenCV (H 0-179, S y V 0-255; el rojo necesita dos, da la vuelta) y,
 # si se sabe, su diámetro en m (descarta lo que tenga el mismo color pero otro tamaño; None = de 3 a

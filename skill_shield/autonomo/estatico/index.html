@@ -609,7 +609,8 @@ function pintarHerramientas(hd, vivo){
       const xyz = T ? `(${T[0][3].toFixed(2)}, ${T[1][3].toFixed(2)}, ${T[2][3].toFixed(2)}) m` : "";
       sub = (h.estable ? "estable" : "buscando…") + ` · a ${h.distancia_m.toFixed(2)} m` +
             (h.T_mundo ? ` · ${xyz}` : " · sin calibrar") + (h.estereo ? "" : " · sin estéreo") +
-            (h.diametro_m ? ` · Ø ${(h.diametro_m*100).toFixed(1)} cm` : "");
+            (h.diametro_m ? ` · Ø ${(h.diametro_m*100).toFixed(1)} cm` : "") +
+            (h.fuente === "yolo" ? ` · YOLO ${Math.round(100*h.confianza)} %` + (h.con_mango ? "" : " · sin mango") : "");
     }
     el.querySelector("span").textContent = sub;
     const b = el.querySelector(".btn-elegir");

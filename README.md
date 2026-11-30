@@ -116,6 +116,13 @@ destornillador, martillo, amoladora…) y de su mango con YOLO26-seg (entorno ap
 Datasets públicos (HANDAL, PACO, Small Size Construction Tools, METU-ALET, Open Images, Roboflow), fotos
 propias con la cámara de cabeza, unión, entrenamiento en la RTX 5080 y prueba en vivo: los pasos y comandos, en `yolo_herramientas/LEEME.md`.
 
+**En el modo autónomo (30-nov):** el modelo del repo (`yolo_herramientas/modelos/herramientas_obra_v1.pt`) corre en
+el proceso de la cámara de cabeza (`skill_shield/autonomo/herramientas_yolo.py`, en su propio hilo) dentro de
+`venv_nivel6`. Cada herramienta sale en la lista de la web con su punto de agarre (el centro del mango), su eje y su
+tamaño en el mundo, y se puede elegir y planificar como las de ArUco (la mano llega desde arriba; el agarre aún se
+finge). Los puntos de uso y de dejada siguen siendo ArUco. Ajustes: `AUTONOMO_YOLO_*` en `config.py`. Prueba sola:
+`python -m skill_shield.autonomo.herramientas_yolo`.
+
 ---
 ## IA: grabar, entrenar y reproducir
 

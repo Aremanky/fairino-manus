@@ -37,6 +37,10 @@ MANGO_PT="runs/segment/mango_v1/weights/best.pt"
 if [ ! -f "$MANGO_PT" ] && [ -f "runs/segment/runs/segment/mango_v1/weights/best.pt" ]; then
     mkdir -p runs/segment && mv runs/segment/runs/segment/mango_v1 runs/segment/
 fi
+# Sin runs/ (se borra tras guardar los modelos buenos): el mango_v1 guardado en el repo
+if [ ! -f "$MANGO_PT" ] && [ -f "$YH/modelos/mango_v1.pt" ]; then
+    MANGO_PT="$YH/modelos/mango_v1.pt"
+fi
 
 titulo() { echo; echo "━━━━━━━━ $* ━━━━━━━━"; }
 

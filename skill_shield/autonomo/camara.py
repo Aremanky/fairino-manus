@@ -8,8 +8,9 @@ profundidad alineada, crear_pipeline_oak) y deja en memoria compartida:
 
 También calcula el MAPA DE OBSTÁCULOS (mapa.py) con la profundidad, si hay calibración
 cámara→robot, y detecta las HERRAMIENTAS con marcadores ArUco (herramientas.py), dibujándolas
-sobre la imagen; cada cosa a su canal. (YOLO irá aquí mismo en el paso 12.) Va en su propio proceso para que, si hiciera falta, se
-pueda lanzar con OTRO entorno virtual (AUTONOMO_PYTHON_PERCEPCION en config.py).
+sobre la imagen; cada cosa a su canal. (30-nov) Y las herramientas SIN marcadores con el YOLO de segmentación
+(herramientas_yolo.py, AUTONOMO_YOLO*), en su propio hilo, en la misma lista que las de ArUco. Va en su propio proceso
+para que, si hiciera falta, se pueda lanzar con OTRO entorno virtual (AUTONOMO_PYTHON_PERCEPCION en config.py).
 
 (19-nov) El mismo proceso sirve para la CÁMARA A (OAK-D fija mirando la mesa de cerca, camara_a.py): con
 --rol a, su MxId y su calibración (--calibracion camara_a_robot.json), sin mapa de obstáculos propio (el mapa lo hace
@@ -301,6 +302,18 @@ def main():
             from skill_shield.autonomo.pelotas import DetectorPelotas
             pelotas = DetectorPelotas(g_det, os.path.dirname(os.path.abspath(cfg.__file__)))
             print(f"⚽ [autónomo] Pelotas ({args.nombre}): " + ", ".join(e["nombre"] for e in pelotas.cat))
+    yolo = None
+    if args.canal_herramientas:                          # (30-nov) herramientas sin marcadores con YOLO (paso 12)
+        import config as cfg
+        if getattr(cfg, "AUTONOMO_YOLO", False) and args.rol in tuple(getattr(cfg, "AUTONOMO_YOLO_ROLES", ("cabeza",))):
+            try:
+                from skill_shield.autonomo.herramientas_yolo import DetectorYOLO
+                yolo = DetectorYOLO(g_det, os.path.dirname(os.path.abspath(cfg.__file__)))
+                print(f"🔧 [autónomo] YOLO de herramientas ({args.nombre}): cargando "
+                      f"{os.path.basename(yolo.ruta_modelo)} en segundo plano…")
+            except Exception as e:                       # sin YOLO, la cámara sigue (ArUco y pelotas)
+                print(f"⚠️  [autónomo] YOLO de herramientas desactivado: {e}")
+                yolo = None
     t_herr, t_pub = 0.0, 0.0
 
     def _info(**kw):
@@ -401,6 +414,8 @@ def main():
                             detector.correccion = T_corr
                         if pelotas is not None:
                             pelotas.correccion = T_corr
+                        if yolo is not None:
+                            yolo.correccion = T_corr
                     except Exception as e:                # el mapa nunca debe tirar la cámara
                         print(f"⚠️  [autónomo] Mapa de obstáculos: {e}")
             pc = _ultimo(qc)
@@ -424,6 +439,9 @@ def main():
                                 pelotas.paso(img, K, prof, dist=dist if getattr(
                                     cfg_, "AUTONOMO_PELOTAS_QUITAR_DISTORSION", True) else None)
                             ms_det = _media(ms_det, 1000.0 * (time.perf_counter() - t_d))
+                        if yolo is not None:                    # no espera: va en su hilo (AUTONOMO_YOLO_HZ)
+                            yolo.dar(img, K, dist, prof)
+                            yolo.dibujar(img)
                         detector.dibujar(img, K, dist)
                         if pelotas is not None:
                             pelotas.dibujar(img)
@@ -433,7 +451,8 @@ def main():
                             if canal_mando_h is not None:
                                 b_m, _ = canal_mando_h.leer()
                                 objetivo = json.loads(b_m).get("objetivo_id") if b_m else None
-                            lista = detector.lista() + (pelotas.lista() if pelotas is not None else [])
+                            lista = detector.lista() + (pelotas.lista() if pelotas is not None else []) + (
+                                yolo.lista() if yolo is not None else [])
                             T_mc = detector.T_mundo_cam          # (18-nov) con la autocorrección: para afinar
                             canal_herr.escribir(json.dumps(dict(lista=lista, objetivo=objetivo,
                                                                 calibrada=T_mc is not None,
@@ -443,7 +462,8 @@ def main():
                                 caja = None
                                 if objetivo is not None:
                                     caja = detector.caja_mundo(objetivo) or (
-                                        pelotas.caja_mundo(objetivo) if pelotas is not None else None)
+                                        pelotas.caja_mundo(objetivo) if pelotas is not None else None) or (
+                                        yolo.caja_mundo(objetivo) if yolo is not None else None)
                                 constructor.excluir_extra = ([caja] if caja else []) + (
                                     pelotas.cajas_mundo() if pelotas is not None and getattr(cfg, "AUTONOMO_MAPA_SIN_HALO_PELOTAS", True)
                                     else []) + (
@@ -480,6 +500,7 @@ def main():
                         est_mapa = None
                     tiempos = dict(mapa_ms=None if hilo_mapa is None or hilo_mapa.ms is None else round(hilo_mapa.ms),
                                    deteccion_ms=None if ms_det is None else round(ms_det),
+                                   yolo_ms=None if yolo is None or yolo.ms is None else round(yolo.ms),
                                    jpeg_ms=None if ms_jpg is None else round(ms_jpg, 1))
                     _info(ok=True, mxid=mxid, usb=getattr(usb, "name", str(usb)), fps=round(fps, 1),
                           ancho=w, alto=h, K=K.tolist(), dist=np.asarray(dist).ravel().tolist(),
@@ -487,13 +508,16 @@ def main():
                     if ahora - t_tiempos >= 10.0:         # (18-nov) para ver qué frena el vídeo, si algo
                         t_tiempos = ahora
                         print(f"📷 [autónomo] {args.nombre}: {fps:.1f} fps · mapa {tiempos['mapa_ms']} ms (en su hilo) · "
-                              f"detección {tiempos['deteccion_ms']} ms · jpeg {tiempos['jpeg_ms']} ms")
+                              f"detección {tiempos['deteccion_ms']} ms · jpeg {tiempos['jpeg_ms']} ms"
+                              + (f" · YOLO {tiempos['yolo_ms']} ms (en su hilo)" if yolo is not None else ""))
                 if args.ventana:
                     cv2.imshow("Autonomo - " + ("camara A (mesa)" if args.rol == "a" else "camara de cabeza"), img)
                     if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                         break
         if hilo_mapa is not None:
             hilo_mapa.vivo = False
+        if yolo is not None:
+            yolo.parar()
     return 0
 
 

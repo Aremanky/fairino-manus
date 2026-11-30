@@ -2,7 +2,8 @@
 """
 Prueba en vivo del modelo con la OAK-D de la cabeza: herramientas y mangos pintados encima de la imagen.
 
-    ./venv_yolo/bin/python yolo_herramientas/probar_oak.py --modelo runs/segment/herramientas_v1/weights/best.pt
+    python yolo_herramientas/probar_oak.py                       # el modelo del repo (modelos/herramientas_obra_v1.pt)
+    python yolo_herramientas/probar_oak.py --modelo runs/segment/<entrenamiento>/weights/best.pt
 
 Teclas: Q / Esc = salir · ESPACIO = guardar la imagen con lo detectado en <DATOS>/pruebas/ (las que
 salgan mal son justo las que hay que etiquetar y añadir al dataset).
@@ -22,7 +23,7 @@ from comun import dir_datos  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--modelo", required=True)
+    ap.add_argument("--modelo", default=os.path.join(AQUI, "modelos", "herramientas_obra_v1.pt"))
     ap.add_argument("--mxid", default=mxid_por_defecto())
     ap.add_argument("--conf", type=float, default=0.4)
     ap.add_argument("--imgsz", type=int, default=960)

@@ -377,8 +377,10 @@ def dibujar_herramientas(scn, lista, objetivo=None):
                                 T[:3, 3], np.eye(3).flatten(), rgba)
         elif h["tipo"] == "herramienta":
             rgba = np.array([1.0, 0.45, 0.0, 0.85] if h["id"] == objetivo else [0.1, 0.8, 0.25, 0.75], np.float32)
+            # (30-nov) las del YOLO: T_mundo es el punto de agarre (el mango) y la caja va centrada en la herramienta
+            Tc = np.asarray(h["T_caja_mundo"], float) if h.get("T_caja_mundo") is not None else T
             mujoco.mjv_initGeom(scn.geoms[scn.ngeom], mujoco.mjtGeom.mjGEOM_BOX, np.asarray(h["caja"], float),
-                                T[:3, 3], T[:3, :3].flatten(), rgba)
+                                Tc[:3, 3], Tc[:3, :3].flatten(), rgba)
         else:
             mujoco.mjv_initGeom(scn.geoms[scn.ngeom], mujoco.mjtGeom.mjGEOM_CYLINDER, np.array([0.04, 0.003, 0.0]),
                                 T[:3, 3], T[:3, :3].flatten(), np.array([0.1, 0.45, 1.0, 0.7], np.float32))
