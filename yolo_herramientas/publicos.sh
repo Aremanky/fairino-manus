@@ -20,7 +20,8 @@
 #
 #  Cada paso se puede repetir: lo ya bajado o convertido con SAM no se rehace.
 #  Variables: EPOCAS1 (80), EPOCAS2 (150), MODELO1 (yolo26s-seg.pt), MODELO2 (el best.pt de la fase 1),
-#             MAX_HANDAL (15000 imágenes de HANDAL en la fase 2), ROBOFLOW_API_KEY,
+#             MAX_HANDAL (15000 imágenes de HANDAL en la fase 2), BATCH2 (lote de la fase 2: 8, o 6 con
+#             un modelo «m»), ROBOFLOW_API_KEY,
 #             OBRA_PARTES ("1 2 3 4": zip del dataset de obra), OBRA_BASE1 (=1 si sus ids empiezan en 1).
 # ═══════════════════════════════════════════════════════════════════════════════════════════════
 set -uo pipefail
@@ -32,6 +33,10 @@ export HERRAMIENTAS_DATOS="${HERRAMIENTAS_DATOS:-$HOME/datasets_herramientas}"
 D="$HERRAMIENTAS_DATOS"
 CRUDO="$D/yolo_crudo"
 MANGO_PT="runs/segment/mango_v1/weights/best.pt"
+# (las versiones nuevas de Ultralytics lo dejaban en runs/segment/runs/segment/: se sube a su sitio)
+if [ ! -f "$MANGO_PT" ] && [ -f "runs/segment/runs/segment/mango_v1/weights/best.pt" ]; then
+    mkdir -p runs/segment && mv runs/segment/runs/segment/mango_v1 runs/segment/
+fi
 
 titulo() { echo; echo "━━━━━━━━ $* ━━━━━━━━"; }
 
@@ -144,9 +149,12 @@ fase2() {
     "$PY" "$YH/unir_datasets.py" --nombre herramientas_obra --incluir-sin-mango \
         --max handal="${MAX_HANDAL:-15000}" || exit 1
     titulo "FASE 2: entrenar herramientas_obra"
-    local m="${MODELO2:-$MANGO_PT}"
-    [ -f "$m" ] || m="yolo26m-seg.pt"
-    MODELO="$m" EPOCAS="${EPOCAS2:-150}" "$YH/entrenar.sh" herramientas_obra
+    local m="${MODELO2:-$MANGO_PT}" b=8
+    if [ -f "$m" ]; then echo "· parte del modelo de la fase 1: $m"
+    else echo "⚠️  No está $m (¿falta la fase 1?): parte de yolo26m-seg.pt, sin lo aprendido del mango"
+         m="yolo26m-seg.pt"; fi
+    case "$m" in *26m*|*26l*|*26x*) b=6 ;; esac     # lote que cabe en los 16 GB de la RTX 5080 a 960 px
+    MODELO="$m" EPOCAS="${EPOCAS2:-150}" BATCH="${BATCH2:-${BATCH:-$b}}" "$YH/entrenar.sh" herramientas_obra
 }
 
 case "${1:-}" in descargar|resumen|convertir|fase1|completar|fase2|todo)
@@ -160,5 +168,5 @@ case "${1:-}" in
     completar) completar ;;
     fase2) fase2 ;;
     todo) convertir; fase1; completar; fase2 ;;
-    *) sed -n '3,24p' "$YH/publicos.sh" | sed 's/^# \?//'; exit 2 ;;
+    *) sed -n '3,25p' "$YH/publicos.sh" | sed 's/^# \?//'; exit 2 ;;
 esac
