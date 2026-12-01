@@ -803,6 +803,9 @@ class ConstructorMapa:
         # profundidad llega con retraso: si no, al moverse deja un rastro de cubos «fantasma»)
         self.barrido_s = float(g.get("AUTONOMO_MAPA_BARRIDO_S", 0.6))
         self._poses = []                                 # [(t monotónico, q, cápsulas de la mano o None)]
+        # (30-nov, tarde) el robot del último paso (t, cápsulas del brazo, piezas de la mano, mallas): puntos_robot()
+        self.robot_ult = None
+        self._arbol_robot = None
         # autocorrección de la calibración con el propio brazo (12-nov)
         from skill_shield.autonomo.autocalib import Correccion
         self.correccion = Correccion(self.ruta_calib, float(g.get("AUTONOMO_AUTOCALIB_GANANCIA", 0.8)),
@@ -994,6 +997,31 @@ class ConstructorMapa:
         q, real, caps = desempaquetar_pose(b)
         return (q, caps) if real else (None, None)
 
+    def puntos_robot(self, P_mundo, margen=0.015, edad_max=1.0):
+        """(30-nov, tarde) Máscara de los puntos P_mundo (N x 3) que caen SOBRE el robot: brazo y mano en sus poses
+        reales de los últimos AUTONOMO_MAPA_BARRIDO_S, las mismas con las que se quita del mapa, a menos de 'margen'.
+        La usa el YOLO de herramientas para no tomar la mano o el brazo por una herramienta. None si no se sabe dónde
+        está el robot (sin pose real reciente o sin calibración).
+        Lo mismo que se quita del mapa: las cápsulas del brazo (con las piezas de la mano, sin la cápsula recta de la
+        mano; sin ellas, con ella), las piezas de la mano con su postura real y las mallas del brazo."""
+        r = self.robot_ult
+        if r is None or time.monotonic() - r[0] > edad_max:
+            return None
+        _, caps_r, caps_m, nube = r
+        P = np.asarray(P_mundo, float).reshape(-1, 3)
+        m = self.mapa._cerca(P, caps_r, margen)
+        if caps_m is not None and len(caps_m):
+            m |= self.mapa._cerca(P, caps_m, margen)
+        if nube is not None and len(nube):
+            arbol = self._arbol_robot
+            if arbol is None or arbol[0] is not nube:    # (el árbol se hace una vez por paso del mapa, no por consulta)
+                from scipy.spatial import cKDTree
+                arbol = (nube, cKDTree(nube))
+                self._arbol_robot = arbol
+            d, _ = arbol[1].query(P, distance_upper_bound=margen)
+            m |= np.isfinite(d)
+        return m
+
     @staticmethod
     def zonas(lista):
         """Lo que se pide excluir del mapa, listo para MapaOcupacion.excluir: cajas (centro, semi[, R]) o
@@ -1076,6 +1104,7 @@ class ConstructorMapa:
         else:
             caps_r, caps_m = (), ()
         nube = self._nube_barrido if q is not None else None
+        self.robot_ult = (ahora, caps_r, caps_m, nube) if q is not None else None
         excl_px = None
         if self.pelotas_libre and self.mapa.metodo == "tsdf":
             # (20-nov) los píxeles de las pelotas: «libre hasta su cara», sin superficie (antes se tiraban y lo de

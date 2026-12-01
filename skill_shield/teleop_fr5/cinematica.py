@@ -104,6 +104,7 @@ class CadenaFR5:
         self.limites = np.asarray(limites, dtype=float).reshape(6, 2)
         self.nombres = list(nombres) if nombres else [f"joint{k + 1}" for k in range(6)]
         self.origen = origen
+        self.ruta_mjcf = None         # (30-nov) el MJCF de donde sale (lo usa ModeloColision para ajustar sus cápsulas)
         self._dh = None
 
     # ── construcción ─────────────────────────────────────────────────────────
@@ -164,7 +165,9 @@ class CadenaFR5:
             raise ValueError(f"{ruta}: se esperaban 6 joints en la cadena, hay {len(eslabones)}")
         if T_tool is None:
             raise ValueError(f"{ruta}: no se encontró el body de herramienta '{body_herramienta}'")
-        return cls(eslabones, T_base, T_tool, limites, nombres, origen=os.path.basename(ruta))
+        c = cls(eslabones, T_base, T_tool, limites, nombres, origen=os.path.basename(ruta))
+        c.ruta_mjcf = os.path.abspath(ruta)
+        return c
 
     @classmethod
     def desde_dh(cls, d1=None, a2=None, a3=None, d4=None, d5=None, d6=None,

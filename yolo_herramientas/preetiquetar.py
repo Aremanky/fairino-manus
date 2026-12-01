@@ -19,12 +19,12 @@ import json
 import os
 import shutil
 import zipfile
+from collections import Counter
 
-import cv2
 import numpy as np
 import yaml
 
-from comun import cargar_config, dir_datos, poligono_a_mascara
+from comun import asignar_mangos, cargar_config, dir_datos, ids_sin_mango, instancias_de, poligono_a_mascara
 
 
 def predecir(modelo, ruta, conf, imgsz):
@@ -60,11 +60,19 @@ def para_cvat(modelo, carpeta_img, conf, imgsz, nombres):
     print(f"✅ {len(imgs)} imágenes preetiquetadas → {zip_ruta}")
 
 
-def completar_mango(modelo, fuente, conf, imgsz, dentro_min):
+def completar_mango(modelo, fuente, conf, imgsz, dentro_min, res=512):
+    """A cada herramienta etiquetada que NO tiene mango se le pone el que el modelo ve dentro de ella.
+    (30-nov, tarde) Herramienta a herramienta: antes solo se completaban las imágenes sin NINGÚN mango y valía
+    cualquier mango que cayera en cualquier herramienta. Ahora a cada herramienta sin mango (las de «sin_mango» de
+    clases.yaml no lo llevan) se le pone UNO, el de más confianza que caiga dentro de ella, y al final se dice, por
+    clase, cuántas siguen sin mango: esas imágenes las dejará fuera unir_datasets.py."""
+    cfg = cargar_config()
+    nombres, sin_mango = cfg["clases"], ids_sin_mango(cfg)
     orig = os.path.join(dir_datos(), "convertidos", fuente)
     dest = orig + "_mango"
     shutil.rmtree(dest, ignore_errors=True)
     n_img = n_mangos = 0
+    puestos, siguen = Counter(), Counter()
     for split in ("train", "val"):
         os.makedirs(os.path.join(dest, "images", split))
         os.makedirs(os.path.join(dest, "labels", split))
@@ -72,18 +80,26 @@ def completar_mango(modelo, fuente, conf, imgsz, dentro_min):
             stem = os.path.splitext(os.path.basename(img))[0]
             with open(os.path.join(orig, "labels", split, stem + ".txt")) as f:
                 lineas = [l.strip() for l in f if l.strip()]
-            im = cv2.imread(img)
-            h, w = im.shape[:2]
-            herramientas = [poligono_a_mascara([float(x) for x in l.split()[1:]], h, w) for l in lineas
-                            if int(l.split()[0]) != 0]
+            inst = instancias_de(lineas)
+            _, faltan = asignar_mangos(inst, sin_mango, res=res)
             nuevas = []
-            if herramientas and not any(int(l.split()[0]) == 0 for l in lineas):
-                for c, s, p in predecir(modelo, img, conf, imgsz):
-                    if c != 0:
+            if faltan:
+                huecos = {i: poligono_a_mascara(inst[i][1], res, res).astype(bool) for i in faltan}
+                preds = sorted(((s, p) for c, s, p in predecir(modelo, img, conf, imgsz) if c == 0), reverse=True)
+                for s, p in preds:                       # de más a menos confianza
+                    if not huecos:
+                        break
+                    m = poligono_a_mascara(p, res, res).astype(bool)
+                    area = int(m.sum())
+                    if not area:
                         continue
-                    m = poligono_a_mascara(p, h, w).astype(bool)
-                    if m.sum() and max((m & (t > 0)).sum() / m.sum() for t in herramientas) >= dentro_min:
+                    i = max(huecos, key=lambda k: int(np.logical_and(m, huecos[k]).sum()))
+                    if float(np.logical_and(m, huecos[i]).sum()) / area >= dentro_min:
                         nuevas.append("0 " + " ".join(f"{v:.6f}" for v in p))
+                        puestos[inst[i][0]] += 1
+                        del huecos[i]
+                for i in huecos:
+                    siguen[inst[i][0]] += 1
             try:
                 os.link(img, os.path.join(dest, "images", split, os.path.basename(img)))
             except OSError:
@@ -96,10 +112,17 @@ def completar_mango(modelo, fuente, conf, imgsz, dentro_min):
     if os.path.exists(os.path.join(orig, "info.json")):
         with open(os.path.join(orig, "info.json"), encoding="utf-8") as f:
             info = json.load(f)
-    info.update(fuente=fuente + "_mango", mangos_añadidos=n_mangos)
+    info.update(fuente=fuente + "_mango", mangos_añadidos=n_mangos,
+                mangos_puestos={nombres[k]: v for k, v in sorted(puestos.items())},
+                siguen_sin_mango={nombres[k]: v for k, v in sorted(siguen.items())})
     with open(os.path.join(dest, "info.json"), "w", encoding="utf-8") as f:
         json.dump(info, f, indent=2, ensure_ascii=False)
     print(f"✅ {n_img} imágenes, {n_mangos} mangos añadidos → {dest}\n   Revísalo: python revisar.py {dest}")
+    if puestos or siguen:
+        print(f"   {'clase':16s} {'con mango nuevo':>16s} {'siguen sin':>11s}")
+        for k in sorted(set(puestos) | set(siguen)):
+            print(f"   {nombres[k]:16s} {puestos[k]:16d} {siguen[k]:11d}")
+        print("   (las imágenes con alguna herramienta sin mango las deja fuera unir_datasets.py)")
 
 
 def main():

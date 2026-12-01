@@ -311,9 +311,26 @@ def main():
                 yolo = DetectorYOLO(g_det, os.path.dirname(os.path.abspath(cfg.__file__)))
                 print(f"🔧 [autónomo] YOLO de herramientas ({args.nombre}): cargando "
                       f"{os.path.basename(yolo.ruta_modelo)} en segundo plano…")
+                # (30-nov, tarde) lo que cae sobre el propio robot (sus poses reales recientes, las mismas con las que
+                # se quita del mapa) no es una herramienta: la mano salía como «taladro»
+                if constructor is not None and getattr(cfg, "AUTONOMO_YOLO_QUITAR_ROBOT", True):
+                    yolo.robot = constructor.puntos_robot
+                elif getattr(cfg, "AUTONOMO_YOLO_QUITAR_ROBOT", True):
+                    print(f"ℹ️  [autónomo] YOLO ({args.nombre}): sin mapa no se sabe dónde está el robot; sus "
+                          "detecciones no se pueden descartar.")
             except Exception as e:                       # sin YOLO, la cámara sigue (ArUco y pelotas)
                 print(f"⚠️  [autónomo] YOLO de herramientas desactivado: {e}")
                 yolo = None
+    # (30-nov, tarde) YOLO con la imagen HD del ISP (1352x1014, mismo campo de visión que la de 640x480): la que se
+    # usó para entrenarlo y probarlo (probar_oak.py). La profundidad, el mapa y lo demás siguen a 640x480.
+    import config as cfg_hd
+    yolo_hd = (yolo is not None and bool(getattr(cfg_hd, "AUTONOMO_YOLO_HD", True))
+               and bool(getattr(cfg_hd, "CAM_FOV_COMPLETO", True)))
+    kw_hd = {}
+    if yolo_hd:
+        kw_hd["salida_hd"] = True
+        if getattr(cfg_hd, "AUTONOMO_YOLO_ISP_ESCALA", None):
+            kw_hd["isp_escala"] = tuple(cfg_hd.AUTONOMO_YOLO_ISP_ESCALA)
     t_herr, t_pub = 0.0, 0.0
 
     def _info(**kw):
@@ -329,7 +346,7 @@ def main():
         con_hd=False,                                     # profundidad «honrada» para el mapa (11-nov)
         rellenar_huecos=getattr(cfg_, "AUTONOMO_CAM_RELLENAR_HUECOS", 0),
         temporal=getattr(cfg_, "AUTONOMO_CAM_FILTRO_TEMPORAL", False),
-        confianza=getattr(cfg_, "AUTONOMO_CAM_CONFIANZA", 200))
+        confianza=getattr(cfg_, "AUTONOMO_CAM_CONFIANZA", 200), **kw_hd)
     if dev is None:
         print(f"✗ [autónomo] No se pudo abrir la {args.nombre} (MxId {args.mxid}): {error}")
         print("   ¿Está conectada? ¿La tiene abierta otro programa (teleoperación, calibración)?")
@@ -365,6 +382,13 @@ def main():
               f"fx={K[0, 0]:.1f} fy={K[1, 1]:.1f} cx={K[0, 2]:.1f} cy={K[1, 2]:.1f} px")
         qc = dev.getOutputQueue("color", maxSize=1, blocking=False)
         qd = dev.getOutputQueue("depth", maxSize=1, blocking=False)
+        qhd = dev.getOutputQueue("color_hd", maxSize=1, blocking=False) if yolo_hd else None
+        if yolo_hd:
+            print(f"🔧 [autónomo] YOLO ({args.nombre}) con la imagen HD del ISP; la profundidad y el mapa, a "
+                  f"{ANCHO_CAM}x{ALTO_CAM}")
+            if usb is not None and getattr(usb, "name", "") not in ("SUPER", "SUPER_PLUS"):
+                print(f"⚠️  [autónomo] {args.nombre.capitalize()} sin USB3: la imagen HD puede quitarle fotogramas al "
+                      "resto. Si va a tirones, AUTONOMO_YOLO_HD = False.")
         if args.grabar:
             return _grabar(dev, K, args.grabar, args.calibracion)
         prof, n, t_fps, fps, t_info = None, 0, time.monotonic(), 0.0, 0.0
@@ -440,7 +464,11 @@ def main():
                                     cfg_, "AUTONOMO_PELOTAS_QUITAR_DISTORSION", True) else None)
                             ms_det = _media(ms_det, 1000.0 * (time.perf_counter() - t_d))
                         if yolo is not None:                    # no espera: va en su hilo (AUTONOMO_YOLO_HZ)
-                            yolo.dar(img, K, dist, prof)
+                            if yolo.quiere():
+                                # (30-nov, tarde) la HD solo se convierte cuando YOLO la va a usar
+                                ph = _ultimo(qhd) if qhd is not None else None
+                                yolo.dar(ph.getCvFrame() if ph is not None else img, K, dist, prof,
+                                         tam_ref=img.shape[:2])
                             yolo.dibujar(img)
                         detector.dibujar(img, K, dist)
                         if pelotas is not None:
@@ -509,7 +537,9 @@ def main():
                         t_tiempos = ahora
                         print(f"📷 [autónomo] {args.nombre}: {fps:.1f} fps · mapa {tiempos['mapa_ms']} ms (en su hilo) · "
                               f"detección {tiempos['deteccion_ms']} ms · jpeg {tiempos['jpeg_ms']} ms"
-                              + (f" · YOLO {tiempos['yolo_ms']} ms (en su hilo)" if yolo is not None else ""))
+                              + (f" · YOLO {tiempos['yolo_ms']} ms (en su hilo)" if yolo is not None else "")
+                              + (f" · {yolo.n_robot} detecciones descartadas por caer sobre el robot"
+                                 if yolo is not None and yolo.n_robot else ""))
                 if args.ventana:
                     cv2.imshow("Autonomo - " + ("camara A (mesa)" if args.rol == "a" else "camara de cabeza"), img)
                     if cv2.waitKey(1) & 0xFF in (ord("q"), 27):

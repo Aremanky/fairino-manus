@@ -71,6 +71,10 @@ class ParametrosAutoExt:
     cada_n_teleop: int = 3          # durante la teleop solo se toman pares 1 de cada N fotogramas
     factor_mal: float = 1.5
     margen_mal_m: float = 0.03
+    # (30-nov) False = el ajuste en el MISMO hilo. Para las simulaciones y las pruebas: en un hilo aparte, cuántos
+    # fotogramas simulados pasaban hasta tener el resultado dependía de lo rápido que fuera el PC (la calibración
+    # duraba 133 fotogramas o 222 según la vez, y a veces se acababan los 15 s y seguía sin la cámara B)
+    en_hilo: bool = True
 
 
 def kabsch(P, Q, w=None):
@@ -322,6 +326,14 @@ class AutoExtrinseca:
         a = self._arrays()
         if a is None:
             return False
+        if not self.par.en_hilo:                 # (30-nov) aquí mismo: el resultado, listo para resultado()
+            from concurrent.futures import Future
+            self._fut = Future()
+            try:
+                self._fut.set_result(resolver_pares(*a, self.par, None))
+            except Exception as e:               # pragma: no cover
+                self._fut.set_exception(e)
+            return True
         if self._pool is None:
             from concurrent.futures import ThreadPoolExecutor
             self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="AutoExt")

@@ -476,6 +476,16 @@ class Planificador:
         if str(_g(g, "AUTONOMO_TAREA_PLANIFICADOR", "propio")).lower() == "curobo":
             self.curobo = self._crear_curobo(g)
 
+    def _con_malla(self, cap):
+        """(30-nov) ¿Ese eslabón ya se mira con los puntos de sus MALLAS (self._brazo_pts: brazo, antebrazo y giro del
+        J4)? Entonces su cápsula, más gorda, no se mira además contra el mapa ni las mesas. Con las cápsulas ajustadas
+        a las mallas, la del giro del J4 es la «muñeca» del marco 3; las de wrist2 y wrist3 siguen."""
+        if not self._brazo_pts:
+            return False
+        if cap.nombre in ("brazo", "antebrazo"):
+            return True
+        return cap.nombre == "muneca" and getattr(cap, "k", None) == 3 and any(m == 3 for m, _, _ in self._brazo_pts)
+
     def _cargar_fijo(self):
         """(17-nov) Recarga la escena fija si ha cambiado (otro escaneo, o el archivo editado a mano)."""
         self.escena.actualizar()
@@ -732,8 +742,7 @@ class Planificador:
             U.append(np.full(len(pts), self.margen_mapa_malla + h))
         caps = [self.modelo.capsulas(q, m) for q, m in zip(Qs, ms)]
         for k, c0 in enumerate(caps[0]):
-            if c0.nombre == "base" or (c0.nombre == "mano" and self._mano_pts is not None) or \
-                    (self._brazo_pts and c0.nombre in ("brazo", "antebrazo")):
+            if c0.nombre == "base" or (c0.nombre == "mano" and self._mano_pts is not None) or self._con_malla(c0):
                 continue
             n = max(2, int(math.ceil(np.linalg.norm(c0.b - c0.a) / 0.02)) + 1)
             s_ = np.linspace(0.0, 1.0, n)
@@ -936,7 +945,7 @@ class Planificador:
                     if self._bajo_suelo(pts @ T[:3, :3].T + T[:3, 3], solo_discos=True):
                         return f"{nombre} se metería en la mesa (por debajo de la pelota)"
                 for cap in self.modelo.capsulas(q, marcos):
-                    if cap.nombre in ("base", "mano") or (self._brazo_pts and cap.nombre in ("brazo", "antebrazo")):
+                    if cap.nombre in ("base", "mano") or self._con_malla(cap):
                         continue
                     n = max(2, int(math.ceil(np.linalg.norm(cap.b - cap.a) / 0.02)) + 1)
                     pts = cap.a + np.linspace(0.0, 1.0, n)[:, None] * (cap.b - cap.a) - np.array([0.0, 0.0, cap.r])
@@ -972,7 +981,7 @@ class Planificador:
             for cap in self.modelo.capsulas(q, marcos):
                 if cap.nombre == "base" or (cap.nombre == "mano" and self._mano_pts is not None):
                     continue
-                if self._brazo_pts and cap.nombre in ("brazo", "antebrazo"):
+                if self._con_malla(cap):
                     continue                              # ya mirados con sus mallas
                 n = max(2, int(math.ceil(np.linalg.norm(cap.b - cap.a) / 0.02)) + 1)
                 pts = cap.a + np.linspace(0.0, 1.0, n)[:, None] * (cap.b - cap.a)
@@ -995,7 +1004,7 @@ class Planificador:
             if MT.mascara_losas(self._losas, pts @ T[:3, :3].T + T[:3, 3], self.holgura_mesa_brazo).any():
                 return f"{nombre} tocaría la mesa"
         for cap in self.modelo.capsulas(q, marcos):
-            if cap.nombre in ("base", "mano") or (self._brazo_pts and cap.nombre in ("brazo", "antebrazo")):
+            if cap.nombre in ("base", "mano") or self._con_malla(cap):
                 continue
             n = max(2, int(math.ceil(np.linalg.norm(cap.b - cap.a) / 0.02)) + 1)
             pts = cap.a + np.linspace(0.0, 1.0, n)[:, None] * (cap.b - cap.a)
@@ -1106,8 +1115,7 @@ class Planificador:
             p = pts[::2] @ marcos[marco][:3, :3].T + marcos[marco][:3, 3]
             P.append(p); U.append(np.full(len(p), self.margen_mapa_malla + h))
         for cap in self.modelo.capsulas(q, marcos):
-            if cap.nombre == "base" or (cap.nombre == "mano" and self._mano_pts is not None) or \
-                    (self._brazo_pts and cap.nombre in ("brazo", "antebrazo")):
+            if cap.nombre == "base" or (cap.nombre == "mano" and self._mano_pts is not None) or self._con_malla(cap):
                 continue
             n = max(2, int(math.ceil(np.linalg.norm(cap.b - cap.a) / 0.03)) + 1)
             p = cap.a + np.linspace(0.0, 1.0, n)[:, None] * (cap.b - cap.a)
@@ -1217,6 +1225,9 @@ class Planificador:
                                       max_goalset=int(g.get("AUTONOMO_CUROBO_MAX_GOALSET", 16)),
                                       motor_esdf=str(g.get("AUTONOMO_MAPA_ESDF_MOTOR", "auto")),
                                       margen_objetivo=float(g.get("AUTONOMO_CUROBO_PELOTA_OBSTACULO_MARGEN", 0.0)),
+                                      # (30-nov) la mano contra el propio brazo (giro del J4 incluido), como choque_mano
+                                      holgura_propia=max(0.0, float(g.get("AUTONOMO_CUROBO_MANO_HOLGURA", 0.033))
+                                                         - max(0.0, self.margen_mapa - self.margen_mapa_malla)),
                                       intentos=int(g.get("AUTONOMO_CUROBO_INTENTOS", 4)),
                                       semillas=int(g.get("AUTONOMO_CUROBO_SEMILLAS", 8)),
                                       desconocido_extra=g.get("AUTONOMO_CUROBO_DESCONOCIDO_EXTRA", 0.02),
@@ -1777,7 +1788,15 @@ class Planificador:
         # donde está ahora el robot no puede haber nada: si quedan cubos ahí (el brazo visto con
         # retraso o con la calibración algo desajustada), son el propio brazo
         if len(self._C):
-            caps = self.modelo.capsulas(q0)
+            marcos = self.c.fk_marcos(q0)
+            # (30-nov) la mano, con los puntos de sus mallas si los hay (dedos a 0 y en cada postura del plan), como
+            # el brazo: sus cápsulas ajustadas envuelven TODAS las posturas de la Orca y, con margen_propio encima, se
+            # llevaban por delante lo que hubiera al lado de la mano (hasta ~18 cm)
+            mallas = list(self._brazo_pts)
+            if self._mano_pts0 is not None:
+                mallas += [(5, self._nube_postura(k), "la mano") for k in (None, *self._posturas)]
+            caps = [c for c in self.modelo.capsulas(q0, marcos)
+                    if not (c.nombre == "mano" and self._mano_pts0 is not None)]
             A = np.array([c.a for c in caps]); B = np.array([c.b for c in caps])
             R = np.array([c.r for c in caps]) + self.margen_propio
             lejos = np.ones(len(self._C), bool)
@@ -1785,10 +1804,9 @@ class Planificador:
                 ab = b - a
                 t = np.clip((self._C - a) @ ab / max(float(ab @ ab), 1e-12), 0.0, 1.0)
                 lejos &= np.linalg.norm(self._C - (a + t[:, None] * ab), axis=1) > rr
-            if self._brazo_pts:
+            if mallas:
                 from scipy.spatial import cKDTree
-                marcos = self.c.fk_marcos(q0)
-                M = np.vstack([P @ marcos[k][:3, :3].T + marcos[k][:3, 3] for k, P, _ in self._brazo_pts])
+                M = np.vstack([P @ marcos[k][:3, :3].T + marcos[k][:3, 3] for k, P, _ in mallas])
                 d, _ = cKDTree(M).query(self._C, distance_upper_bound=self.margen_propio + 0.5 * self._res)
                 lejos &= ~np.isfinite(d)
             self.quitados_propios = int((~lejos).sum())

@@ -69,6 +69,7 @@ python yolo_herramientas/convertir_obra.py --inspeccionar    # comprobar el de o
 ./yolo_herramientas/publicos.sh fase1               # entrena mango_v1
 ./yolo_herramientas/publicos.sh completar           # → mira convertidos/*_mango/revision/
 ./yolo_herramientas/publicos.sh fase2               # entrena herramientas_obra (el modelo final)
+./yolo_herramientas/publicos.sh evaluar             # la nota del mango, solo con mangos marcados a mano
 ```
 HANDAL y el de obra son lo largo (decenas de GB cada uno). Se pueden bajar a la vez en dos terminales
 (`./yolo_herramientas/descargar.sh handal` y `./yolo_herramientas/descargar.sh obra`); si se cortan, se
@@ -201,10 +202,14 @@ modelo funciona en la sala (paso 6).
 python yolo_herramientas/unir_datasets.py --nombre herramientas_v1 --repetir propias_mesa_luz_dia=5
 python yolo_herramientas/revisar.py $HERRAMIENTAS_DATOS/yolo/herramientas_v1
 ```
-Por defecto entran todas las fuentes de `convertidos/` **que tengan mango** (las que no, se dejan fuera y se
-avisa: sus mangos sin marcar le enseñarían a YOLO que un mango es «fondo»). `--repetir` hace que vuestras
-fotos pesen más frente a las decenas de miles de HANDAL. Al final escribe una tabla con cuántos ejemplos hay
-de cada clase.
+Entran todas las fuentes de `convertidos/`, pero **imagen a imagen** (30-nov): si en una imagen alguna
+herramienta no tiene su mango marcado, la imagen entera se queda fuera (train y val), porque ese mango sin
+marcar le enseñaría a YOLO que un mango es «fondo». Las clases de `sin_mango` (`clases.yaml`: flexómetro,
+nivel, escuadra, llave allen) no lo necesitan y, si el modelo de la fase 1 les puso uno, se les quita. La tabla
+del final dice, por clase, cuántas herramientas entran y cuántas se quedan fuera (`fuera*`), y avisa de las
+clases que pierden la mitad o más: a esas, o se les marca el mango a unas cuantas en CVAT o, si se cogen por el
+cuerpo, se añaden a `sin_mango`. `--sin-filtro-mango` deja todo como antes (para comparar). `--repetir` hace que
+vuestras fotos pesen más frente a las decenas de miles de HANDAL.
 
 ---
 ## 5. Entrenar
@@ -229,8 +234,13 @@ la matriz de confusión y ejemplos de validación pintados.
 yolo segment val model=runs/segment/herramientas_v1/weights/best.pt \
      data=$HERRAMIENTAS_DATOS/yolo/herramientas_v1/herramientas_v1.yaml imgsz=960
 ```
-Mira sobre todo la fila **mango** y la columna de máscaras (`Mask mAP50-95`). Para medir en la sala, con la
-sesión que guardaste aparte:
+Mira sobre todo la fila **mango** y la columna de máscaras (`Mask mAP50-95`). Ojo: en esta validación hay
+mangos que puso el modelo de la fase 1 (las fuentes completadas), así que la nota del mango sale optimista. La
+de verdad, solo con los mangos que marcó una persona (la validación de HANDAL y PACO):
+```bash
+./yolo_herramientas/publicos.sh evaluar                       # o MODELO_EVAL=<.pt> ./yolo_herramientas/publicos.sh evaluar
+```
+Para medir en la sala, con la sesión que guardaste aparte:
 ```bash
 python yolo_herramientas/convertir_yolo_seg.py ~/Descargas/sesion_test --fuente test_sala --repartir --frac-val 1
 python yolo_herramientas/unir_datasets.py --nombre test_sala --fuentes test_sala

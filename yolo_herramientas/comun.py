@@ -133,6 +133,49 @@ def poligono_a_mascara(poligono, h, w):
     return m
 
 
+# ───────────────────────────── (30-nov, tarde) ¿cada herramienta tiene su mango? ─────────────────────────────
+
+def ids_sin_mango(cfg):
+    """Ids de las clases de «sin_mango» de clases.yaml: herramientas que se cogen por el cuerpo y no llevan mango."""
+    return {id_clase(cfg, n) for n in (cfg.get("sin_mango") or [])}
+
+
+def instancias_de(lineas):
+    """Líneas de una etiqueta YOLO-seg → [(clase, polígono normalizado)] (las de al menos 3 puntos)."""
+    out = []
+    for linea in lineas:
+        v = linea.split()
+        if len(v) >= 7:
+            out.append((int(v[0]), [float(x) for x in v[1:]]))
+    return out
+
+
+def asignar_mangos(instancias, sin_mango=(), dentro_min=0.5, res=512, dilatar_px=2):
+    """De las instancias de UNA imagen [(clase, polígono normalizado)], con el mango = clase 0:
+      · {índice de cada mango: índice de su herramienta (la que más lo contiene, con al menos dentro_min de él
+        dentro, un poco dilatada) o None};
+      · lista de los índices de las herramientas que se quedan SIN mango (sin contar las clases de sin_mango).
+    Se rasteriza a res x res sobre las coordenadas normalizadas (las fracciones no cambian): es rápido."""
+    mascaras = [poligono_a_mascara(p, res, res).astype(bool) for _, p in instancias]
+    herr = [i for i, (c, _) in enumerate(instancias) if c != 0]
+    k = np.ones((2 * dilatar_px + 1, 2 * dilatar_px + 1), np.uint8)
+    dil = {i: cv2.dilate(mascaras[i].astype(np.uint8), k) > 0 for i in herr}
+    asignado = {}
+    for j, (c, _) in enumerate(instancias):
+        if c != 0:
+            continue
+        area = int(mascaras[j].sum())
+        mejor, f_mejor = None, 0.0
+        for i in herr if area else ():
+            f = float(np.logical_and(mascaras[j], dil[i]).sum()) / area
+            if f > f_mejor:
+                mejor, f_mejor = i, f
+        asignado[j] = mejor if f_mejor >= dentro_min else None
+    con = {i for i in asignado.values() if i is not None}
+    sin = [i for i in herr if instancias[i][0] not in sin_mango and i not in con]
+    return asignado, sin
+
+
 # ───────────────────────────── escritura ─────────────────────────────
 
 class Escritor:

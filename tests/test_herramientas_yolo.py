@@ -185,3 +185,130 @@ def test_hilo_con_dar():
 def test_sin_modelo_avisa_y_no_revienta():
     d = DetectorYOLO(dict(AUTONOMO_YOLO_MODELO="/no/existe.pt"), "/tmp", hilo=False)
     assert d._cargar() is False and "no está el modelo" in d.error and not d.activo
+
+
+# ── (30-nov, tarde) agarre, sentido del eje, imagen HD y el propio robot ──
+
+def _vista(mango, prof=None):
+    """geometria() de la escena de siempre (destornillador a lo largo de x), con el mango que se diga (o None)."""
+    prof = _escena([HERR]) if prof is None else prof
+    P = puntos_mascara(HERR, prof, K, erosion_px=0)
+    Pm = None if mango is None else puntos_mascara(mango, prof, K, erosion_px=0)
+    return geometria(P, Pm, T_MUNDO_CAM[:3, :3])
+
+
+CABEZA = _rect(350, 440, 232, 248)            # el otro extremo (un «mango» mal detectado en la cabeza)
+X_MANGO = (244.5 - 320) / 500 * (1.0 - ALTO)  # x (mundo) del centro del mango
+X_CABEZA = (394.5 - 320) / 500 * (1.0 - ALTO)
+
+
+def test_agarre_no_se_mezcla_cuando_el_mango_va_y_viene():
+    """Antes, con el mango visto en la mitad de las imágenes, el agarre acababa entre el mango y el centro."""
+    con = [("destornillador", 0.9, HERR), ("mango", 0.8, MANGO)]
+    sin = [("destornillador", 0.9, HERR)]
+    d = _detector(con)
+    prof = _escena([HERR])
+    for i in range(12):
+        d.modelo.dets = con if i % 2 == 0 else sin
+        d.paso(IMG, prof, K, None, ahora=100.0 + 0.1 * i)
+    (h,) = d.lista(ahora=101.15)
+    assert np.asarray(h["T_mundo"])[0, 3] == pytest.approx(X_MANGO, abs=0.005)
+    assert np.asarray(h["T_mundo"])[:3, 0] @ np.array([1.0, 0, 0]) > 0.99
+    assert h["con_mango"] and h["mango_edad_s"] is not None
+
+
+def test_sin_mango_al_principio_el_eje_lo_corrige_el_mango():
+    """Antes, si la primera imagen no veía el mango y el eje salía al revés, se quedaba al revés para siempre."""
+    from skill_shield.autonomo.herramientas_yolo import _Pista
+    g_con = _vista(MANGO)
+    g_sin = _vista(None)
+    g_sin["eje"] = -g_con["eje"]                         # el sentido que dé el PCA: aquí, el malo
+    s = _Pista(ID_BASE, "destornillador", g_sin, 0.9, 0.0)
+    assert not s.con_mango
+    s.nueva(g_con, 0.9, 0.1)
+    assert s.eje @ g_con["eje"] > 0.99 and s.con_mango
+    assert s.agarre == pytest.approx(g_con["agarre"], abs=1e-9)    # el mango, sin mezclar con el centro
+    for k in range(5):                                   # y sin el mango a la vista, el agarre se queda en él
+        s.nueva(g_sin, 0.9, 0.2 + 0.1 * k)
+    assert s.eje @ g_con["eje"] > 0.99
+    assert np.linalg.norm(s.agarre - g_con["agarre"]) < 0.003
+
+
+def test_un_mango_mal_detectado_no_mueve_nada_y_varios_giran_el_eje():
+    from skill_shield.autonomo.herramientas_yolo import _Pista
+    g_ok, g_malo = _vista(MANGO), _vista(CABEZA)
+    assert g_ok["eje"] @ g_malo["eje"] < -0.99          # cada una dice un sentido
+    s = _Pista(ID_BASE, "destornillador", g_ok, 0.9, 0.0)
+    s.nueva(g_malo, 0.9, 0.1)                            # una en contra: se ignora
+    assert s.eje @ g_ok["eje"] > 0.99
+    assert np.linalg.norm(s.agarre - g_ok["agarre"]) < 0.003
+    s.nueva(g_malo, 0.9, 0.2)                            # dos seguidas: el mango está al otro lado
+    assert s.eje @ g_malo["eje"] > 0.99
+    assert np.linalg.norm(s.agarre - g_malo["agarre"]) < 1e-9
+
+
+def test_imagen_hd_da_lo_mismo_que_la_pequena():
+    """YOLO con la HD (el doble de píxeles por lado) y la profundidad, K y el dibujo a 640x480."""
+    def hd(m):
+        return np.kron(m, np.ones((2, 2), bool))
+    prof = _escena([HERR])
+    d1 = _detector([("destornillador", 0.9, HERR), ("mango", 0.8, MANGO)])
+    d2 = _detector([("destornillador", 0.9, hd(HERR)), ("mango", 0.8, hd(MANGO))])
+    img_hd = np.zeros((2 * H, 2 * W, 3), np.uint8)
+    for i in range(3):
+        d1.paso(IMG, prof, K, None, ahora=1.0 + 0.1 * i)
+        d2.paso(img_hd, prof, K, None, ahora=1.0 + 0.1 * i, tam_ref=(H, W))
+    (a,), (b,) = d1.lista(ahora=1.25), d2.lista(ahora=1.25)
+    assert np.allclose(np.asarray(a["T_mundo"]), np.asarray(b["T_mundo"]), atol=0.003)
+    assert np.allclose(a["caja"], b["caja"], atol=0.003)
+    pts = np.vstack(d2.ultimas[0]["contorno"]).reshape(-1, 2)  # el contorno, en la imagen de 640x480
+    assert pts[:, 0].max() <= W and pts[:, 1].max() <= H and abs(pts[:, 0].max() - 439) <= 2
+    # MIN_PX sigue siendo en píxeles de la imagen pequeña: 20x20 en la HD son 10x10 = 100 < 150
+    chica = np.zeros((2 * H, 2 * W), bool)
+    chica[100:120, 100:120] = True
+    d3 = _detector([("llave", 0.9, chica)])
+    d3.paso(img_hd, prof, K, None, ahora=1.0, tam_ref=(H, W))
+    assert d3.ultimas == []
+
+
+def test_lo_que_cae_sobre_el_robot_no_es_una_herramienta():
+    margenes = []
+
+    def todo_robot(P, margen):
+        margenes.append(margen)
+        return np.ones(len(P), bool)
+    d = _detector([("taladro", 0.95, HERR)], AUTONOMO_YOLO_CONF_CLASE={})
+    d.robot = todo_robot
+    d.paso(IMG, _escena([HERR]), K, None, ahora=1.0)
+    assert d.lista(ahora=1.0) == [] and d.n_robot == 1 and d.ultimas[0]["robot"]
+    assert margenes == [pytest.approx(0.015)]
+    img = IMG.copy()
+    d.dibujar(img)                                       # se dibuja (en gris) para ver qué se ha quitado
+    assert img.any()
+    for robot in (lambda P, m: None,                                 # no se sabe dónde está el robot
+                  lambda P, m: np.arange(len(P)) < 0.3 * len(P)):    # solo un trozo encima (la mano al lado)
+        d = _detector([("taladro", 0.95, HERR)], AUTONOMO_YOLO_CONF_CLASE={})
+        d.robot = robot
+        d.paso(IMG, _escena([HERR]), K, None, ahora=1.0)
+        assert len(d.lista(ahora=1.0)) == 1 and d.n_robot == 0
+    d = _detector([("taladro", 0.95, HERR)], calibrado=False, AUTONOMO_YOLO_CONF_CLASE={})
+    d.robot = todo_robot                                 # sin calibración no se puede saber: se publica
+    d.paso(IMG, _escena([HERR]), K, None, ahora=1.0)
+    assert len(d.lista(ahora=1.0)) == 1
+
+
+def test_puntos_robot_del_mapa():
+    """mapa.ConstructorMapa.puntos_robot: cápsulas del brazo, piezas de la mano y mallas de la última pose."""
+    from skill_shield.autonomo.mapa import ConstructorMapa, MapaOcupacion
+    c = ConstructorMapa.__new__(ConstructorMapa)
+    c.mapa = MapaOcupacion(((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0)), 0.05)
+    c.robot_ult, c._arbol_robot = None, None
+    P = np.array([[0.06, 0, 0.2], [0.2, 0.2, 0.2], [0.3, 0.0, 0.05], [0.61, 0, 0], [0.7, 0, 0]])
+    assert c.puntos_robot(P) is None                     # sin pose real: no se sabe
+    caps_r = [(np.array([0.0, 0, 0]), np.array([0.0, 0, 0.5]), 0.05)]
+    caps_m = np.array([[0.3, 0, 0, 0.3, 0, 0.1, 0.02]])
+    nube = np.array([[0.6, 0.0, 0.0]])
+    c.robot_ult = (time.monotonic(), caps_r, caps_m, nube)
+    assert c.puntos_robot(P, margen=0.015).tolist() == [True, False, True, True, False]
+    c.robot_ult = (time.monotonic() - 5.0, caps_r, caps_m, nube)
+    assert c.puntos_robot(P) is None                     # pose vieja: tampoco

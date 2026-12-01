@@ -16,13 +16,18 @@
 #   ./yolo_herramientas/publicos.sh fase1        # une PACO + HANDAL y entrena mango_v1
 #   ./yolo_herramientas/publicos.sh completar    # mango_v1 pone el mango a las demás fuentes
 #   ./yolo_herramientas/publicos.sh fase2        # une todo y entrena herramientas_obra
-#   ./yolo_herramientas/publicos.sh todo         # convertir → fase1 → completar → fase2 (tras descargar)
+#   ./yolo_herramientas/publicos.sh evaluar      # (30-nov) el mango medido solo con mangos marcados a mano
+#   ./yolo_herramientas/publicos.sh todo         # convertir → fase1 → completar → fase2 → evaluar (tras descargar)
+#
+#  (30-nov, tarde) unir_datasets.py deja fuera, imagen a imagen, las que tengan alguna herramienta sin su mango (salvo
+#  las clases de «sin_mango» de clases.yaml), y completar pone el mango herramienta a herramienta.
 #
 #  Cada paso se puede repetir: lo ya bajado o convertido con SAM no se rehace.
 #  Variables: EPOCAS1 (80), EPOCAS2 (150), MODELO1 (yolo26s-seg.pt), MODELO2 (el best.pt de la fase 1),
 #             MAX_HANDAL (15000 imágenes de HANDAL en la fase 2), BATCH2 (lote de la fase 2: 8, o 6 con
 #             un modelo «m»), ROBOFLOW_API_KEY,
-#             OBRA_PARTES ("1 2 3 4": zip del dataset de obra), OBRA_BASE1 (=1 si sus ids empiezan en 1).
+#             OBRA_PARTES ("1 2 3 4": zip del dataset de obra), OBRA_BASE1 (=1 si sus ids empiezan en 1),
+#             MODELO_EVAL (el .pt que se evalúa; por defecto el de la fase 2).
 # ═══════════════════════════════════════════════════════════════════════════════════════════════
 set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -139,10 +144,10 @@ completar() {
     titulo "COMPLETAR el mango con mango_v1"
     for f in "$D"/convertidos/*/; do
         n="$(basename "$f")"
+        # PACO y HANDAL no: sus mangos los marcó una persona (con ellos se evalúa el mango)
         case "$n" in paco|handal|handal_*|*_mango) continue ;; esac
-        if "$PY" -c "import json,sys; i=json.load(open(sys.argv[1])); sys.exit(0 if any(s.get('mango') for s in i.get('instancias',{}).values()) else 1)" "$f/info.json" 2>/dev/null; then
-            echo "· $n ya tiene mangos"; continue
-        fi
+        # (30-nov, tarde) herramienta a herramienta: también las fuentes que ya traen algún mango (solo se le pone a
+        # las herramientas que no lo tienen; si todas lo tienen, no se pasa el modelo)
         "$PY" "$YH/preetiquetar.py" --modelo "$MANGO_PT" --completar-mango "$n"
         "$PY" "$YH/revisar.py" "$D/convertidos/${n}_mango" --n 24 | tail -1
     done
@@ -150,8 +155,9 @@ completar() {
 
 fase2() {
     titulo "FASE 2: unir todo"
-    "$PY" "$YH/unir_datasets.py" --nombre herramientas_obra --incluir-sin-mango \
-        --max handal="${MAX_HANDAL:-15000}" || exit 1
+    # (30-nov, tarde) sin --incluir-sin-mango: unir_datasets.py ya decide imagen a imagen (las herramientas de una
+    # imagen, todas con su mango, o la imagen fuera) y dice al final cuántas se pierden de cada clase
+    "$PY" "$YH/unir_datasets.py" --nombre herramientas_obra --max handal="${MAX_HANDAL:-15000}" || exit 1
     titulo "FASE 2: entrenar herramientas_obra"
     local m="${MODELO2:-$MANGO_PT}" b=8
     if [ -f "$m" ]; then echo "· parte del modelo de la fase 1: $m"
@@ -161,7 +167,19 @@ fase2() {
     MODELO="$m" EPOCAS="${EPOCAS2:-150}" BATCH="${BATCH2:-${BATCH:-$b}}" "$YH/entrenar.sh" herramientas_obra
 }
 
-case "${1:-}" in descargar|resumen|convertir|fase1|completar|fase2|todo)
+evaluar() {   # (30-nov, tarde) la nota del mango con mangos marcados POR PERSONAS (HANDAL y PACO, parte de validación)
+    local m="${MODELO_EVAL:-runs/segment/herramientas_obra/weights/best.pt}"
+    [ -f "$m" ] || m="$YH/modelos/herramientas_obra_v1.pt"
+    titulo "EVALUAR $m"
+    "$PY" "$YH/unir_datasets.py" --nombre eval_mango_humano --fuentes paco handal --solo-val || exit 1
+    "$RAIZ/venv_yolo/bin/yolo" segment val model="$m" data="$D/yolo/eval_mango_humano/eval_mango_humano.yaml" \
+        imgsz="${IMGSZ:-960}" batch="${BATCH:-8}" project="$RAIZ/runs/segment" name="eval_mango_humano" exist_ok=True
+    echo "👀 La fila «mango» (columnas de máscara, Mask P/R/mAP) es la nota de verdad del mango: la del"
+    echo "   entrenamiento mezcla mangos puestos por el modelo de la fase 1. Solo cubre martillos, alicates,"
+    echo "   destornilladores, llaves, carracas y taladros (lo que traen HANDAL y PACO)."
+}
+
+case "${1:-}" in descargar|resumen|convertir|fase1|completar|fase2|evaluar|todo)
     [ -x "$PY" ] || { echo "❌ Falta venv_yolo: ./yolo_herramientas/instalar.sh"; exit 1; } ;;
 esac
 case "${1:-}" in
@@ -171,6 +189,7 @@ case "${1:-}" in
     fase1) fase1 ;;
     completar) completar ;;
     fase2) fase2 ;;
-    todo) convertir; fase1; completar; fase2 ;;
-    *) sed -n '3,25p' "$YH/publicos.sh" | sed 's/^# \?//'; exit 2 ;;
+    evaluar) evaluar ;;
+    todo) convertir; fase1; completar; fase2; evaluar ;;
+    *) sed -n '3,30p' "$YH/publicos.sh" | sed 's/^# \?//'; exit 2 ;;
 esac

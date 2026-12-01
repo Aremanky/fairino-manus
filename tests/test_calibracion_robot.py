@@ -45,6 +45,11 @@ T_BRIDA_TABLERO_20 = np.array([[0.0, 0.0, 1.0, -0.03],
                                [0.0, 0.0, 0.0, 1.0]])
 # Postura de inicio con el tablero delante de la cámara y la muñeca casi recta (grados)
 Q0_DEG = [93.0, -17.0, 53.0, 43.0, 105.0, 25.0]
+# Al otro lado de la columna: girando J1 123° desde Q0_DEG el trayecto cruza la columna. (30-nov) Con J2 casi 40° más
+# que antes: la de antes, (−26,1°, −27,7°, 56,4°, …), no era un destino bueno (el brazo, a 1 mm de la columna según las
+# mallas del gemelo; solo las cápsulas viejas, desplazadas del brazo, la daban por libre). Esta, a 9,4 cm del soporte
+# (mallas) y libre también con la cápsula recta de la mano con el tablero (CALIB_AUTO_RADIO_MANO).
+Q_OTRO_LADO_DEG = [-30.0, -67.0, 50.0, 43.0, 105.0, 25.0]
 
 MARCO = {"upperarm_Link": 1, "forearm_Link": 2, "wrist1_Link": 3}   # marco de fk_marcos de cada eslabón
 
@@ -568,7 +573,7 @@ def test_ir_a_no_arranca_si_el_trayecto_desde_donde_esta_el_robot_cruza_el_sopor
     llevar el brazo a través de la columna del soporte sin que nadie lo mirase."""
     crc_ = calib()
     q0 = np.radians(Q0_DEG)
-    q_otro_lado = np.radians([-26.1, -27.7, 56.4, 43.0, 105.0, 25.0])       # girando J1 119°: cruza la columna
+    q_otro_lado = np.radians(Q_OTRO_LADO_DEG)                               # girando J1 120°: cruza la columna
     fr5 = FR5Simulado(q0)
     s = SesionSimulada(cadena, reloj, fr5, T_BRIDA_TABLERO_20, TABLERO_20)
     s.seguridad = crc_.crear_seguridad(cadena, q0, T_BRIDA_TABLERO_20, T_MUNDO_CAM)
@@ -639,7 +644,7 @@ def test_ir_a_vuelve_a_comprobar_el_trayecto_si_el_robot_aparece_en_otro_sitio(c
     seguía hacia el objetivo por un trayecto que nadie había mirado: aquí, a través de la columna."""
     crc_ = calib()
     q0 = np.radians(Q0_DEG)
-    q_otro_lado = np.radians([-26.1, -27.7, 56.4, 43.0, 105.0, 25.0])       # desde aquí, ir a q0 cruza la columna
+    q_otro_lado = np.radians(Q_OTRO_LADO_DEG)                               # desde aquí, ir a q0 cruza la columna
     fr5 = FR5Simulado(q0 + np.radians([0.0, 0.0, 0.0, 0.0, 0.0, 30.0]))     # sale de J6 +30°: trayecto bueno
     s = SesionSimulada(cadena, reloj, fr5, T_BRIDA_TABLERO_20, TABLERO_20, tope_s=120.0)
     s.seguridad = crc_.crear_seguridad(cadena, q0, T_BRIDA_TABLERO_20, T_MUNDO_CAM)
@@ -1303,7 +1308,7 @@ def test_manual_sliders_lleva_el_robot_a_los_sliders_y_captura(calib, cadena, re
 def test_manual_sliders_no_cruza_el_soporte_y_desarma(calib, cadena, reloj, archivos):
     crc_ = calib()
     q0 = np.radians(Q0_DEG)
-    q_otro_lado = np.radians([-26.1, -27.7, 56.4, 43.0, 105.0, 25.0])       # girando J1 119°: cruza la columna
+    q_otro_lado = np.radians(Q_OTRO_LADO_DEG)                               # girando J1 120°: cruza la columna
     fr5 = FR5Simulado(q0)
     sl = SlidersFalsos(q_otro_lado)
     s = SesionSimulada(cadena, reloj, fr5, T_BRIDA_TABLERO_20, TABLERO_20, teclas=[-1] * 100 + [ord("q")])

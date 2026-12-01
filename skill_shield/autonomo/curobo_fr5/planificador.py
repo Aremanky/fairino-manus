@@ -50,11 +50,36 @@ def ajustar_mano(robot, enlace="mano_mount", extra=0.0, esferas=()):
     return len(esferas or ())
 
 
+def ajustar_propias(robot, enlace="mano_mount", holgura=0.0, contra=("wrist1_Link",)):
+    """(30-nov) Choques de la MANO con el propio brazo como los exige el proyecto (choque_mano: la mano a
+    AUTONOMO_TAREA_MANO_HOLGURA del brazo y del giro del J4). La configuración que genera robot.py no miraba la mano
+    contra wrist1_Link (el giro del J4: lo que rompe una pieza de la mano) y no dejaba holgura: cuRobo proponía
+    caminos con la mano pegada al J4 que aquí se rechazaban. Se quita 'enlace' de las parejas ignoradas con 'contra'
+    (en los dos sentidos) y se le da 'holgura' de autocolisión (self_collision_buffer: se suma a sus esferas solo
+    contra el propio robot). Devuelve las parejas que se vuelven a mirar, o None si el diccionario no tiene esas
+    claves (no se toca)."""
+    k = robot.get("robot_cfg", robot).get("kinematics", {}) if isinstance(robot, dict) else {}
+    ign, buf = k.get("self_collision_ignore"), k.get("self_collision_buffer")
+    if not isinstance(ign, dict) or not isinstance(buf, dict):
+        print("⚠️  cuRobo: la configuración no trae self_collision_ignore / self_collision_buffer: no ajusto la mano.")
+        return None
+    vueltas = []
+    for c in contra:
+        for a, b in ((c, enlace), (enlace, c)):
+            lista = ign.get(a)
+            if isinstance(lista, list) and b in lista:
+                lista.remove(b)
+                vueltas.append((a, b))
+    buf[enlace] = max(float(buf.get(enlace) or 0.0), float(holgura))
+    return vueltas
+
+
 class PlanificadorCuRobo:
     def __init__(self, ruta_robot, entorno, limites, res=0.02, intentos=4, cuda_graph=False, margen_entorno=0.0,
                  dispositivo="cuda:0", calentar=True, semillas=8, desconocido_extra=0.02, activacion=None,
                  margen_mundo=0.0, margen_mano_extra=0.0, esferas_mano=(), enlace_mano="mano_mount",
-                 max_goalset=1, motor_esdf="numpy", margen_objetivo=0.0):
+                 max_goalset=1, motor_esdf="numpy", margen_objetivo=0.0, holgura_propia=0.0,
+                 propias_contra=("wrist1_Link",)):
         """semillas: trayectorias que cuRobo optimiza A LA VEZ en la GPU para cada tramo (se queda con la mejor).
         desconocido_extra (17-nov): lo no visto se le da a cuRobo como «a (esfera más gruesa + esto) de un
         obstáculo»: no es choque, pero con la distancia de activación (por defecto, esto + la esfera más
@@ -71,7 +96,9 @@ class PlanificadorCuRobo:
         reserva la memoria al crear el planificador; los goalsets más pequeños se rellenan solos).
         motor_esdf (20-nov): "auto"/"gpu" = la ESDF del mapa en la GPU (mundo.edt); "numpy" = scipy.
         margen_objetivo (20-nov): lo que se suma al radio de la pelota objetivo cuando va como obstáculo
-        (actualizar_mundo(..., objetivo=...))."""
+        (actualizar_mundo(..., objetivo=...)).
+        holgura_propia (30-nov): holgura de autocolisión de la mano con el brazo (ajustar_propias), con la mano ya
+        engordada margen_mano_extra; propias_contra: los eslabones contra los que se vuelve a mirar la mano."""
         import torch
         import yaml
         from curobo.motion_planner import MotionPlanner, MotionPlannerCfg
@@ -102,6 +129,11 @@ class PlanificadorCuRobo:
         if n_extra is not None:
             print(f"🔵 cuRobo: mano con +{100 * float(margen_mano_extra):.1f} cm y {n_extra} esferas de la pelota "
                   f"cogida; mundo inflado {100 * self.margen_mundo:.1f} cm")
+        vueltas = ajustar_propias(robot, enlace_mano, holgura_propia, tuple(propias_contra or ()))
+        if vueltas is not None:
+            print(f"🔵 cuRobo: la mano guarda +{100 * float(holgura_propia):.1f} cm con el propio brazo"
+                  + (" y vuelve a mirarse contra " + ", ".join(sorted({a for a, b in vueltas if b == enlace_mano}))
+                     if vueltas else ""))
         self.r_max = _radio_max_esferas(robot)
         self.desconocido_dist = self.r_max + float(desconocido_extra) if desconocido_extra is not None else None
         act = float(activacion) if activacion is not None else (

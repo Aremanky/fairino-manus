@@ -79,6 +79,7 @@ class Capsula:
     a: np.ndarray
     b: np.ndarray
     r: float
+    k: int = None                 # (30-nov) último joint que la mueve (0..5; −1 = fija); None = el de su nombre
 
 
 @dataclass
@@ -158,21 +159,55 @@ def entorno_soporte_hombros(z_suelo=-0.975):
 
 
 class ModeloColision:
-    """Cápsulas del FR5 + OrcaHand a partir de la FK, y pares que se comprueban."""
-    # radios (m) con algo de margen
-    R_BASE, R_BRAZO, R_ANTEBRAZO, R_MUNECA, R_MANO = 0.09, 0.07, 0.06, 0.055, 0.07
+    """Cápsulas del FR5 + OrcaHand a partir de la FK, y pares que se comprueban.
 
-    def __init__(self, cadena: CadenaFR5, entorno: Entorno = None):
+    (30-nov) Por defecto, cápsulas AJUSTADAS A LAS MALLAS del gemelo (capsulas_mallas.py): una o varias por eslabón,
+    fijas en su marco, que cubren todas sus mallas (la mano, en todas sus posturas: no se sabe cómo está) más
+    MARGEN_MALLAS. Las de antes iban por la línea entre joints con radios puestos a mano: la del brazo quedaba
+    ~14 cm desplazada del brazo de verdad y la de la mano no contaba con la muñeca de la Orca. Siguen para una
+    cadena sin MJCF (CadenaFR5.desde_dh) o con ajustadas=False. Con las ajustadas puede haber varias cápsulas con el
+    mismo nombre (base, brazo, antebrazo, muñeca, mano): los choques se cuentan por nombre, como siempre.
+    R_MANO es el radio de la cápsula recta de la mano (brida → punta de los dedos) de las de antes. Con las
+    ajustadas solo cuenta si se sube por encima del de siempre: es que la mano lleva algo encima (la calibración
+    lo pone a CALIB_AUTO_RADIO_MANO por el tablero, que al explorar aún no se sabe dónde está) y esa cápsula recta
+    se añade a las ajustadas de la mano."""
+    # radios (m) con algo de margen (las cápsulas de antes)
+    R_BASE, R_BRAZO, R_ANTEBRAZO, R_MUNECA, R_MANO = 0.09, 0.07, 0.06, 0.055, 0.07
+    MARGEN_MALLAS = 0.015         # m que se suman a las ajustadas (malla muestreada, mano real ≠ gemelo, ruido)
+
+    def __init__(self, cadena: CadenaFR5, entorno: Entorno = None, ajustadas: bool = True, margen: float = None):
         self.c = cadena
         self.entorno = entorno or Entorno()
+        self.margen_mallas = self.MARGEN_MALLAS if margen is None else float(margen)
+        self.piezas = None
+        ruta = getattr(cadena, "ruta_mjcf", None)
+        if ajustadas and ruta:
+            try:
+                from skill_shield.teleop_fr5.capsulas_mallas import capsulas_de
+                self.piezas = capsulas_de(ruta)
+            except Exception as e:                         # sin mallas: las de siempre (y que se sepa)
+                print(f"⚠ Colisiones: sin las cápsulas ajustadas a las mallas ({e}); uso las de siempre.")
+
+    @property
+    def ajustadas(self):
+        return self.piezas is not None
 
     def capsulas(self, q, marcos=None):
         m = self.c.fk_marcos(q) if marcos is None else marcos
-        base = self.c.T_base[:3, 3]
-        hombro, codo, wrist1 = m[1][:3, 3], m[2][:3, 3], m[3][:3, 3]
         brida = m[5][:3, 3]
         Tt = m[6]
         punta = Tt[:3, :3] @ np.array([0.0, 0.26, 0.0]) + Tt[:3, 3]      # punta de los dedos
+        if self.piezas is not None:
+            out = []
+            for nombre, marco, a, b, r in self.piezas:
+                T = self.c.T_base if marco < 0 else m[marco]
+                R, t = T[:3, :3], T[:3, 3]
+                out.append(Capsula(nombre, R @ a + t, R @ b + t, r + self.margen_mallas, marco))
+            if self.R_MANO > ModeloColision.R_MANO:                       # lo que lleva la mano (el tablero)
+                out.append(Capsula("mano", brida, punta, self.R_MANO))
+            return out
+        base = self.c.T_base[:3, 3]
+        hombro, codo, wrist1 = m[1][:3, 3], m[2][:3, 3], m[3][:3, 3]
         return [
             Capsula("base", base, hombro, self.R_BASE),
             Capsula("brazo", hombro, codo, self.R_BRAZO),
@@ -184,33 +219,51 @@ class ModeloColision:
     PARES_PROPIOS = (("mano", "brazo"), ("mano", "base"), ("muneca", "brazo"), ("muneca", "base"),
                      ("antebrazo", "base"))
 
+    @staticmethod
+    def por_nombre(caps):
+        """{nombre: [cápsulas]} (con las ajustadas, un nombre puede tener varias)."""
+        out = {}
+        for c in caps:
+            out.setdefault(c.nombre, []).append(c)
+        return out
+
     def colisiones(self, q, marcos=None):
-        """Lista de (nombre_a, nombre_b, penetración) de todas las colisiones de q."""
-        caps = {c.nombre: c for c in self.capsulas(q, marcos)}
-        out = []
+        """Lista de (nombre_a, nombre_b, penetración) de todas las colisiones de q: una por pareja de nombres (la
+        mayor penetración entre sus cápsulas)."""
+        por = self.por_nombre(self.capsulas(q, marcos))
+        peor = {}
+
+        def apuntar(a, b, pen):
+            if pen > peor.get((a, b), 0.0):
+                peor[(a, b)] = pen
         for a, b in self.PARES_PROPIOS:
-            ca, cb = caps[a], caps[b]
-            d = _dist_segmentos(ca.a, ca.b, cb.a, cb.b) - ca.r - cb.r
-            if d < 0.0:
-                out.append((a, b, -d))
+            for ca in por.get(a, ()):
+                for cb in por.get(b, ()):
+                    if _lejos_esferas(ca, cb, 0.0):
+                        continue
+                    d = _dist_segmentos(ca.a, ca.b, cb.a, cb.b) - ca.r - cb.r
+                    if d < 0.0:
+                        apuntar(a, b, -d)
         ent = self.entorno
         for nombre in ("brazo", "antebrazo", "muneca", "mano"):
-            c = caps[nombre]
-            if ent.z_suelo is not None:
-                z = min(float(c.a[2]), float(c.b[2])) - c.r - ent.margen
-                if z < ent.z_suelo:
-                    out.append((nombre, "suelo", ent.z_suelo - z))
-            for o in ent.capsulas:
-                d = _dist_segmentos(c.a, c.b, o.a, o.b) - c.r - o.r - ent.margen
-                if d < 0.0:
-                    out.append((nombre, o.nombre, -d))
-            for o in ent.cajas:
-                if _lejos_caja(c.a, c.b, c.r, o, ent.margen):
-                    continue
-                d = o.segmento(c.a, c.b)[2] - c.r - ent.margen
-                if d < 0.0:
-                    out.append((nombre, o.nombre, -d))
-        return out
+            for c in por.get(nombre, ()):
+                if ent.z_suelo is not None:
+                    z = min(float(c.a[2]), float(c.b[2])) - c.r - ent.margen
+                    if z < ent.z_suelo:
+                        apuntar(nombre, "suelo", ent.z_suelo - z)
+                for o in ent.capsulas:
+                    if _lejos_esferas(c, o, ent.margen):
+                        continue
+                    d = _dist_segmentos(c.a, c.b, o.a, o.b) - c.r - o.r - ent.margen
+                    if d < 0.0:
+                        apuntar(nombre, o.nombre, -d)
+                for o in ent.cajas:
+                    if _lejos_caja(c.a, c.b, c.r, o, ent.margen):
+                        continue
+                    d = o.segmento(c.a, c.b)[2] - c.r - ent.margen
+                    if d < 0.0:
+                        apuntar(nombre, o.nombre, -d)
+        return [(a, b, p) for (a, b), p in peor.items()]
 
     def libre(self, q, marcos=None):
         return not self.colisiones(q, marcos)
@@ -221,6 +274,19 @@ class ModeloColision:
             if not self.libre(q0 + s * (q1 - q0)):
                 return False
         return True
+
+
+def _lejos_esferas(ca, cb, umbral):
+    """Descarte rápido (30-nov): dos cápsulas cuyas esferas envolventes están a más de 'umbral'."""
+    ax, ay, az = 0.5 * (float(ca.a[0]) + float(ca.b[0])), 0.5 * (float(ca.a[1]) + float(ca.b[1])), \
+        0.5 * (float(ca.a[2]) + float(ca.b[2]))
+    bx, by, bz = 0.5 * (float(cb.a[0]) + float(cb.b[0])), 0.5 * (float(cb.a[1]) + float(cb.b[1])), \
+        0.5 * (float(cb.a[2]) + float(cb.b[2]))
+    ra = 0.5 * math.sqrt((float(ca.b[0]) - float(ca.a[0])) ** 2 + (float(ca.b[1]) - float(ca.a[1])) ** 2
+                         + (float(ca.b[2]) - float(ca.a[2])) ** 2) + float(ca.r)
+    rb = 0.5 * math.sqrt((float(cb.b[0]) - float(cb.a[0])) ** 2 + (float(cb.b[1]) - float(cb.a[1])) ** 2
+                         + (float(cb.b[2]) - float(cb.a[2])) ** 2) + float(cb.r)
+    return math.sqrt((ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2) - ra - rb > umbral
 
 
 # ══════════════════════════════════════════════════════════════════════════════

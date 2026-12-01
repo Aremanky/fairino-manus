@@ -33,6 +33,14 @@ clases:
   - escuadra           # 24
   - espatula           # 25
 
+# ── (30-nov, tarde) Herramientas SIN mango: se cogen por el cuerpo (no hay una parte que sea «el mango»). No se les
+#    exige una instancia «mango» y, si el modelo de la fase 1 les puso una, unir_datasets.py se la quita (que todas
+#    las de la clase digan lo mismo). En las DEMÁS, una imagen con alguna herramienta sin su mango se queda fuera
+#    del entrenamiento (unir_datasets.py dice al final cuántas se pierden de cada clase). Si una clase con mango se
+#    queda casi sin ejemplos (amoladora, pala, paleta… vienen sin mango del dataset de obra y el modelo de la
+#    fase 1 no ha visto sus mangos), o se marcan unos cuantos en CVAT (SAM, un clic) o se añade aquí.
+sin_mango: [flexometro, nivel, escuadra, llave_allen]
+
 # ── PACO-LVIS (convertir_paco.py) ── nombre del objeto en PACO → nuestra clase
 paco:
   objetos:

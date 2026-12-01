@@ -122,6 +122,9 @@ el proceso de la cámara de cabeza (`skill_shield/autonomo/herramientas_yolo.py`
 tamaño en el mundo, y se puede elegir y planificar como las de ArUco (la mano llega desde arriba; el agarre aún se
 finge). Los puntos de uso y de dejada siguen siendo ArUco. Ajustes: `AUTONOMO_YOLO_*` en `config.py`. Prueba sola:
 `python -m skill_shield.autonomo.herramientas_yolo`.
+YOLO ve la imagen HD del ISP (1352x1014, `AUTONOMO_YOLO_HD`), la misma con la que se entrenó; la profundidad y el
+mapa siguen a 640x480. Lo que cae sobre el propio brazo o la mano (sus poses reales) se descarta
+(`AUTONOMO_YOLO_QUITAR_ROBOT`) y el mango se recuerda dentro de la herramienta aunque deje de verse.
 
 ---
 ## IA: grabar, entrenar y reproducir

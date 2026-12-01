@@ -189,7 +189,7 @@ def construir_teleop(L=(0.30, 0.26), usar_config=True, verbose=False, obstaculos
                             codo_signo=g("TELEOP_FR5_CODO_SIGNO"),
                             muneca_q4_deg=float(muneca[0]), muneca_q5_deg=float(muneca[1])),
         entorno=ent, verbose=verbose)
-    q0 = np.array(g("POSICION_STANDBY_BRAZO", [0.0, -1.5708, 1.35, 0.0, 1.5708, 0.0])[:6], dtype=float)
+    q0 = np.array(g("POSICION_STANDBY_BRAZO", [0.34907, -1.5708, 1.43641, 0.0, 1.5708, 0.0])[:6], dtype=float)
     return teleop, q0, ("config.py" if C is not None else "valores por defecto")
 
 

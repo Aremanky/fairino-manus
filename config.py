@@ -867,7 +867,11 @@ if SOPORTE_HOMBROS:
 
     # Reposo: brazo a lo largo del eje de la base (hacia fuera y abajo, 45°, como en la
     # foto), antebrazo hacia delante y ~12° hacia abajo, muñeca recta. [S] y el final de [5].
-    POSICION_STANDBY_BRAZO = [0.0, -1.5708, 1.35, 0.0, 1.5708, 0.0]
+    # (30-nov) J1 +20° y el codo 5° más doblado: la de antes, (0, −90°, 77,3°, 0, 90°, 0), dejaba la mano
+    # PEGADA a la columna del soporte (1 mm según las mallas del gemelo; 9,5 cm dentro según las cápsulas) y
+    # la teleoperación arrancaba «chocando». Esta: brazo y mano a 9,5 cm del soporte, la mano a 6,2 cm del
+    # giro del J4, postura humana válida para la IK.
+    POSICION_STANDBY_BRAZO = [0.34907, -1.5708, 1.43641, 0.0, 1.5708, 0.0]   # (20°, −90°, 82,3°, 0, 90°, 0)
 
     # Alturas mínimas: antes eran respecto a la PEANA (z = 0, casi a la altura del hombro);
     # ahora el brazo cuelga como el de una persona y el límite es el SUELO (y el bastidor
@@ -1466,13 +1470,30 @@ AUTONOMO_YOLO = True
 AUTONOMO_YOLO_MODELO = "yolo_herramientas/modelos/herramientas_obra_v1.pt"
 AUTONOMO_YOLO_ROLES = ("cabeza",)        # en qué cámaras: "cabeza" y/o "a" (la de la mesa)
 AUTONOMO_YOLO_CONF = 0.5                 # confianza mínima de una herramienta
-AUTONOMO_YOLO_CONF_CLASE = {"taladro": 0.8}   # por clase (la mano salía como «taladro» a 0,73)
+# Por clase (también "mango"). (30-nov, tarde) Ya sin {"taladro": 0.8}: la mano salía como «taladro» a 0,73 y ahora
+# se descarta por caer sobre el robot (AUTONOMO_YOLO_QUITAR_ROBOT). Si vuelve a salir sin el FR5 conectado (sin pose
+# real no se sabe dónde está el robot), se puede volver a poner.
+AUTONOMO_YOLO_CONF_CLASE = {}
 AUTONOMO_YOLO_CLASES_IGNORAR = ()        # p. ej. ("cincel", "cuter"): las que casi no tenían fotos al entrenar
 AUTONOMO_YOLO_CLASE_MANGO = "mango"
 AUTONOMO_YOLO_IMGSZ = 960                # el tamaño con el que se entrenó
+# (30-nov, tarde) YOLO con la imagen HD del ISP (1352x1014, mismo campo de visión) en vez de la de 640x480 ampliada a
+# 960: es la imagen con la que se entrenó y se probó (probar_oak.py). La profundidad, el mapa y la web siguen a
+# 640x480. Saca un flujo más por el USB de la cámara de cabeza (~60 MB/s): con USB2, False.
+AUTONOMO_YOLO_HD = True
+AUTONOMO_YOLO_ISP_ESCALA = None          # None = la de siempre, (1, 3) → 1352x1014 · (1, 2) → 2028x1520 (solo si se
+                                         # sube AUTONOMO_YOLO_IMGSZ por encima de 1280; más USB y más CPU)
 AUTONOMO_YOLO_HZ = 10.0                  # imágenes por segundo como mucho (en su hilo: el vídeo no se frena)
 AUTONOMO_YOLO_DIST_MAX = 1.6             # m: la profundidad más allá no se usa (y sin ella no hay herramienta)
-AUTONOMO_YOLO_MIN_PX = 150               # máscaras más pequeñas, fuera (ruido, herramientas muy lejos)
+AUTONOMO_YOLO_MIN_PX = 150               # máscaras más pequeñas, fuera (en píxeles de la imagen de 640x480, aunque
+                                         # YOLO vea la HD)
+# (30-nov, tarde) Lo que cae SOBRE el propio robot no es una herramienta: brazo y mano en sus poses reales recientes
+# (las mismas con las que se quita del mapa). Si al menos AUTONOMO_YOLO_ROBOT_FRAC de los puntos de una detección
+# están a menos de AUTONOMO_YOLO_ROBOT_MARGEN del robot, se descarta (sale en gris en la imagen, «(robot)»). Necesita
+# la pose real del FR5 y la calibración cámara→robot; sin ellas no se descarta nada.
+AUTONOMO_YOLO_QUITAR_ROBOT = True
+AUTONOMO_YOLO_ROBOT_MARGEN = 0.015       # m
+AUTONOMO_YOLO_ROBOT_FRAC = 0.5
 AUTONOMO_YOLO_N_ESTABLE = 5              # imágenes seguidas antes de darla por buena (los falsos positivos parpadean)
 AUTONOMO_YOLO_OLVIDO_S = 1.5             # sin verla este tiempo → deja de aparecer
 AUTONOMO_YOLO_SALTO_M = 0.10             # más que esto entre dos imágenes = otra herramienta
@@ -1746,6 +1767,14 @@ AUTONOMO_TAREA_LOTE_IK = 512                  # soluciones de IK que se comprueb
 AUTONOMO_CUROBO_PELOTA_DIAMETRO = 0.07        # la pelota cogida, en las esferas de la mano de cuRobo
 # cuRobo elige en la GPU, de UNA vez, la mejor de varias formas de llegar a cada sitio y su camino (goalset)
 AUTONOMO_CUROBO_MAX_GOALSET = 16              # poses alternativas por llamada (cuRobo reserva memoria para ellas)
+# (30-nov) La mano contra el PROPIO brazo en cuRobo, como lo exige choque_mano (AUTONOMO_TAREA_MANO_HOLGURA = 5 cm
+# entre mallas, giro del J4 incluido). Antes cuRobo ni miraba la mano contra el J4 (wrist1_Link, ignorado en
+# fr5_orca.yml) y sin holgura: proponía caminos con la mano pegada al J4 y aquí se rechazaban. Es el hueco mínimo
+# entre las ESFERAS de cuRobo, que son ~1,7 cm más gordas que las mallas: con 3,3 cm, de las posturas con la mano a
+# menos de 5 cm del J4 (mallas) cuRobo no deja pasar ninguna, y rechaza de más un 6 % de las que están a más de 5,5 cm
+# (contra el antebrazo: 3 % y 0,5 %). Si se regeneran las esferas (curobo_fr5/robot.py), lo comprueba
+# tests/test_curobo_propias.py. 0 = como antes (solo se vuelve a mirar el J4, sin holgura).
+AUTONOMO_CUROBO_MANO_HOLGURA = 0.033
 AUTONOMO_TAREA_OPCIONES_GPU = 8               # formas de llegar a cada sitio que se le pasan (sin cuRobo: OPCIONES)
 # Tramos ARTICULARES con TOPP-RA (el más rápido que respeta velocidad y aceleración de cada joint, también en las
 # esquinas). Si no está instalado (lo instala ./arrancar_nivel6.sh si falta), el trapecio de siempre.

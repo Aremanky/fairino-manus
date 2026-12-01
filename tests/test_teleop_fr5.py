@@ -85,7 +85,17 @@ def test_teleop_sin_colisiones_ni_limites():
     assert res["fuera_limites"] == 0
     assert res["colisiones"] == 0
     assert res["v_max"] <= 3.0 + 1e-6
-    assert res["estados"].get("exacta", 0) + res["estados"].get("aprox", 0) > 380
+    # (30-nov) la única transición, la del arranque (del reposo a la postura del operario, a velocidad limitada);
+    # después, en TODOS los fotogramas el robot sigue el objetivo. (Antes: «exacta + aprox > 380», que dependía de
+    # cuánto se tardaba en calibrar y de lo lejos que quedara el reposo.)
+    est = [x["estado"] for x in serie]
+    i0 = next(i for i, e in enumerate(est) if e != "calibrando")
+    k = i0
+    while k < len(est) and est[k] == "transicion":
+        k += 1
+    assert k - i0 <= 40, f"arranque de {k - i0} fotogramas"
+    assert all(e in ("exacta", "aprox") for e in est[k:]), sorted(set(est[k:]))
+    assert res["estados"].get("exacta", 0) + res["estados"].get("aprox", 0) > 350
     assert res["err_med"] < 0.005 and res["err_p95"] < 0.03
     # postura humana: codo de un lado, muñeca sin voltear, sin "vueltas"
     Q = np.array([x["q"] for x in serie if "q" in x])
@@ -179,7 +189,8 @@ def test_objetivo_imposible_no_choca():
         return                                    # el entorno de columna es del soporte inclinado
     col = ModeloColision(c, entorno_soporte_hombros())
     ctl = ControlIKFR5(c, col, ParametrosIK())
-    q0 = np.array([0.0, -1.5708, 1.35, 0.0, 1.5708, 0.0])
+    from config import POSICION_STANDBY_BRAZO
+    q0 = np.array(POSICION_STANDBY_BRAZO[:6], float)          # (30-nov) el reposo de config (sin choques)
     assert col.libre(q0)
     ctl.q = q0.copy()
     rt = Retargeting(c, ConfigRetargeting())
@@ -307,9 +318,13 @@ def test_extrinseca_automatica_con_el_cuerpo():
     t_mal = t + np.array([-0.40, 0.03, 0.12])
     base, q0, _ = construir_teleop()
     guardadas = []
+    from skill_shield.teleop_fr5.autocalib import ParametrosAutoExt
+    # (30-nov) el ajuste de la extrínseca en el mismo hilo: en uno aparte, que acabe antes de los 15 s SIMULADOS
+    # dependía de lo rápido que fuera el PC
     tel = TeleopBrazoFR5(cadena=base.cadena, camaras={"A": Camara("A"), "B": Camara("B", R_mal, t_mal)},
                          cfg=ConfigTeleop(), cfg_retarget=base.retarget.cfg, entorno=base.ik.col.entorno,
-                         verbose=False, al_calibrar_extrinseca=lambda R_, t_, i: guardadas.append(i))
+                         verbose=False, al_calibrar_extrinseca=lambda R_, t_, i: guardadas.append(i),
+                         par_autoext=ParametrosAutoExt(en_hilo=False))
     tel.iniciar_calibracion()
     fases = []
     for k in range(170):                  # cámaras (moviendo los brazos) → T-pose a los 12 s

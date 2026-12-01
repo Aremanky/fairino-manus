@@ -302,8 +302,12 @@ class ControlIKDiferencial:
         de sí mismo cuando están a menos de d_col_activa. None si no hay nada cerca."""
         pd = self.pd
         WO = WO if WO is not None else self._ejes_mundo(m)
-        caps = {c.nombre: c for c in self.col.capsulas(q, m)}
-        esf = {k: _esfera(c) for k, c in caps.items()}
+        # (30-nov) con las cápsulas ajustadas a las mallas, un nombre puede tener varias; cada una dice qué joint la
+        # mueve (k): la jacobiana sale de ese eslabón
+        caps = self.col.capsulas(q, m)
+        por = {}
+        for c in caps:
+            por.setdefault(c.nombre, []).append((c, _esfera(c), c.k if c.k is not None else _ULTIMO_JOINT[c.nombre]))
         ent = self.col.entorno
         if getattr(self, "_esf_ent", None) is None:
             self._esf_ent = [_esfera(o) for o in ent.capsulas]
@@ -314,41 +318,41 @@ class ControlIKDiferencial:
             rhs.append(np.array([pd.w_col * (pd.d_col_activa - d)]))
 
         for nombre in ("brazo", "antebrazo", "muneca", "mano"):
-            c = caps[nombre]
-            k = _ULTIMO_JOINT[nombre]
-            if ent.z_suelo is not None:
-                p = c.a if c.a[2] <= c.b[2] else c.b
-                d = float(p[2]) - c.r - ent.margen - ent.z_suelo
-                if d < pd.d_col_activa:
-                    fila(np.array([0.0, 0.0, 1.0]), self._jac_punto(m, p, k, WO), d)
-            for o, eo in zip(ent.capsulas, self._esf_ent):
-                if _lejos(esf[nombre], eo, pd.d_col_activa + ent.margen):
-                    continue
-                pa, pb = _puntos_cercanos(c.a, c.b, o.a, o.b)
-                v = pa - pb
-                dist = float(np.linalg.norm(v))
-                d = dist - c.r - o.r - ent.margen
-                if d < pd.d_col_activa and dist > 1e-6:
-                    fila(v / dist, self._jac_punto(m, pa, k, WO), d)
-            for o in ent.cajas:                       # 5-nov: mesa, peana, cámaras, zonas
-                if _lejos_caja(c.a, c.b, c.r, o, pd.d_col_activa + ent.margen):
-                    continue
-                pa, n, sd = o.segmento(c.a, c.b)
-                d = sd - c.r - ent.margen
-                if d < pd.d_col_activa:
-                    fila(n, self._jac_punto(m, pa, k, WO), d)
+            for c, ec, k in por.get(nombre, ()):
+                if ent.z_suelo is not None:
+                    p = c.a if c.a[2] <= c.b[2] else c.b
+                    d = float(p[2]) - c.r - ent.margen - ent.z_suelo
+                    if d < pd.d_col_activa:
+                        fila(np.array([0.0, 0.0, 1.0]), self._jac_punto(m, p, k, WO), d)
+                for o, eo in zip(ent.capsulas, self._esf_ent):
+                    if _lejos(ec, eo, pd.d_col_activa + ent.margen):
+                        continue
+                    pa, pb = _puntos_cercanos(c.a, c.b, o.a, o.b)
+                    v = pa - pb
+                    dist = float(np.linalg.norm(v))
+                    d = dist - c.r - o.r - ent.margen
+                    if d < pd.d_col_activa and dist > 1e-6:
+                        fila(v / dist, self._jac_punto(m, pa, k, WO), d)
+                for o in ent.cajas:                       # 5-nov: mesa, peana, cámaras, zonas
+                    if _lejos_caja(c.a, c.b, c.r, o, pd.d_col_activa + ent.margen):
+                        continue
+                    pa, n, sd = o.segmento(c.a, c.b)
+                    d = sd - c.r - ent.margen
+                    if d < pd.d_col_activa:
+                        fila(n, self._jac_punto(m, pa, k, WO), d)
         for a_, b_ in self.col.PARES_PROPIOS:
-            ca, cb = caps[a_], caps[b_]
-            if _lejos(esf[a_], esf[b_], pd.d_col_activa):
-                continue
-            pa, pb = _puntos_cercanos(ca.a, ca.b, cb.a, cb.b)
-            v = pa - pb
-            dist = float(np.linalg.norm(v))
-            d = dist - ca.r - cb.r
-            if d < pd.d_col_activa and dist > 1e-6:
-                Ja = self._jac_punto(m, pa, _ULTIMO_JOINT[a_], WO)
-                Jb = self._jac_punto(m, pb, _ULTIMO_JOINT[b_], WO)
-                fila(v / dist, Ja - Jb, d)
+            for ca, ea, ka in por.get(a_, ()):
+                for cb, eb, kb in por.get(b_, ()):
+                    if _lejos(ea, eb, pd.d_col_activa):
+                        continue
+                    pa, pb = _puntos_cercanos(ca.a, ca.b, cb.a, cb.b)
+                    v = pa - pb
+                    dist = float(np.linalg.norm(v))
+                    d = dist - ca.r - cb.r
+                    if d < pd.d_col_activa and dist > 1e-6:
+                        Ja = self._jac_punto(m, pa, ka, WO)
+                        Jb = self._jac_punto(m, pb, kb, WO)
+                        fila(v / dist, Ja - Jb, d)
         # banda del hombro (q1, q2): barrera de la misma prioridad que la posición, para que el
         # robot no "dé la vuelta" alrededor del eje de joint1 persiguiendo un objetivo
         ms = math.radians(pd.margen_suave_deg)

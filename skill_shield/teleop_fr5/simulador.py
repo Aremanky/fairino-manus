@@ -328,10 +328,16 @@ def simular_teleop(ruta_mjcf=None, duracion=21.0, fps=25.0, semilla=0, verbose=T
     inclinada = not np.allclose(cadena.T_base[:3, :3], np.eye(3))
     entorno = entorno_soporte_hombros() if inclinada else None
     cfg_r = ConfigRetargeting(z_min=(-0.975 + 0.25) if inclinada else 0.10)
+    from skill_shield.teleop_fr5.autocalib import ParametrosAutoExt
     teleop = TeleopBrazoFR5(cadena=cadena, camaras={"A": cam_a.cam, "B": cam_b.cam},
-                            cfg_retarget=cfg_r, entorno=entorno, verbose=verbose)
+                            cfg_retarget=cfg_r, entorno=entorno, verbose=verbose,
+                            par_autoext=ParametrosAutoExt(en_hilo=False))   # (30-nov) igual en cualquier PC
     teleop.iniciar_calibracion()
-    q0 = np.array([0.0, -1.5708, 1.35, 0.0, 1.5708, 0.0])        # POSICION_STANDBY_BRAZO (soporte)
+    try:                                                        # (30-nov) la de config, no una copia
+        from config import POSICION_STANDBY_BRAZO as _q0
+    except Exception:
+        _q0 = (0.34907, -1.5708, 1.43641, 0.0, 1.5708, 0.0)
+    q0 = np.array(_q0[:6], float)                               # POSICION_STANDBY_BRAZO (soporte)
     serie = []
     q_prev, t_prev = None, None
     l_h = None
