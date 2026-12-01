@@ -1107,6 +1107,10 @@ FR5_PERIODO_S   = 0.008          # 8 ms entre ServoJ (es también el cmdT)
 FR5_CMD_TYPE    = 0              # 0 = XML-RPC · 1 = UDP (si ServoJ por XML-RPC tarda > 8 ms)
 FR5_VEL_MAX_DEG_S    = 60.0      # tope por joint al imitar (subir cuando todo esté probado)
 FR5_ACEL_MAX_DEG_S2  = 300.0
+# (1-dic) Frenada en lo imprevisto: el programa deja de mandar objetivos (FR5_WATCHDOG_S) o el objetivo se para de
+# golpe delante del robot. Antes se paraba en seco (de 60 °/s a 0 en 8 ms: 7500 °/s², lo que hace saltar la detección
+# de colisiones); ahora frena con esto. A 60 °/s recorre 2° hasta pararse (0,5° a 30 °/s). None = 3 × FR5_ACEL_MAX_DEG_S2
+FR5_ACEL_FRENADA_DEG_S2 = 900.0
 FR5_VEL_APROX_DEG_S  = 10.0      # acercamiento inicial a la pose del simulador
 FR5_DESFASE_MAX_DEG  = 5.0
 FR5_MARGEN_LIMITES_DEG = 3.0     # margen respecto a los topes del FR5
@@ -1579,6 +1583,22 @@ AUTONOMO_TAREA_MANO_AGARRE  = {0: 0.0, 2: 1.25, 3: 1.10, 5: 1.25, 6: 1.10, 8: 1.
                                11: 1.25, 12: 1.10, 13: 0.35, 14: 0.45, 15: 0.70, 16: 0.90}
 AUTONOMO_TAREA_T_ABRIR_S  = 1.0
 AUTONOMO_TAREA_T_CERRAR_S = 1.5
+# (1-dic) Herramientas de forma CONOCIDA (las del YOLO, con su caja; las de marcadores, con la «caja» del catálogo):
+#   · si es alargada, la mano CRUZA el mango (dedos perpendiculares a su eje, hasta GIRO_MAX de giro). Antes valía
+#     cualquier giro y la mano podía cerrarse a lo largo del mango;
+#   · al cerrar, con los táctiles cada dedo hasta que la nota y luego APRIETE (fracción del recorrido) más;
+#   · desde que la coge hasta que la suelta, la herramienta cuenta en las comprobaciones: mapa y mesas como la pelota,
+#     y brazo, soporte y entorno con HOLGURA (m). Donde la coge y donde la deja puede tocar la mesa;
+#   · para usarla, su punta sale de cómo la ha cogido (las del YOLO: el extremo de la cabeza); las de marcadores
+#     siguen con el destornillador virtual (AUTONOMO_TAREA_PUNTA / _EJE).
+# DIST_PALMA: palma ↔ punto de agarre al cogerla (None = AUTONOMO_TAREA_DIST_AGARRE, 10 cm: la mano no llega a
+# rodear el mango, el agarre sigue siendo «de mentira»). Para cogerla de verdad hay que bajarlo y abrir la mano sin
+# que el pulgar cuelgue por debajo de la palma (con la AUTONOMO_TAREA_MANO_ABIERTA de ahora cuelga ~7 cm).
+AUTONOMO_TAREA_HERRAMIENTA_CRUZAR = True
+AUTONOMO_TAREA_HERRAMIENTA_GIRO_MAX_DEG = 20.0
+AUTONOMO_TAREA_HERRAMIENTA_HOLGURA = 0.02
+AUTONOMO_TAREA_HERRAMIENTA_DIST_PALMA = None
+AUTONOMO_TAREA_HERRAMIENTA_APRIETE = 0.10
 # Rodear obstáculos (paso 8): si el camino directo entre dos sitios choca (y pasando por la postura
 # de inicio también), se busca un rodeo en el espacio de joints (RRT-Connect + atajos).
 AUTONOMO_TAREA_RODEAR       = True

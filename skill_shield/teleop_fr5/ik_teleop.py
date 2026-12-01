@@ -194,9 +194,6 @@ class ModeloColision:
 
     def capsulas(self, q, marcos=None):
         m = self.c.fk_marcos(q) if marcos is None else marcos
-        brida = m[5][:3, 3]
-        Tt = m[6]
-        punta = Tt[:3, :3] @ np.array([0.0, 0.26, 0.0]) + Tt[:3, 3]      # punta de los dedos
         if self.piezas is not None:
             out = []
             for nombre, marco, a, b, r in self.piezas:
@@ -204,10 +201,13 @@ class ModeloColision:
                 R, t = T[:3, :3], T[:3, 3]
                 out.append(Capsula(nombre, R @ a + t, R @ b + t, r + self.margen_mallas, marco))
             if self.R_MANO > ModeloColision.R_MANO:                       # lo que lleva la mano (el tablero)
-                out.append(Capsula("mano", brida, punta, self.R_MANO))
+                out.append(self.capsula_mano_recta(q, m))
             return out
         base = self.c.T_base[:3, 3]
         hombro, codo, wrist1 = m[1][:3, 3], m[2][:3, 3], m[3][:3, 3]
+        brida = m[5][:3, 3]
+        Tt = m[6]
+        punta = Tt[:3, :3] @ np.array([0.0, 0.26, 0.0]) + Tt[:3, 3]      # punta de los dedos
         return [
             Capsula("base", base, hombro, self.R_BASE),
             Capsula("brazo", hombro, codo, self.R_BRAZO),
@@ -215,6 +215,15 @@ class ModeloColision:
             Capsula("muneca", wrist1, brida, self.R_MUNECA),
             Capsula("mano", brida, punta, self.R_MANO),
         ]
+
+    def capsula_mano_recta(self, q, marcos=None):
+        """(1-dic) La cápsula recta de la mano de antes (brida → punta de los dedos, radio R_MANO). Las
+        ajustadas envuelven TODAS las posturas de la mano: valen para los choques (de más), no para lo que necesita la
+        mano tal cual (qué tapa a la cámara, qué se quita del mapa, los dedos que rozan la mesa en GRABACIÓN). Lo
+        que no tiene las piezas de la mano en su postura usa esta, como antes."""
+        m = self.c.fk_marcos(q) if marcos is None else marcos
+        Tt = m[6]
+        return Capsula("mano", m[5][:3, 3], Tt[:3, :3] @ np.array([0.0, 0.26, 0.0]) + Tt[:3, 3], self.R_MANO)
 
     PARES_PROPIOS = (("mano", "brazo"), ("mano", "base"), ("muneca", "brazo"), ("muneca", "base"),
                      ("antebrazo", "base"))

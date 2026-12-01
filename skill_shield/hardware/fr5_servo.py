@@ -59,6 +59,7 @@ PARAMETROS_POR_DEFECTO = dict(
     FR5_SIMULACRO=True,             # True = conecta y lee, pero NO manda ServoJ
     FR5_VEL_MAX_DEG_S=60.0,         # tope de velocidad por joint (el FR5 admite ~180°/s)
     FR5_ACEL_MAX_DEG_S2=300.0,      # tope de aceleración por joint
+    FR5_ACEL_FRENADA_DEG_S2=None,   # (1-dic) frenada en lo imprevisto (watchdog, objetivo que se para); None = 3 × la de arriba
     FR5_VEL_APROX_DEG_S=10.0,       # velocidad al acercarse a la pose del simulador
     FR5_DESFASE_MAX_DEG=5.0,        # por debajo de esto se considera "sincronizado"
     FR5_MARGEN_LIMITES_DEG=3.0,     # no se piden posiciones a menos de esto de los topes
@@ -648,22 +649,44 @@ def limites_envio_rad(p, lim_blandos=None):
     return np.column_stack([np.minimum(a, b), np.maximum(a, b)])
 
 
-def paso_limitado(q, v, objetivo, v_max, a_max, dt):
+def paso_limitado(q, v, objetivo, v_max, a_max, dt, a_freno=None):
     """
     Un paso hacia `objetivo` con |v| ≤ v_max y |a| ≤ a_max, frenando a tiempo para no
     pasarse (v ≤ √(2·a·|e|)). Vectorizado por joint. Devuelve (q, v) nuevos.
+    (1-dic) a_freno (≥ a_max, None = a_max): si el objetivo se para o se echa atrás de golpe y con a_max ya no da
+    para parar en él, se frena con hasta a_freno. Antes, el paso que lo cruzaba se clavaba en el objetivo con v = 0:
+    de 60 °/s a 0 en 8 ms (7500 °/s²). Ahora solo se clava si eso cabe en a_freno; si no, se pasa un poco y vuelve.
     """
+    a_f = float(a_max) if a_freno is None else max(float(a_freno), float(a_max))
     e = objetivo - q
     # velocidad máx. que aún permite parar en el objetivo (frenada discreta: v·dt + v²/2a ≤ |e|)
     v_frenada = a_max * (np.sqrt(dt * dt + 2.0 * np.abs(e) / a_max) - dt)
     v_des = np.sign(e) * np.minimum(v_max, v_frenada)
-    v = v + np.clip(v_des - v, -a_max * dt, a_max * dt)
+    dv = v_des - v
+    frenando = dv * v < 0                               # el cambio va contra la velocidad: baja |v|
+    v_n = v + np.clip(dv, -np.where(frenando, a_f, a_max) * dt, np.where(frenando, a_f, a_max) * dt)
+    # si la frenada llega a darle la vuelta, la parte de después (acelerar hacia el otro lado) va con a_max
+    vuelta = frenando & (v_n * v < 0)
+    v = np.where(vuelta, np.sign(v_n) * np.minimum(np.abs(v_n), a_max * dt), v_n)
     q_nuevo = q + v * dt
-    # si el paso cruzara el objetivo (p. ej. el objetivo saltó hacia atrás), se queda en él
-    cruza = np.sign(objetivo - q_nuevo) * np.sign(e) < 0
+    # si el paso cruzara el objetivo, se queda en él… solo si parar ahí no pasa de a_freno
+    cruza = (np.sign(objetivo - q_nuevo) * np.sign(e) < 0) & (np.abs(v) <= a_f * dt + 1e-12)
     q_nuevo = np.where(cruza, objetivo, q_nuevo)
     v = np.where(cruza, 0.0, v)
     return q_nuevo, v
+
+
+def acel_frenada(p):
+    """(1-dic) Aceleración (°/s²) con la que se frena en lo imprevisto (sin objetivos nuevos, objetivo que se para de
+    golpe): FR5_ACEL_FRENADA_DEG_S2, o 3 × FR5_ACEL_MAX_DEG_S2 si es None. Nunca menos que FR5_ACEL_MAX_DEG_S2."""
+    a = float(p["FR5_ACEL_MAX_DEG_S2"])
+    f = p.get("FR5_ACEL_FRENADA_DEG_S2")
+    return max(a, 3.0 * a if f is None else float(f))
+
+
+def punto_parada(q, v, a):
+    """(1-dic) Dónde se queda parado (por joint) quien va a velocidad v si frena con aceleración a."""
+    return q + v * np.abs(v) / (2.0 * max(float(a), 1e-9))
 
 
 def _proceso_fr5_servo(p, obj, est, habilitado, salir, listo, reset=None):
@@ -772,6 +795,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
         signo = np.asarray(p["FR5_SIGNO"], float)
         offset = np.asarray(p["FR5_OFFSET_DEG"], float)
         lim_inf, lim_sup = limites_envio_deg(p, lim_blandos)
+        a_freno = acel_frenada(p)
         servoj = _LlamadaServoJ(robot, p)
 
         q_cmd = np.asarray(q_real[:6], float)
@@ -940,8 +964,9 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
             if fresco:
                 q_obj = np.clip(signo * np.degrees(q_obj_rad) + offset, lim_inf, lim_sup)
             else:
-                q_obj = q_cmd.copy()                       # mantener la pose
-                v_cmd[:] = 0.0
+                # sin objetivos nuevos: se para y mantiene la pose. (1-dic) FRENANDO con a_freno: antes v = 0 de
+                # golpe (a 60 °/s, 7500 °/s² en un ciclo); parado, el punto de parada es la propia pose
+                q_obj = np.clip(punto_parada(q_cmd, v_cmd, a_freno), lim_inf, lim_sup)
 
             # 2) acercamiento lento si el simulador está lejos del robot real
             desfase = float(np.max(np.abs(q_obj - q_cmd)))
@@ -950,7 +975,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
                 print("✓ fr5_servo: sincronizado con el simulador → velocidad normal")
             v_max = p["FR5_VEL_APROX_DEG_S"] if acercando else p["FR5_VEL_MAX_DEG_S"]
             q_cmd, v_cmd = paso_limitado(q_cmd, v_cmd, q_obj, float(v_max),
-                                         float(p["FR5_ACEL_MAX_DEG_S2"]), dt)
+                                         float(p["FR5_ACEL_MAX_DEG_S2"]), dt, a_freno)
             q_cmd = np.clip(q_cmd, lim_inf, lim_sup)
 
             # 3) ServoJ

@@ -490,8 +490,30 @@ class ChoqueManoBrazo:
                 cosas.append("suelo")
         return cosas
 
+    # ── (1-dic) lo que lleva la mano (una herramienta cogida) ──
+    @property
+    def carga(self):
+        return self._objetos.get("carga")
+
+    def poner_carga(self, P=None, holgura=0.02):
+        """Lo que lleva la mano (puntos en el marco de wrist3) se mira contra el brazo, el soporte y el entorno como
+        un objeto más, con el mismo hueco con todo (holgura). None: se quita."""
+        if P is None or not len(P):
+            self._objetos.pop("carga", None)
+            self._grueso.pop("carga", None)
+            return
+        P = np.asarray(P, float)
+        if self._objetos.get("carga") is P:
+            return
+        self._objetos["carga"] = P
+        self._grueso["carga"] = reducir(P, 0.02)
+        self._holgura_carga = float(holgura)
+
     def _rango(self, objeto, cosa):
         """(hueco objetivo, hueco mínimo) de una pareja."""
+        if objeto == "carga":
+            h = getattr(self, "_holgura_carga", self.holgura_tablero_min)
+            return h, h
         if cosa in self.arboles:
             if objeto == "mano":
                 return self.holgura + self.salientes, self.holgura
@@ -667,7 +689,8 @@ class ChoqueManoBrazo:
         if not malos:
             return None
         objeto, cosa, d, exigido = min(malos, key=lambda x: x[2] - x[3])
-        return (f"{'la mano' if objeto == 'mano' else 'el tablero'} queda a {max(d, 0.0) * 100:.1f} cm "
+        que = {"mano": "la mano", "carga": "la herramienta que lleva"}.get(objeto, "el tablero")
+        return (f"{que} queda a {max(d, 0.0) * 100:.1f} cm "
                 f"{NOMBRES.get(cosa, f'de «{cosa}»')} (mínimo {exigido * 100:.1f} cm)")
 
 def desde_config(cadena, cfg, T_brida_tablero=None, entorno=None):

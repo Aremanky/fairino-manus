@@ -25,6 +25,10 @@ def zona_de(det, radio_extra=0.25, alto_extra=0.05, fondo=0.06):
     T = det.get("T_mundo") if isinstance(det, dict) else None
     if T is None:
         return None
+    # (1-dic) las herramientas del YOLO publican T_mundo en el AGARRE (el mango) y la caja centrada en la herramienta
+    # (T_caja_mundo): con el agarre como centro, la base de la zona salía por encima de la mesa
+    if det.get("tipo") != "pelota" and det.get("T_caja_mundo") is not None:
+        T = det["T_caja_mundo"]
     T = np.asarray(T, float).reshape(4, 4)
     c = T[:3, 3]
     caja = det.get("caja")
@@ -49,6 +53,7 @@ class ColisionConMapa:
         self._arbol, self._res, self.zonas = None, 0.02, []
         self.n_voxeles = 0
         self.activo = True
+        self._mano_w3 = None          # (1-dic) piezas de la mano en su postura, en el marco de wrist3 (n x 7) o None
 
     def __getattr__(self, k):            # entorno, PARES_PROPIOS, c, R_MANO… los del modelo de siempre
         if k == "base":
@@ -77,33 +82,61 @@ class ColisionConMapa:
     def quitar_mapa(self):
         self._arbol, self.zonas, self.n_voxeles = None, [], 0
 
+    def poner_mano(self, caps_mundo, q):
+        """(1-dic) Piezas de la mano en su postura de ahora (mapa.PiezasMano.capsulas: a, b, radio en el mundo) con el
+        brazo en q (la postura con la que se han calculado). Se guardan en el marco de wrist3 y, contra el mapa y la
+        base del objeto, sustituyen a las cápsulas de la mano del modelo (envuelven TODAS sus posturas: frenaba a 12
+        cm de la mesa con la palma hacia abajo y, junto al objeto, dejaba meter los dedos 7 cm en su base). None: sin
+        piezas (entonces, la cápsula recta de siempre)."""
+        if caps_mundo is None or not len(caps_mundo):
+            self._mano_w3 = None
+            return
+        C = np.asarray(caps_mundo, float).reshape(-1, 7)
+        T = self.base.c.fk_marcos(np.asarray(q, float))[5]
+        R, t = T[:3, :3], T[:3, 3]
+        self._mano_w3 = np.hstack([(C[:, 0:3] - t) @ R, (C[:, 3:6] - t) @ R, C[:, 6:7]])
+
+    def _capsulas_mapa(self, q, marcos):
+        """[(a, b, r, r_zona, nombre)] de lo que se mira contra el mapa y la base del objeto: el brazo con sus cápsulas
+        y la mano con sus piezas (o la cápsula recta, con los dedos finos en la zona, como antes)."""
+        m = self.base.c.fk_marcos(q) if marcos is None else marcos
+        out = [(np.asarray(c.a, float), np.asarray(c.b, float), float(c.r), float(c.r), c.nombre)
+               for c in self.base.capsulas(q, m) if c.nombre not in ("base", "mano")]
+        if self._mano_w3 is not None:
+            T = m[5]
+            R, t = T[:3, :3], T[:3, 3]
+            for k in self._mano_w3:
+                out.append((R @ k[0:3] + t, R @ k[3:6] + t, float(k[6]), float(k[6]), "mano"))
+        else:
+            recta = getattr(self.base, "capsula_mano_recta", None)
+            cs = [recta(q, m)] if recta is not None else [c for c in self.base.capsulas(q, m) if c.nombre == "mano"]
+            out += [(np.asarray(c.a, float), np.asarray(c.b, float), float(c.r), self.radio_dedos, "mano") for c in cs]
+        return out
+
     def colisiones(self, q, marcos=None):
         """Las del modelo de siempre + (cápsula, "mapa", penetración) + (cápsula, "mesa", cuánto baja)."""
         out = list(self.base.colisiones(q, marcos))
         arbol, zonas, res = self._arbol, self.zonas, self._res
         if not self.activo or (arbol is None and not zonas):
             return out
-        for c in self.base.capsulas(q, marcos):
-            if c.nombre == "base":
-                continue
-            a, b = np.asarray(c.a, float), np.asarray(c.b, float)
+        peor = {}
+        for a, b, r, rr, nombre in self._capsulas_mapa(q, marcos):
             n = max(2, int(math.ceil(np.linalg.norm(b - a) / self.paso)) + 1)
             pts = a + np.linspace(0.0, 1.0, n)[:, None] * (b - a)
             if arbol is not None:
                 # la distancia es al CENTRO del vóxel más cercano: se resta medio vóxel
-                pen = c.r + self.margen + 0.5 * res - float(np.min(arbol.query(pts)[0]))
-                if pen > 0:
-                    out.append((c.nombre, "mapa", pen))
-            # la base del objeto hace de mesa dentro de la zona: los dedos pueden rozarla (radio
-            # fino); el resto del brazo, con su radio de siempre
-            rr = self.radio_dedos if c.nombre == "mano" else float(c.r)
+                pen = r + self.margen + 0.5 * res - float(np.min(arbol.query(pts)[0]))
+                if pen > peor.get((nombre, "mapa"), 0.0):
+                    peor[(nombre, "mapa")] = pen
+            # la base del objeto hace de mesa dentro de la zona: los dedos pueden rozarla (con las piezas de la
+            # mano, cada una con su radio; con la cápsula recta, radio fino); el resto del brazo, con su radio
             for cxy, rh, z_base, _za, _zab in zonas:
                 dentro = np.linalg.norm(pts[:, :2] - cxy, axis=1) < rh
                 if dentro.any():
-                    baja = z_base - (pts[dentro, 2] - rr)
-                    if float(baja.max()) > 0:
-                        out.append((c.nombre, "mesa", float(baja.max())))
-        return out
+                    baja = float((z_base - (pts[dentro, 2] - rr)).max())
+                    if baja > peor.get((nombre, "mesa"), 0.0):
+                        peor[(nombre, "mesa")] = baja
+        return out + [(a, b, p) for (a, b), p in peor.items()]
 
     def libre(self, q, marcos=None):
         return not self.colisiones(q, marcos)

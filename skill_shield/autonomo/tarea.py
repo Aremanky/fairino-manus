@@ -89,6 +89,7 @@ MANO_PINZA_CERRADA = {0: 0.0, 2: 1.4, 3: 1.3, 5: 1.4, 6: 1.3, 7: 0.0, 8: 0.98, 9
 PUNTA = (-0.03, 0.15, 0.14)
 EJE = (0.0, 0.0, 1.0)
 PESOS_IK = np.array([2.0, 2.0, 1.5, 1.0, 1.0, 0.5])     # qué joints «cuesta» más mover
+RADIO_PUNTO_MANO = 0.012     # (1-dic) m: cada punto de las mallas de la mano, como bolita, al mirar qué tapa a la cámara
 NOMBRES = {"base": "la base", "brazo": "el brazo", "antebrazo": "el antebrazo", "muneca": "la muñeca",
            "mano": "la mano", "suelo": "el suelo", "camara_cabeza": "la cámara de cabeza",
            "camara_a": "la cámara A (mesa)"}
@@ -113,6 +114,23 @@ def zona_excluida(h, T_mundo_cam, g):
     a, b, radio = zona_propia(c, r, T_mundo_cam, margen=float(_g(g, "AUTONOMO_TAREA_EXCLUIR_PELOTA_MARGEN", 0.0)),
                               **params_zona(g))
     return esferas_capsula(a, b, radio)
+
+
+def _puntos_caja(T, semi, paso=0.015):
+    """(1-dic) Puntos de la superficie de una caja (centro y ejes T, semilados semi), cada ~paso, en el mundo."""
+    semi = np.asarray(semi, float)
+    ejes = [np.linspace(-v, v, max(2, int(math.ceil(2.0 * v / paso)) + 1)) for v in semi]
+    caras = []
+    for k in range(3):
+        i, j = [m for m in range(3) if m != k]
+        A, B = np.meshgrid(ejes[i], ejes[j], indexing="ij")
+        for s_ in (-1.0, 1.0):
+            P = np.zeros((A.size, 3))
+            P[:, i], P[:, j], P[:, k] = A.ravel(), B.ravel(), s_ * semi[k]
+            caras.append(P)
+    P = np.unique(np.round(np.vstack(caras), 6), axis=0)
+    T = np.asarray(T, float)
+    return P @ T[:3, :3].T + T[:3, 3]
 
 
 def _rot_eje(eje, ang):
@@ -143,12 +161,17 @@ def _tipo_razon(m):
         return "la mano bajaría más que la pelota (se metería en la mesa)"
     if "tocaría la mesa" in m:
         return ("la pelota que lleva se metería en la mesa" if m.startswith("la pelota")
+                else "la herramienta que lleva se metería en la mesa" if m.startswith("la herramienta")
                 else "el brazo tocaría la mesa")
     if "mapa" in m or "apoyo" in m:
-        return ("la mano tocaría la mesa u otro obstáculo que ve la cámara" if m.startswith(("la mano", "la pelota"))
+        return ("la herramienta que lleva tocaría la mesa u otro obstáculo que ve la cámara"
+                if m.startswith("la herramienta") else
+                "la mano tocaría la mesa u otro obstáculo que ve la cámara" if m.startswith(("la mano", "la pelota"))
                 else "el brazo tocaría un obstáculo que ve la cámara")
     if m.startswith("la mano queda"):
         return "la mano queda demasiado cerca del propio brazo o del soporte"
+    if m.startswith("la herramienta que lleva queda"):
+        return "la herramienta que lleva queda demasiado cerca del propio brazo o del soporte"
     return "chocaría (" + m.split(" (")[0] + ")"
 
 
@@ -294,6 +317,7 @@ class Planificador:
         self._mano_pts0 = None if P is None else np.asarray(P, float)[::max(1, len(P) // 400)]
         self._mano_pts = self._mano_pts0          # la que se usa ahora (cambia con la postura de la fase)
         self._carga = None                         # puntos de lo que lleva la mano (marco de wrist3)
+        self._que_carga = "la pelota que lleva"    # (1-dic) cómo se llama en los motivos (o «la herramienta que lleva»)
         self._ruta_xml = g.get("RUTA_XML")
         self._posturas = {k: _postura_cfg(g, c, d) for k, c, d in (
             ("pelota_abierta", "AUTONOMO_TAREA_MANO_PELOTA_ABIERTA", MANO_PELOTA_ABIERTA),
@@ -472,6 +496,15 @@ class Planificador:
         self.cierre_tactil = bool(_g(g, "AUTONOMO_TAREA_CIERRE_TACTIL", True))
         self.cierre_n = float(_g(g, "AUTONOMO_TAREA_CIERRE_TACTIL_N", 0.2))
         self.cierre_s = float(_g(g, "AUTONOMO_TAREA_CIERRE_TACTIL_S", 2.5))
+        # (1-dic) herramientas de forma CONOCIDA (YOLO o catálogo de marcadores): ver _planificar_herramienta
+        self.herr_cruzar = bool(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_CRUZAR", True))
+        self.herr_giro_max = math.radians(float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_GIRO_MAX_DEG", 20.0)))
+        self.herr_holgura = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_HOLGURA", 0.02))
+        dp = _g(g, "AUTONOMO_TAREA_HERRAMIENTA_DIST_PALMA", None)
+        self.herr_dist_palma = None if dp is None else float(dp)
+        self.herr_apriete = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_APRIETE", 0.10))
+        self.herr_paso = 0.015                     # m entre los puntos de la caja de la herramienta cogida
+        self._posturas["agarre"] = _postura_cfg(g, "AUTONOMO_TAREA_MANO_AGARRE", MANO_AGARRE)
         self._cargar_fijo()
         if str(_g(g, "AUTONOMO_TAREA_PLANIFICADOR", "propio")).lower() == "curobo":
             self.curobo = self._crear_curobo(g)
@@ -884,19 +917,26 @@ class Planificador:
             self._nubes[clave] = P[::max(1, len(P) // 400)]
         return self._nubes[clave]
 
-    def con_mano(self, clave=None, carga=None):
+    def con_mano(self, clave=None, carga=None, choque=False):
         """Contexto: comprobar las posturas con la mano en la postura «clave» y llevando «carga»
-        (puntos en el marco de wrist3, p. ej. la pelota cogida)."""
+        (puntos en el marco de wrist3, p. ej. la pelota cogida). (1-dic) choque=True: la carga se mira además contra
+        el brazo, el soporte y el entorno, como la mano (una herramienta larga puede dar con el antebrazo)."""
         pl = self
+        poner = getattr(pl.choque, "poner_carga", None)
 
         class _Ctx:
             def __enter__(self):
-                self.antes = (pl._mano_pts, pl._carga)
+                self.antes = (pl._mano_pts, pl._carga, getattr(pl.choque, "carga", None), pl._que_carga)
                 pl._mano_pts, pl._carga = pl._nube_postura(clave), carga
+                pl._que_carga = "la herramienta que lleva" if choque else "la pelota que lleva"
+                if poner is not None:
+                    poner(carga if choque else None, pl.herr_holgura)
                 return pl
 
             def __exit__(self, *a):
-                pl._mano_pts, pl._carga = self.antes
+                pl._mano_pts, pl._carga, c, pl._que_carga = self.antes
+                if poner is not None:
+                    poner(c, pl.herr_holgura)
         return _Ctx()
 
     # ── ¿vale esta postura? ──
@@ -922,7 +962,7 @@ class Planificador:
         if self._suelo is not None or self._discos:
             Tb = marcos[5]
             for pts, que, tol in ((self._mano_pts, "la mano", -self.holgura_mesa_mano),
-                                  (self._carga, "la pelota que lleva", 2 * self.margen_suave)):   # apoyada: sí toca
+                                  (self._carga, self._que_carga, 2 * self.margen_suave)):   # apoyada: sí toca
                 if pts is None:
                     continue
                 P_ = pts @ Tb[:3, :3].T + Tb[:3, 3]
@@ -960,7 +1000,7 @@ class Planificador:
                 continue
             umbral = margen + 0.5 * self._res
             Tb = marcos[5]
-            for pts, que in ((self._mano_pts, "la mano"), (self._carga, "la pelota que lleva")):
+            for pts, que in ((self._mano_pts, "la mano"), (self._carga, self._que_carga)):
                 if pts is None:
                     continue
                 # (17-nov) con tope: solo importa si algo está más cerca que el umbral (~8 veces más rápido)
@@ -995,7 +1035,7 @@ class Planificador:
         """(18-nov) Mano, lo que lleva y brazo contra las mesas (losas), cada uno con su holgura."""
         Tb = marcos[5]
         for pts, que, h in ((self._mano_pts, "la mano", self.holgura_mesa_mano),
-                            (self._carga, "la pelota que lleva", -2 * self.margen_suave)):   # apoyada: sí toca
+                            (self._carga, self._que_carga, -2 * self.margen_suave)):   # apoyada: sí toca
             if pts is not None and len(pts) and \
                     MT.mascara_losas(self._losas, pts @ Tb[:3, :3].T + Tb[:3, 3], h).any():
                 return f"{que} tocaría la mesa (holgura {100 * max(h, 0.0):.0f} cm)"
@@ -1495,26 +1535,31 @@ class Planificador:
         R = np.column_stack([a, f, np.cross(a, f)])      # +X de mano_mount = −normal de la palma
         return T_de(R, p_m + a * d - R @ (OFFSET_PALMA_ORCA if punto is None else np.asarray(punto, float)))
 
-    def T_punta(self, T_m, ang, d, a=None):
+    def T_punta(self, T_m, ang, d, a=None, punta=None, eje=None):
         """mano_mount con la punta del destornillador a d del marcador en la dirección a,
-        apuntando a él; la mano girada ang alrededor del eje del destornillador."""
+        apuntando a él; la mano girada ang alrededor del eje del destornillador.
+        (1-dic) punta/eje: los de la herramienta cogida (mano_mount); None = el destornillador virtual de config."""
+        punta = self.punta if punta is None else np.asarray(punta, float)
+        eje = self.eje if eje is None else _unit(eje)
         p_m = T_m[:3, 3]
         a = _unit(T_m[:3, 2] if a is None else a)
-        R = _rot_eje(-a, ang) @ _alinear(self.eje, -a)
-        return T_de(R, p_m + a * d - R @ self.punta)
+        R = _rot_eje(-a, ang) @ _alinear(eje, -a)
+        return T_de(R, p_m + a * d - R @ punta)
 
-    def girar(self, q0, ang, nombre="girar", paso_rad=math.radians(3.0)):
+    def girar(self, q0, ang, nombre="girar", paso_rad=math.radians(3.0), punta_l=None, eje_l=None):
         """Gira la mano ang alrededor del eje del destornillador, con la punta quieta."""
+        punta_l = self.punta if punta_l is None else np.asarray(punta_l, float)
+        eje_l = self.eje if eje_l is None else _unit(eje_l)
         q0 = np.asarray(q0, float)
         Tt = self.c.fk_marcos(q0)[6]
         R0 = Tt[:3, :3]
-        punta = R0 @ self.punta + Tt[:3, 3]
-        eje = R0 @ self.eje
+        punta = R0 @ punta_l + Tt[:3, 3]
+        eje = R0 @ eje_l
         n = max(1, int(math.ceil(abs(ang) / paso_rad)))
         qs = [q0]
         for k in range(1, n + 1):
             R = _rot_eje(eje, ang * k / n) @ R0
-            q = self._ik_cercana(T_de(R, punta - R @ self.punta), qs[-1])
+            q = self._ik_cercana(T_de(R, punta - R @ punta_l), qs[-1])
             if q is None:
                 raise ErrorPlan(f"{nombre}: el robot no llega")
             if float(np.max(np.abs(q - qs[-1]))) > self.salto_max:
@@ -1546,11 +1591,13 @@ class Planificador:
         return grupos
 
     @_cronometrado("llegadas")
-    def _opciones(self, T_m, q_ref, T_pose, intentar, todas=False):
+    def _opciones(self, T_m, q_ref, T_pose, intentar, todas=False, angulos=None):
         """Hasta n_opciones formas distintas de llegar (q de llegada, resultado de intentar,
         inclinación), de menos a más inclinadas y, dentro de cada inclinación, de la que menos
         mueve el brazo a la que más. intentar(q_llegada, a) da el tramo recto o el ciclo de uso
-        (ErrorPlan si no se puede). Varias, por si el tramo para ir hasta allí choca."""
+        (ErrorPlan si no se puede). Varias, por si el tramo para ir hasta allí choca.
+        (1-dic) angulos(a): los giros de la mano que se prueban llegando por a (None: las vueltas de siempre)."""
+        giros = (lambda a: self._vueltas()) if angulos is None else angulos
         razones, fallos = Counter(), Counter()
         opciones = []
         grupos = self._direcciones(T_m[:3, 2])
@@ -1561,7 +1608,7 @@ class Planificador:
             # brazo, con un poco de preferencia por llegar derecho; de arriba, de lado o como sea.
             # (18-nov) todas las IK en lote; y, si hay que afinar con la cámara al llegar, coste por la
             # parte del objeto que el brazo le tape (por encima de tapada_max, al final de la lista)
-            claves = [(inc, a, ang) for inc, dirs in grupos for a in dirs for ang in self._vueltas()]
+            claves = [(inc, a, ang) for inc, dirs in grupos for a in dirs for ang in giros(a)]
             cands = []
             for (inc, a, ang), qls in zip(claves, self.ik_lote([T_pose(a, ang) for inc, a, ang in claves],
                                                                  q_ref, 2, razones)):
@@ -1586,7 +1633,7 @@ class Planificador:
             return opciones, (razones, fallos)
         for g_i, (inc, dirs) in enumerate(grupos):
             cands = []
-            claves = [(a, ang) for a in dirs for ang in self._vueltas()]
+            claves = [(a, ang) for a in dirs for ang in giros(a)]
             for (a, ang), qls in zip(claves, self.ik_lote([T_pose(a, ang) for a, ang in claves], q_ref, 2, razones)):
                 for q_l in qls:
                     cands.append((self._coste(q_l, q_ref) + self._coste_tapada(q_l), q_l, a))
@@ -1658,43 +1705,47 @@ class Planificador:
                                   "acércalo al robot")
         return ops
 
-    def opciones_uso(self, T_m, q_ref):
-        """[(postura delante del punto de uso, fases del ciclo de uso, inclinación)]."""
+    def opciones_uso(self, T_m, q_ref, punta=None, eje=None):
+        """[(postura delante del punto de uso, fases del ciclo de uso, inclinación)].
+        (1-dic) punta/eje: los de la herramienta cogida (mano_mount); None = el destornillador virtual de config."""
         p_m = T_m[:3, 3]
 
         def ciclo(q_l, a):
             a = _unit(a)
-            return self._ciclo_uso(q_l, p_m + a * self.uso_cerca, p_m + a * self.uso_lejos, p_m + a * self.uso_previa)
-        ops, info = self._opciones(T_m, q_ref, lambda a, ang: self.T_punta(T_m, ang, self.uso_previa, a), ciclo)
+            return self._ciclo_uso(q_l, p_m + a * self.uso_cerca, p_m + a * self.uso_lejos, p_m + a * self.uso_previa,
+                                   punta, eje)
+        ops, info = self._opciones(T_m, q_ref, lambda a, ang: self.T_punta(T_m, ang, self.uso_previa, a, punta, eje),
+                                   ciclo)
         if not ops:
             raise self._con_aviso(self._no_encuentro("usar la herramienta en el punto de uso", info), p_m,
                                   "acércalo al robot")
         return ops
 
-    def _ciclo_uso(self, q_l, cerca, lejos, previa):
+    def _ciclo_uso(self, q_l, cerca, lejos, previa, punta=None, eje=None):
+        punta = self.punta if punta is None else np.asarray(punta, float)
         fases = []
-        qs = self.recta(q_l, self.punta, cerca, "acercar la punta")
+        qs = self.recta(q_l, punta, cerca, "acercar la punta")
         fases.append(Fase("Acercar la punta", qs))
         q = qs[-1]
         try:
             signo = 1.0
-            self.girar(q, self.uso_giro)
+            self.girar(q, self.uso_giro, punta_l=punta, eje_l=eje)
         except ErrorPlan:
             signo = -1.0                                   # hacia el otro lado (límites, choques…)
         for i in range(self.uso_veces):
             n = f" ({i + 1}/{self.uso_veces})"
-            qs = self.girar(q, signo * self.uso_giro)
+            qs = self.girar(q, signo * self.uso_giro, punta_l=punta, eje_l=eje)
             fases.append(Fase("Girar" + n, qs))
-            qs = self.recta(qs[-1], self.punta, lejos, "alejar la punta")
+            qs = self.recta(qs[-1], punta, lejos, "alejar la punta")
             fases.append(Fase("Alejar" + n, qs))
-            qs = self.girar(qs[-1], -signo * self.uso_giro, "deshacer el giro")
+            qs = self.girar(qs[-1], -signo * self.uso_giro, "deshacer el giro", punta_l=punta, eje_l=eje)
             fases.append(Fase("Deshacer el giro" + n, qs))
             q = qs[-1]
             if i < self.uso_veces - 1:
-                qs = self.recta(q, self.punta, cerca, "acercar la punta")
+                qs = self.recta(q, punta, cerca, "acercar la punta")
                 fases.append(Fase("Acercar la punta", qs))
                 q = qs[-1]
-        fases.append(Fase("Retirarse del punto de uso", self.recta(q, self.punta, previa, "retirarse")))
+        fases.append(Fase("Retirarse del punto de uso", self.recta(q, punta, previa, "retirarse")))
         return fases
 
     # ── plan completo ──
@@ -1889,7 +1940,8 @@ class Planificador:
         for marco, pts, _ in self._brazo_pts:
             P.append(pts @ marcos[marco][:3, :3].T + marcos[marco][:3, 3])
         for cap in self.modelo.capsulas(q, marcos):
-            if cap.nombre != "base":
+            # (1-dic) la mano ya va con sus mallas: el eje de su envolvente (todas las posturas) no es la mano
+            if cap.nombre != "base" and not (cap.nombre == "mano" and self._mano_pts0 is not None):
                 P.append(cap.a + np.linspace(0.0, 1.0, 8)[:, None] * (cap.b - cap.a))
         return np.vstack(P) if P else np.zeros((0, 3))
 
@@ -1956,7 +2008,16 @@ class Planificador:
         plan.replanificar = True
         return plan
 
-    def planificar(self, q0, T_herr, T_uso, T_dejada):
+    def planificar(self, q0, T_herr, T_uso, T_dejada, geo=None):
+        """Coger, usar y dejar una herramienta. geo (1-dic): su forma (dict(caja=semilados, T_caja=su centro en el
+        mundo con x a lo largo de ella, punta=True si la punta es su extremo +x, como en las del YOLO)): ver
+        _planificar_herramienta. Sin geo, como antes: la mano llega a T_herr con cualquier giro y la herramienta
+        («destornillador virtual» de config) no cuenta en las comprobaciones."""
+        if geo is not None and geo.get("caja") is not None and geo.get("T_caja") is not None:
+            return self._planificar_herramienta(q0, T_herr, T_uso, T_dejada, geo)
+        return self._planificar_virtual(q0, T_herr, T_uso, T_dejada)
+
+    def _planificar_virtual(self, q0, T_herr, T_uso, T_dejada):
         self._objetivo_curobo = None                       # (20-nov) herramientas: de momento, sin objetivo en cuRobo
         q0 = self._empezar(q0)
         ops_h = [(q, q, qs, inc) for q, qs, inc in self.opciones_palma(T_herr, q0, "la herramienta")]
@@ -1980,6 +2041,158 @@ class Planificador:
             if f.qs is not None and f.nombre.startswith(("Acercar", "Retirarse", "Alejar")):
                 self._recta_lenta(f, llegada=f.nombre.startswith("Acercar"))
         return Plan(q0, fases)
+
+    # ── (1-dic) herramientas de forma conocida ──
+    def _angulos_cruzando(self, eje):
+        """Giros de la mano (alrededor de la dirección de llegada a, como en T_palma) con los dedos CRUZANDO el eje de
+        la herramienta, que es como se coge un mango, hasta herr_giro_max a cada lado (de 10 en 10°), con la cabeza
+        de la herramienta hacia el índice (+Z de mano_mount) y al revés. Si el eje va casi a lo largo de la llegada
+        (la herramienta de pie y la mano desde arriba), todas las vueltas."""
+        x = _unit(eje)
+        paso = math.radians(10.0)
+        n = int(self.herr_giro_max / paso + 1e-9)
+        desv = [0.0] + [s_ * k * paso for k in range(1, n + 1) for s_ in (1.0, -1.0)]
+
+        def angulos(a):
+            a = _unit(a)
+            xp = x - (x @ a) * a
+            if float(np.linalg.norm(xp)) < 0.3:
+                return self._vueltas()
+            u, w = _base_perp(a)
+            f = _unit(np.cross(xp, a))                    # dedos ⟂ eje y a × f = +eje: la cabeza hacia el índice
+            ang0 = math.atan2(float(f @ w), float(f @ u))
+            return [ang0 + d for d in desv] + [ang0 + math.pi + d for d in desv]
+        return angulos
+
+    def _en_wrist3(self, P, q):
+        """Puntos del mundo → marco de wrist3 con el brazo en q (lo que lleva la mano, cogido en q)."""
+        T = self.c.fk_marcos(np.asarray(q, float))[5]
+        return (np.asarray(P, float) - T[:3, 3]) @ T[:3, :3]
+
+    def _punta_en_mano(self, Tc, semi, q):
+        """(punta, eje) de la herramienta cogida en q, en el marco de mano_mount: su extremo +x y su eje x."""
+        T = self.c.fk_marcos(np.asarray(q, float))[6]
+        p = Tc[:3, :3] @ np.array([semi[0], 0.0, 0.0]) + Tc[:3, 3]
+        return (p - T[:3, 3]) @ T[:3, :3], _unit(T[:3, :3].T @ Tc[:3, 0])
+
+    def _opciones_dejar(self, T_d, q_ref, d_palma, cerrada, abierta):
+        """[(postura delante del punto de dejada, tramo recto hasta soltarla, inclinación)]: al bajar, con la mano
+        cerrada y la herramienta; al subir, con la mano abierta y sin ella."""
+        p = T_d[:3, 3]
+
+        def dejar(q_l, a):
+            with self.con_mano(*cerrada):
+                qs = self.recta(q_l, OFFSET_PALMA_ORCA, p + _unit(a) * d_palma, "acercar al punto de dejada")
+            with self.con_mano(*abierta):                 # ya la ha soltado
+                for q in qs[::-1]:
+                    m = self.motivo(q)
+                    if m:
+                        raise ErrorPlan(f"retirarse tras dejarla: {m}")
+            return qs
+        with self.con_mano(*cerrada):
+            ops, info = self._opciones(T_d, q_ref, lambda a, ang: self.T_palma(T_d, ang, self.d_previa, a), dejar)
+        if not ops:
+            raise self._con_aviso(self._no_encuentro("llevar la herramienta al punto de dejada", info), p,
+                                  "acerca el punto de dejada")
+        return ops
+
+    def _planificar_herramienta(self, q0, T_herr, T_uso, T_dejada, geo):
+        """(1-dic) Coger, usar y dejar una herramienta de forma CONOCIDA (geo, ver planificar):
+          · si es alargada, la mano CRUZA el mango: dedos perpendiculares a su eje (hasta herr_giro_max de giro);
+            antes cualquier giro valía y la mano podía cerrarse a lo largo del mango;
+          · al cerrar, con los táctiles cada dedo hasta que la nota (como mucho, «agarre») y luego aprieta un poco;
+          · desde que la coge hasta que la suelta, la herramienta CUENTA en las comprobaciones (mapa, mesas, brazo,
+            soporte, entorno) y la mano va cerrada; donde la coge y donde la deja, ella puede tocar la mesa (zonas
+            de apoyo, como la pelota);
+          · la punta para usarla sale de cómo la ha cogido (geo["punta"]); si no, el destornillador virtual de config.
+        Cada forma de cogerla deja la herramienta distinta en la mano: para cada una se buscan el uso y la dejada con
+        ESA herramienta, hasta que una sale entera."""
+        self._objetivo_curobo = None
+        q0 = self._empezar(q0)
+        T_herr = np.asarray(T_herr, float)
+        Tc = np.asarray(geo["T_caja"], float)
+        semi = np.maximum(np.abs(np.asarray(geo["caja"], float).reshape(3)), 0.005)
+        P_w = _puntos_caja(Tc, semi, self.herr_paso)
+        z_fondo = float(P_w[:, 2].min())
+        rb = float(Tc[2, 3]) - z_fondo                      # del centro de la caja a su parte de abajo
+        h_g = max(float(T_herr[2, 3]) - z_fondo, 0.0)       # del agarre a su parte de abajo
+        alargada = bool(semi[0] >= 1.5 * max(semi[1], semi[2]))
+        angulos = self._angulos_cruzando(Tc[:3, 0]) if (self.herr_cruzar and alargada) else None
+        d_palma = self.d_agarre if self.herr_dist_palma is None else self.herr_dist_palma
+        abierta = (None, None)
+        # dejarla con lo de abajo 1 cm por encima del marcador (el agarre, a h_g + 1 cm de él)
+        Tm_d = np.asarray(T_dejada, float)
+        n_d = _unit(Tm_d[:3, 2])
+        tumbado = bool(n_d[2] >= math.cos(math.radians(45)))
+        T_d = Tm_d.copy()
+        T_d[:3, 3] = Tm_d[:3, 3] + n_d * (h_g + 0.01)
+        rh = float(math.hypot(semi[0], semi[1])) + self.zona_apoyo
+        self.zonas_apoyo([(Tc[:3, 3].copy(), rh, rb), (Tm_d[:3, 3] + n_d * (rb + 0.01), rh, rb + 0.01, tumbado)])
+
+        def coger(q_l, a):
+            with self.con_mano(*abierta):
+                qs = self.recta(q_l, OFFSET_PALMA_ORCA, T_herr[:3, 3] + _unit(a) * d_palma, "acercar a la herramienta")
+            carga = self._en_wrist3(P_w, qs[-1])
+            with self.con_mano("agarre", carga, True):      # al retirarse ya la lleva
+                for q in qs[::-1]:
+                    m = self.motivo(q)
+                    if m:
+                        raise ErrorPlan(f"retirarse con la herramienta: {m}")
+            return qs, carga
+        ops_h, info = self._opciones(T_herr, q0, lambda a, ang: self.T_palma(T_herr, ang, self.d_previa, a), coger,
+                                     angulos=angulos)
+        if not ops_h:
+            raise self._con_aviso(self._no_encuentro("poner la mano delante de la herramienta"
+                                                     + (" cruzando el mango" if angulos is not None else ""), info),
+                                  T_herr[:3, 3], "acércala al robot")
+        errores, elegido = [], None
+        for q_h, (qs_h, carga), inc_h in ops_h:
+            cerrada = ("agarre", carga, True)
+            punta, eje = (self._punta_en_mano(Tc, semi, qs_h[-1]) if geo.get("punta") else (self.punta, self.eje))
+            try:
+                with self.con_mano(*cerrada):
+                    ops_u = self.opciones_uso(T_uso, q0, punta, eje)
+                ops_d = self._opciones_dejar(T_d, q0, d_palma, cerrada, abierta)
+                elegido = self._combinar(
+                    q0, [("ir a la herramienta", [(q_h, q_h, qs_h, inc_h)], abierta),
+                         ("ir al punto de uso", [(q, ciclo[-1].qs[-1], ciclo, inc) for q, ciclo, inc in ops_u], cerrada),
+                         ("ir al punto de dejada", [(q, q, qs, inc) for q, qs, inc in ops_d], cerrada)],
+                    mano_vuelta=abierta)
+                break
+            except ErrorPlan as e:
+                errores.append(str(e))
+        if elegido is None:
+            raise ErrorPlan(errores[0] if len(set(errores)) == 1 else
+                            f"{errores[0]} (y con las otras {len(errores) - 1} formas de cogerla, tampoco)")
+        (h, u, d), (ir_h, ir_u, ir_d), vuelta = elegido
+        self.inclinaciones = [h[3], u[3], d[3]]
+        f_cerrar = Fase("Cerrar la mano (coger)", mano="agarre")
+        if self.cierre_tactil:
+            f_cerrar.cierre_tactil = dict(destino="agarre", apretar="herr_apretar", apriete=self.herr_apriete,
+                                          umbral_n=self.cierre_n, dur=self.cierre_s)
+        f_ir_h, f_acercar, f_retirar = (Fase("Ir a la herramienta", ir_h), Fase("Acercar la mano", h[2]),
+                                        Fase("Retirarse con la herramienta", h[2][::-1]))
+        f_ir_u, f_ir_d, f_acercar_d = (Fase("Ir al punto de uso", ir_u), Fase("Ir al punto de dejada", ir_d),
+                                       Fase("Acercar la mano", d[2]))
+        f_retirar_d, f_volver = Fase("Retirarse", d[2][::-1]), Fase("Volver al inicio", vuelta)
+        fases = ([Fase("Abrir la mano", mano="abierta"), f_ir_h, f_acercar, f_cerrar,
+                  Fase("Sujetarla", mano="herr_apretar", dur=0.5), f_retirar, f_ir_u] + list(u[2]) +
+                 [f_ir_d, f_acercar_d, Fase("Abrir la mano (dejar)", mano="abierta"), f_retirar_d, f_volver])
+        for f in fases:                                   # tramos rectos a velocidad de la palma
+            if f.qs is not None and f.nombre.startswith(("Acercar", "Retirarse", "Alejar")):
+                self._recta_lenta(f, llegada=f.nombre.startswith("Acercar"))
+        carga = next(c for _q, (qs_, c), _i in ops_h if qs_ is h[2])      # la de la forma de cogerla elegida
+        cerrada = ("agarre", carga, True)
+        for f in fases:
+            if f.qs is not None:
+                f.mano_chk = abierta if f in (f_ir_h, f_acercar, f_retirar_d, f_volver) else cerrada
+        plan = Plan(q0, fases)
+        # sin táctiles, «sujetarla» es la postura de agarre del modelo (con ellos, el Ejecutor la cambia al cerrar)
+        plan.posturas = dict(herr_apretar=dict(self._posturas["agarre"]))
+        punta, eje = (self._punta_en_mano(Tc, semi, h[2][-1]) if geo.get("punta") else (self.punta, self.eje))
+        plan.herramienta = dict(alargada=alargada, cruzando=angulos is not None, punta=np.asarray(punta, float),
+                                eje=np.asarray(eje, float), n_puntos=len(carga))
+        return plan
 
     def _marco_arriba(self, p):
         """Marco con origen en p y z hacia arriba (la mano llega desde arriba)."""
@@ -2108,15 +2321,25 @@ class Planificador:
         D = F - o                                         # rayos cámara → pelota (N x 3)
         L2 = np.einsum("ij,ij->i", D, D)
         q = np.asarray(q, float)
+        marcos = self.c.fk_marcos(q)
         tapado = np.zeros(len(F), bool)
-        for cap in self.modelo.capsulas(q, self.c.fk_marcos(q)):
-            if cap.nombre == "base":
-                continue
-            m = max(2, int(math.ceil(np.linalg.norm(cap.b - cap.a) / 0.01)) + 1)
-            A = cap.a + np.linspace(0.0, 1.0, m)[:, None] * (cap.b - cap.a)          # eje de la cápsula (M x 3)
+
+        def tapan(A, radio):
+            """¿Qué rayos pasan a menos de radio de algún punto de A (M x 3)?"""
             t = np.clip(np.einsum("mk,nk->nm", A - o, D) / L2[:, None], 0.0, 1.0)    # punto más cercano del rayo
             d = np.linalg.norm(o + t[..., None] * D[:, None, :] - A[None], axis=-1)
-            tapado |= (d < cap.r).any(axis=1)
+            return (d < np.asarray(radio, float)).any(axis=1)
+        # (1-dic) la mano, con los puntos de sus mallas (bolitas de RADIO_PUNTO_MANO): sus cápsulas ajustadas envuelven
+        # TODAS sus posturas y, al pararse encima a afinar, la pelota quedaba DENTRO de la envolvente («tapada» del
+        # todo siempre: no se afinaba nunca con la cámara)
+        mano = self._mano_pts
+        if mano is not None and len(mano):
+            tapado |= tapan(mano @ marcos[5][:3, :3].T + marcos[5][:3, 3], RADIO_PUNTO_MANO)
+        for cap in self.modelo.capsulas(q, marcos):
+            if cap.nombre == "base" or (cap.nombre == "mano" and mano is not None):
+                continue
+            m = max(2, int(math.ceil(np.linalg.norm(cap.b - cap.a) / 0.01)) + 1)
+            tapado |= tapan(cap.a + np.linspace(0.0, 1.0, m)[:, None] * (cap.b - cap.a), cap.r)
         return float(tapado.mean())
 
     def poner_mesa(self, apoyo_z, apoyo_poligono):
@@ -3031,8 +3254,15 @@ class Tarea:
             inestable = [h["nombre"] for h in sitios if not h.get("estable")]
             if inestable:
                 return self._error("Todavía no son estables: " + ", ".join(inestable) + ". Espera un momento.")
+            # (1-dic) la forma de la herramienta (YOLO: caja centrada en ella y la punta en +x; marcadores: la caja del
+            # catálogo): la mano cruza el mango y la herramienta cogida cuenta en las comprobaciones
+            geo = None
+            if not pelota and herr.get("caja") is not None:
+                T_caja = herr.get("T_caja_mundo") if herr.get("T_caja_mundo") is not None else herr.get("T_mundo")
+                geo = dict(caja=[float(v) for v in herr["caja"]], T_caja=np.asarray(T_caja, float),
+                           punta=herr.get("fuente") == "yolo")
             datos = dict(volver=False, q=np.asarray(q, float), pelota=pelota,
-                         T=T_sitios,
+                         T=T_sitios, geo=geo,
                          nombres=[h["nombre"] for h in sitios],
                          # lo que NO cuenta como obstáculo: solo el objeto (zona_excluida)
                          excluir=[z for h in sitios for z in zona_excluida(h, tc, self.cfg)] + excluir_extra,
@@ -3088,7 +3318,9 @@ class Tarea:
                     kw["T_mundo_cam"] = d["T_mundo_cam"]
                 plan = pl.planificar_pelota(d["q"], d["T"][0], d["diametro"], d["T"][1], **kw)
             else:
-                plan = pl.planificar(d["q"], *d["T"])
+                geo = d.get("geo")
+                plan = pl.planificar(d["q"], *d["T"], **({"geo": geo} if geo is not None and _acepta(pl.planificar, "geo")
+                                                         else {}))
             res = ("ok", plan, time.monotonic() - t0, n_vox)
             if _g(self.cfg, "AUTONOMO_TAREA_GUARDAR_PLANES", True):    # (17-nov) para revisar un plan raro
                 self._guardar_fallo(d, "", plan=plan)
@@ -3135,6 +3367,10 @@ class Tarea:
                                      # (18-nov) para reproducirlo igual en diagnosticos/banco_planes.py
                                      apoyo_z=d.get("apoyo_z"), apoyo_poligono=d.get("apoyo_poligono"),
                                      fuente_pelota=d.get("fuente"),
+                                     # (1-dic) la forma de la herramienta
+                                     geo=None if d.get("geo") is None else dict(
+                                         caja=d["geo"]["caja"], T_caja=np.asarray(d["geo"]["T_caja"], float).tolist(),
+                                         punta=bool(d["geo"].get("punta"))),
                                      T_mundo_cam=None if d.get("T_mundo_cam") is None
                                      else np.asarray(d["T_mundo_cam"], float).tolist())), **extra)
             if plan is not None:

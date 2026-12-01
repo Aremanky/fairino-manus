@@ -81,6 +81,55 @@ def test_paso_limitado_no_se_pasa():
     assert np.allclose(q, obj, atol=1e-3)
 
 
+def test_paso_limitado_frena_sin_clavarse():
+    """(1-dic) El objetivo se para de golpe 0,3° delante yendo a 60 °/s: antes el paso que lo cruzaba se clavaba en
+    él (de 60 °/s a 0 en un ciclo: 7500 °/s²). Ahora frena con a_freno, se pasa lo justo y vuelve."""
+    dt, vmax, amax, af = 0.008, 60.0, 300.0, 900.0
+    q, v = np.zeros(6), np.zeros(6)
+    for _ in range(100):
+        q, v = paso_limitado(q, v, np.full(6, 1000.0), vmax, amax, dt, af)
+    assert np.allclose(v, vmax)
+    obj = q + 0.3
+    vs, qs = [v.copy()], [q.copy()]
+    for _ in range(300):
+        q, v = paso_limitado(q, v, obj, vmax, amax, dt, af)
+        vs.append(v.copy())
+        qs.append(q.copy())
+    assert np.abs(np.diff(vs, axis=0)).max() <= af * dt + 1e-9            # nunca más de a_freno
+    assert (np.array(qs) - obj).max() <= vmax ** 2 / (2 * af) + 0.05       # se pasa lo de frenar con a_freno
+    assert np.allclose(q, obj, atol=1e-6) and np.allclose(v, 0.0)
+    # sin a_freno (como lo usan la calibración y los episodios, con objetivos fijos), igual que siempre
+    q2, v2 = np.zeros(6), np.zeros(6)
+    for _ in range(1000):
+        v_ant = v2
+        q2, v2 = paso_limitado(q2, v2, np.full(6, 30.0), vmax, amax, dt)
+        assert np.abs(v2 - v_ant).max() <= amax * dt + 1e-9 and (q2 - 30.0).max() <= 1e-6
+
+
+def test_watchdog_frena_sin_clavarse():
+    """(1-dic) Moviéndose y el programa deja de publicar: se para FRENANDO (≤ FR5_ACEL_FRENADA_DEG_S2), no en seco, y
+    luego mantiene la pose."""
+    fr5, log = _servo(FR5_WATCHDOG_S=0.05, FR5_ACEL_FRENADA_DEG_S2=900.0)
+    assert fr5.iniciar()
+    q0 = np.radians(np.array(POSE_REAL, float))
+    fr5.publicar(q0)
+    fr5.habilitar(True)
+    t0 = time.monotonic()
+    while (t := time.monotonic() - t0) < 0.8:              # J1 a 40 °/s
+        fr5.publicar(q0 + np.radians([40.0 * t, 0, 0, 0, 0, 0]))
+        time.sleep(0.002)
+    time.sleep(0.4)                                        # deja de publicar: watchdog
+    fr5.habilitar(False)
+    time.sleep(0.05)
+    fr5.parar()
+    sj = [c for c in json.load(open(log)) if c[0] == "servoj"]
+    j1 = np.array([c[2][0] for c in sj])
+    v = np.diff(j1) / 0.008
+    assert v.max() > 30.0                                  # iba deprisa
+    assert np.abs(np.diff(v)).max() / 0.008 <= 900.0 + 1e-6, np.abs(np.diff(v)).max() / 0.008
+    assert np.allclose(j1[-20:], j1[-1])                   # y se ha quedado quieto
+
+
 def test_envia_servoj_cada_8_ms_desde_la_pose_real():
     fr5, log = _servo()
     assert fr5.iniciar()

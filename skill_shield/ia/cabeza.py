@@ -203,13 +203,17 @@ class MundoGrabacion:
         q_real = None if q_real is None else np.asarray(q_real, float)
         q = q_real if q_real is not None else np.asarray(q_brazo_sim, float)
         # 1. pose del brazo para quitarlo del mapa (y las piezas de la mano, si el brazo es el real)
-        caps = None
-        if self.piezas is not None and q_real is not None:
+        caps_mano = None
+        if self.piezas is not None:
             try:
-                caps = self.piezas.capsulas(datos)
+                caps_mano = self.piezas.capsulas(datos)
             except Exception:
-                caps = None
-        self.cab.publicar_pose(q, q_real is not None, caps)
+                caps_mano = None
+        self.cab.publicar_pose(q, q_real is not None, caps_mano if q_real is not None else None)
+        # (1-dic) las mismas piezas (con la postura de la mano de ahora) para los choques con el mapa: con el brazo
+        # de MuJoCo, que es con el que están calculadas
+        if self.col is not None and hasattr(self.col, "poner_mano"):
+            self.col.poner_mano(caps_mano, q_brazo_sim)
         # 2. objetos y objetivo (el proceso de la cámara lo quita del mapa)
         self.lista = self.cab.objetos()
         self.objetivo = self._objetivo(self.lista, q)

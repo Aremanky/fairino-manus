@@ -551,10 +551,18 @@ def capsulas_robot(modelo, q, con_mano=True):
     con_mano=False: sin la cápsula recta de la mano; en su lugar solo el tramo brida → mano_mount
     (wrist3 + adaptador), porque la mano llega aparte con su postura real (PiezasMano)."""
     q = np.asarray(q, float)
-    if con_mano:
-        return [(c.a, c.b, c.r) for c in modelo.capsulas(q)]
     m = modelo.c.fk_marcos(q)
     out = [(c.a, c.b, c.r) for c in modelo.capsulas(q, m) if c.nombre != "mano"]
+    if con_mano:
+        # (1-dic) sin la postura de la mano, la cápsula recta de siempre: las ajustadas envuelven todas sus
+        # posturas (13 cm de radio) y, con el margen del mapa, se llevaban lo que hubiera junto a la mano
+        recta = getattr(modelo, "capsula_mano_recta", None)
+        if recta is not None:
+            c = recta(q, m)
+            out.append((c.a, c.b, c.r))
+        else:
+            out += [(c.a, c.b, c.r) for c in modelo.capsulas(q, m) if c.nombre == "mano"]
+        return out
     out.append((m[5][:3, 3], m[6][:3, 3], modelo.R_MUNECA))
     return out
 
