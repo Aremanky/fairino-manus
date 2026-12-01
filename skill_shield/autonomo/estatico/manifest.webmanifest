@@ -1,0 +1,14 @@
+{
+  "name": "Skill Shield · Funcionamiento autónomo",
+  "short_name": "Skill Shield",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#00193f",
+  "theme_color": "#003f87",
+  "icons": [
+    {"src": "/icono-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icono-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

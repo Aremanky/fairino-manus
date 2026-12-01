@@ -5,6 +5,7 @@ Se abre desde cualquier equipo de la misma red:  http://<IP del PC del robot>:<A
 
 Lectura (abierta):
   GET  /                página (skill_shield/autonomo/estatico/index.html)
+  GET  /icono-N.png, /manifest.webmanifest   icono de la app (N = 32, 180, 192, 512) y manifiesto (tablet)
   GET  /api/estado      JSON con FR5, OrcaHand, táctiles, cámara, gemelo y control
   GET  /video.mjpg      vídeo MJPEG de la cámara de cabeza ·  GET /foto.jpg  último fotograma
   GET  /sim.mjpg        gemelo de MuJoCo (vista libre) ·  GET /simcam.mjpg  gemelo visto desde la
@@ -356,6 +357,22 @@ def crear_app(servicio):
     @app.get("/logo.png")
     async def logo():
         return FileResponse(os.path.join(ESTATICO, "logo_idi.png"), media_type="image/png")
+
+    # (1-dic) icono de la app (pestaña, «Añadir a pantalla de inicio» en la tablet) y su manifiesto
+    @app.get("/icono-{tam}.png")
+    async def icono(tam: int):
+        ruta = os.path.join(ESTATICO, f"icono-{tam}.png")
+        if tam not in (32, 180, 192, 512) or not os.path.exists(ruta):
+            return Response("No existe", status_code=404, media_type="text/plain; charset=utf-8")
+        return FileResponse(ruta, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/favicon.ico")
+    async def favicon():
+        return FileResponse(os.path.join(ESTATICO, "icono-32.png"), media_type="image/png")
+
+    @app.get("/manifest.webmanifest")
+    async def manifiesto():
+        return FileResponse(os.path.join(ESTATICO, "manifest.webmanifest"), media_type="application/manifest+json")
 
     @app.get("/api/estado")
     async def estado(request: Request):
