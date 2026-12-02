@@ -1472,7 +1472,9 @@ AUTONOMO_HERRAMIENTAS_OLVIDO_S  = 2.0    # sin verla este tiempo → deja de apa
 # Probarlo solo, sin robot:  python -m skill_shield.autonomo.herramientas_yolo
 AUTONOMO_YOLO = True
 AUTONOMO_YOLO_MODELO = "yolo_herramientas/modelos/herramientas_obra_v1.pt"
-AUTONOMO_YOLO_ROLES = ("cabeza",)        # en qué cámaras: "cabeza" y/o "a" (la de la mesa)
+AUTONOMO_YOLO_ROLES = ("cabeza", "a")    # en qué cámaras: "cabeza" y/o "a" (la de la mesa). (2-dic) En la A: se ve
+                                         # en su imagen y la tarea mide con ella la herramienta que ya ve la cabeza
+                                         # (AUTONOMO_CAM_A_PARA_HERRAMIENTAS). Dos modelos en la GPU: algo más de memoria
 AUTONOMO_YOLO_CONF = 0.5                 # confianza mínima de una herramienta
 # Por clase (también "mango"). (30-nov, tarde) Ya sin {"taladro": 0.8}: la mano salía como «taladro» a 0,73 y ahora
 # se descarta por caer sobre el robot (AUTONOMO_YOLO_QUITAR_ROBOT). Si vuelve a salir sin el FR5 conectado (sin pose
@@ -1835,6 +1837,12 @@ AUTONOMO_CAM_A_IR_MA    = 800                 # proyector IR; si las dos OAK-D P
 AUTONOMO_CAM_A_ESCALA_PROF = 1.0              # como AUTONOMO_CAM_ESCALA_PROF, para la A
 AUTONOMO_CAM_A_PARA_PLANIFICAR = True         # medir la pelota con la A al planificar (si la ve)
 AUTONOMO_CAM_A_PARA_AFINAR = True             # afinar con la A al pararse encima (si la ve y el brazo no se la tapa)
+# (2-dic) herramientas del YOLO (con «a» en AUTONOMO_YOLO_ROLES): si la A ve la MISMA (misma clase, centro a menos de
+# AUTONOMO_CAM_A_HERR_MAX_DIF_M de donde la ve la cabeza, estable), se coge con la medida de la A (más cerca de la
+# mesa). Si la cabeza ve el mango y la A no, se queda la de la cabeza. Solo se usan las que ve también la cabeza: la
+# A no tiene mapa y no sabe dónde está el robot (su mano podría salir como una herramienta).
+AUTONOMO_CAM_A_PARA_HERRAMIENTAS = True
+AUTONOMO_CAM_A_HERR_MAX_DIF_M = 0.10
 AUTONOMO_CAM_A_MAX_DIF_M = 0.10               # m: más lejos de lo que ve la cabeza = no es la misma pelota (o
                                               # alguna calibración está mal): no se usa la A. (23-nov) 0,06 → 0,10:
                                               # a ~0,9 m la cabeza puede equivocarse unos cm y se descartaba la A

@@ -308,13 +308,18 @@ def main():
         if getattr(cfg, "AUTONOMO_YOLO", False) and args.rol in tuple(getattr(cfg, "AUTONOMO_YOLO_ROLES", ("cabeza",))):
             try:
                 from skill_shield.autonomo.herramientas_yolo import DetectorYOLO
-                yolo = DetectorYOLO(g_det, os.path.dirname(os.path.abspath(cfg.__file__)))
+                yolo = DetectorYOLO(g_det, os.path.dirname(os.path.abspath(cfg.__file__)), rol=args.rol)
                 print(f"🔧 [autónomo] YOLO de herramientas ({args.nombre}): cargando "
                       f"{os.path.basename(yolo.ruta_modelo)} en segundo plano…")
                 # (30-nov, tarde) lo que cae sobre el propio robot (sus poses reales recientes, las mismas con las que
                 # se quita del mapa) no es una herramienta: la mano salía como «taladro»
                 if constructor is not None and getattr(cfg, "AUTONOMO_YOLO_QUITAR_ROBOT", True):
                     yolo.robot = constructor.puntos_robot
+                elif args.rol == "a":
+                    # (2-dic) la A no tiene mapa (no sabe dónde está el robot): la tarea solo usa lo que ve la A para
+                    # MEDIR MEJOR la herramienta que ya ve la cabeza (misma clase y sitio), que sí descarta el robot
+                    print(f"ℹ️  [autónomo] YOLO ({args.nombre}): mide la herramienta que ya ve la cabeza (misma "
+                          "clase y sitio); lo que caiga sobre el robot puede salir en su imagen, pero no se usa.")
                 elif getattr(cfg, "AUTONOMO_YOLO_QUITAR_ROBOT", True):
                     print(f"ℹ️  [autónomo] YOLO ({args.nombre}): sin mapa no se sabe dónde está el robot; sus "
                           "detecciones no se pueden descartar.")

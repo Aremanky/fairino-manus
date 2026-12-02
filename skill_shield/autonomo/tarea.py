@@ -3012,6 +3012,10 @@ class Tarea:
         self.corr_pelota_a = np.asarray(_g(self.cfg, "AUTONOMO_CAM_A_PELOTA_CORRECCION_M", (0.0, 0.0, 0.0)), float)
         self._fuente_plan = None                        # "cabeza" o "a": con qué cámara se midió la pelota del plan
         self._pelota_id_a = None
+        # (2-dic) las herramientas del YOLO, medidas con la A si la A ve la misma (clase y sitio): está más cerca
+        self.cam_a_herr = bool(_g(self.cfg, "AUTONOMO_CAM_A_PARA_HERRAMIENTAS", True))
+        self.cam_a_herr_max_dif = float(_g(self.cfg, "AUTONOMO_CAM_A_HERR_MAX_DIF_M", 0.10))
+        self._fuente_herr = None                        # "cabeza" o "a": con qué cámara se midió la herramienta
         self.afinado_fuente = None
         self.usar_mapa = bool(_g(self.cfg, "AUTONOMO_TAREA_USAR_MAPA", True))
         self.mirar = bool(_g(self.cfg, "AUTONOMO_TAREA_MIRAR", True))
@@ -3247,6 +3251,29 @@ class Tarea:
                     T_sitios[0] = self._corregir_pelota(T_sitios[0], tc)
                     if self.cam_a and self.cam_a_plan:
                         print("📷 Tarea: la cámara A no ve esta pelota (o no cuadra con la cabeza): uso la de cabeza.")
+            # (2-dic) la herramienta del YOLO, medida con la cámara A si la A ve la misma (clase y sitio)
+            self._fuente_herr = None
+            if not pelota and herr.get("fuente") == "yolo":
+                self._fuente_herr = "cabeza"
+                ha, T_a = self._herramienta_a(ctx, herr) if self.cam_a_herr else (None, None)
+                if ha is not None:
+                    from skill_shield.autonomo.camara_a import centro_caja
+                    dif = float(np.linalg.norm(centro_caja(ha) - centro_caja(herr)))
+                    # donde la ve la cabeza tampoco hay obstáculo (el mapa lo hace la cabeza)
+                    excluir_extra = excluir_extra + zona_excluida(herr, tc, self.cfg)
+                    herr = dict(herr, T_mundo=ha["T_mundo"], T_caja_mundo=ha.get("T_caja_mundo"),
+                                caja=ha.get("caja") if ha.get("caja") is not None else herr.get("caja"),
+                                con_mango=ha.get("con_mango"), id_a=ha.get("id"))
+                    sitios[0] = herr
+                    T_sitios[0] = np.asarray(herr["T_mundo"], float)
+                    self._fuente_herr = "a"
+                    print(f"📷 Tarea: {herr.get('nombre', 'herramienta')} medida con la cámara A (la cabeza la veía a "
+                          f"{dif * 100:.1f} cm de ahí).")
+                    self._registrar("medida_herramienta", fuente="a", clase=herr.get("clase"),
+                                    dif_cabeza_cm=round(dif * 100, 1),
+                                    agarre_mundo=np.round(T_sitios[0][:3, 3], 4).tolist())
+                elif self.cam_a and self.cam_a_herr and ctx.get("T_mundo_cam_a") is not None:
+                    print("📷 Tarea: la cámara A no ve esta herramienta (o no cuadra con la cabeza): uso la de cabeza.")
             self._T_cam_pelota = None if tc_pelota is None else np.asarray(tc_pelota, float)
             # (23-nov) la medida tal cual (sin correcciones) y de qué cámara: para ver luego si se ha movido
             self._c_plan_medida = np.asarray(medida["T_mundo"], float)[:3, 3].copy() if pelota else None
@@ -4069,6 +4096,20 @@ class Tarea:
                         self.cam_a_edad, id_pref=id_pref)
         return (h, np.asarray(T_a, float)) if h is not None else (None, None)
 
+    def _herramienta_a(self, ctx, herr):
+        """(2-dic) (herramienta del YOLO de la cámara A que es la misma que herr, T_mundo_cam de la A) o (None, None).
+        Si la cabeza ve el mango y la A no, se queda la de la cabeza (sin mango, el agarre es el centro)."""
+        if not self.cam_a or not ctx:
+            return None, None
+        T_a = ctx.get("T_mundo_cam_a")
+        if T_a is None:
+            return None, None
+        from skill_shield.autonomo.camara_a import herramienta_de_a
+        h = herramienta_de_a(ctx.get("herramientas_a"), herr, self.cam_a_herr_max_dif, self.cam_a_edad)
+        if h is None or (herr.get("con_mango") and not h.get("con_mango")):
+            return None, None
+        return h, np.asarray(T_a, float)
+
     def _afinar_con_a(self, pz, ctx, q_aqui):
         """(19-nov) Afinar con la cámara A: "sin_a" si no la ve o el brazo se la tapa (entonces se afina con la cabeza,
         como siempre); si no, lo mismo que _calcular_afinado."""
@@ -4190,6 +4231,7 @@ class Tarea:
         return dict(estado=self.estado, texto=self.texto, simulacro=self.solo_gemelo(), avisos=avisos,
                     simulacro_config=self.simulacro, solo_gemelo=self.solo_gemelo() and not self.simulacro,
                     fuente_pelota=self._fuente_plan, afinado_fuente=self.afinado_fuente,      # (19-nov) cabeza / a
+                    fuente_herramienta=self._fuente_herr,                                    # (2-dic) cabeza / a
                     reintentos=self._reintentos if self._conservar_inicio else 0,
                     fase=f.nombre if f is not None else None,
                     i=(e.i + 1) if e is not None and not e.terminado else None,

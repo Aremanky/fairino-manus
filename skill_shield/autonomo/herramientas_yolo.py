@@ -25,6 +25,10 @@ La inferencia va en su propio hilo (dar() no espera): el vídeo de la web no se 
   · El propio robot: las detecciones que caen sobre el brazo o la mano (poses reales recientes, las mismas con las
     que se quita el robot del mapa) se descartan (AUTONOMO_YOLO_QUITAR_ROBOT).
 
+(2-dic) También en la CÁMARA A (AUTONOMO_YOLO_ROLES): sus ids van desde 700 y cada herramienta dice de qué cámara
+es («camara»). La A no tiene mapa ni sabe dónde está el robot: la tarea usa lo que ve la A solo para MEDIR MEJOR la
+herramienta que ya ve la cabeza (misma clase y sitio; camara_a.herramienta_de_a, AUTONOMO_CAM_A_PARA_HERRAMIENTAS).
+
 Prueba en vivo, sin robot (cierra antes el modo autónomo):
     python -m skill_shield.autonomo.herramientas_yolo
 """
@@ -38,7 +42,8 @@ import numpy as np
 
 from skill_shield.autonomo.autocalib import ConCorreccion
 
-ID_BASE = 500                 # ids en la lista: ArUco 20-49, pelotas desde 100, YOLO desde 500
+ID_BASE = 500                 # ids en la lista: ArUco 20-49, pelotas desde 100, YOLO desde 500 (cámara A: 700)
+ID_BASE_A = 700
 ARRIBA = np.array([0.0, 0.0, 1.0])
 GIRO_EJE = np.array([-1.0, -1.0, 1.0])     # dar la vuelta al eje largo: cambian de signo x e y de la caja
 
@@ -251,7 +256,7 @@ class DetectorYOLO(ConCorreccion):
     robot (30-nov, tarde): función P_mundo (N x 3), margen → máscara de los puntos que caen sobre el robot, o None si
     no se sabe dónde está (la pone camara.py: mapa.ConstructorMapa.puntos_robot)."""
 
-    def __init__(self, cfg, raiz, modelo=None, hilo=True):
+    def __init__(self, cfg, raiz, modelo=None, hilo=True, rol="cabeza"):
         g = cfg if isinstance(cfg, dict) else {k: getattr(cfg, k) for k in dir(cfg) if k.isupper()}
         self.g = g
         ruta = g.get("AUTONOMO_YOLO_MODELO", "yolo_herramientas/modelos/herramientas_obra_v1.pt")
@@ -281,7 +286,8 @@ class DetectorYOLO(ConCorreccion):
         self.error = None                                # por qué no funciona (para la terminal y la web)
         self.ms = None                                   # lo que tarda cada imagen (inferencia + 3D)
         self.pistas = {}
-        self._sig = ID_BASE
+        self.rol = rol                                   # (2-dic) "cabeza" o "a": de qué cámara es
+        self._sig = ID_BASE_A if rol == "a" else ID_BASE
         self.T_mundo_cam, self._mtime, self._t_calib = None, None, 0.0
         self.ultimas = []                                # lo de la última imagen (para dibujar)
         self._lock = threading.Lock()
@@ -504,7 +510,8 @@ class DetectorYOLO(ConCorreccion):
                     nombre = f"{nombre} {vistos[s.clase]}"
                 Tc, Tw, Tcaja = self._marcos(s, T)
                 tb = s.temblor_mm()
-                out.append(dict(id=s.id, nombre=nombre, tipo="herramienta", fuente="yolo", clase=s.clase,
+                out.append(dict(id=s.id, nombre=nombre, tipo="herramienta", fuente="yolo", camara=self.rol,
+                                clase=s.clase,
                                 confianza=round(s.conf, 2), con_mango=s.con_mango,
                                 mango_edad_s=None if s.t_mango is None else round(ahora - s.t_mango, 2),
                                 estable=s.n >= self.n_estable, edad_s=round(ahora - s.t, 2), n=s.n, estereo=True,

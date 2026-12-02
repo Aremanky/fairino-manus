@@ -125,6 +125,32 @@ def pelota_de_a(lista_a, c_ref, max_dif, edad_max=0.5, id_pref=None):
     return h if float(np.linalg.norm(centro(h) - c_ref)) <= float(max_dif) else None
 
 
+def centro_caja(h):
+    """(2-dic) Centro de la herramienta: el de su caja si la tiene (YOLO), si no su T_mundo."""
+    T = h.get("T_caja_mundo") if h.get("T_caja_mundo") is not None else h["T_mundo"]
+    return np.asarray(T, float)[:3, 3]
+
+
+def herramienta_de_a(lista_a, h_ref, max_dif, edad_max=0.5, id_pref=None):
+    """(2-dic) La herramienta del YOLO de la cámara A que corresponde a h_ref (la de la cabeza): MISMA clase, centro
+    de su caja a ≤ max_dif m, estable y vista hace ≤ edad_max s; la más cercana (o la de id_pref, si sigue valiendo).
+    None si la A no la ve (o no se puede fiar)."""
+    if h_ref is None or h_ref.get("T_mundo") is None:
+        return None
+    c_ref, clase = centro_caja(h_ref), h_ref.get("clase")
+    vale = [h for h in (lista_a or []) if h.get("tipo") == "herramienta" and h.get("fuente") == "yolo"
+            and h.get("clase") == clase and h.get("T_mundo") is not None and h.get("estable")
+            and float(h.get("edad_s") or 0.0) <= float(edad_max)]
+    if not vale:
+        return None
+    if id_pref is not None:
+        h = next((h for h in vale if h.get("id") == id_pref), None)
+        if h is not None and np.linalg.norm(centro_caja(h) - c_ref) <= float(max_dif):
+            return h
+    h = min(vale, key=lambda h: float(np.linalg.norm(centro_caja(h) - c_ref)))
+    return h if float(np.linalg.norm(centro_caja(h) - c_ref)) <= float(max_dif) else None
+
+
 def leer_canal(canal, max_edad_s=2.0, ahora=None):
     """(lista, T_mundo_cam) del canal de la cámara A, o ([], None) si no hay datos recientes o no está calibrada."""
     if canal is None:
