@@ -760,6 +760,20 @@ def modelo_colision(cadena, cfg, T_mundo_cam=None, radio_mano=None, nombre_camar
     return m
 
 
+def a_desalineada(b, t, ahora=None, max_edad=2.0):
+    """(2-dic) Del canal de «congelar» (lo escribe el modo autónomo): los m que la cámara A está desalineada con la
+    cabeza, o None si está bien o no se sabe (mensaje viejo o ilegible)."""
+    import json
+    ahora = time.time() if ahora is None else ahora
+    if not b or t is None or ahora - t > max_edad:
+        return None
+    try:
+        v = json.loads(b).get("a_desalineada")
+    except (ValueError, AttributeError):
+        return None
+    return float(v) if v is not None else None
+
+
 class ConstructorMapa:
     """El mapa dentro del proceso de la cámara: carga la calibración (y la recarga si cambia),
     lee la pose real del brazo y los mandos de la web, actualiza el mapa a AUTONOMO_MAPA_HZ y lo
@@ -1179,6 +1193,12 @@ class ConstructorMapa:
         en la misma TSDF con SU calibración: el robot se quita igual (sus cápsulas y mallas están en el mundo) y sus
         pelotas dicen «libre hasta su cara». Devuelve True si se ha fundido."""
         if self.canal_prof_a is None:
+            return False
+        dif = a_desalineada(*(self.canal_congelar.leer() if self.canal_congelar is not None else (None, None)))
+        if dif is not None:
+            # (2-dic) con la A desalineada, su profundidad pondría la mesa y lo demás desplazado (obstáculos falsos)
+            self.canal_prof_a.leer(solo_nuevo=True)      # (se descarta)
+            self.aviso_a = f"cámara A desalineada {100 * dif:.0f} cm: no se funde (recalíbrala)"
             return False
         b, t = self.canal_prof_a.leer(solo_nuevo=True)
         if not b or t is None:

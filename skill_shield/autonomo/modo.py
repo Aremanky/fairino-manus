@@ -92,6 +92,20 @@ def estado_calibracion(raiz, cfg, ruta=None):
     return out
 
 
+def _calib_con_a(cal, alin):
+    """(2-dic) La píldora de la calibración en la web dice también si la cámara A está desalineada con la cabeza."""
+    if not alin or alin.get("estado") == "sin_datos" or not isinstance(cal, dict):
+        return cal
+    cal = dict(cal)
+    if alin["estado"] == "desalineada":
+        cal["estado"] = "aviso"
+        cal["texto"] = (cal.get("texto") or "") + f" · cámara A DESALINEADA {100 * alin['dif_m']:.0f} cm (recalibrar)"
+    else:
+        cal["texto"] = (cal.get("texto") or "") + f" · cámara A alineada ({100 * alin['dif_m']:.1f} cm)"
+    cal["alineacion_a"] = alin
+    return cal
+
+
 def _lanzar(cmd, cwd, nombre):
     try:
         proc = subprocess.Popen(cmd, cwd=cwd)
@@ -431,6 +445,13 @@ def ejecutar(cfg):
               + " Ctrl+C para salir.")
         q_tarea_sim, t_ant = None, time.monotonic()
         t_congelar = 0.0
+        # (2-dic) ¿la cámara A pone las cosas donde la cabeza? (si se mueve la peana, la mesa o la A, deja de valer)
+        alin_a, t_alin, t_aviso_alin, estado_alin_antes, alin_error = None, 0.0, 0.0, None, None
+        if con_cam_a and cfg.get("AUTONOMO_CAM_A_VIGILAR_ALINEACION", True):
+            from skill_shield.autonomo.camara_a import AlineacionA, leer_canal as _leer_a
+            alin_a = AlineacionA(ventana_s=cfg.get("AUTONOMO_CAM_A_ALINEACION_VENTANA_S", 20.0),
+                                 umbral_m=cfg.get("AUTONOMO_CAM_A_ALINEACION_MAX_M", 0.04),
+                                 edad_max=cfg.get("AUTONOMO_CAM_A_EDAD_MAX_S", 0.5))
         while visor is None or visor.is_running():
             t0 = time.monotonic()
             dt_vuelta, t_ant = min(t0 - t_ant, 0.1), t0
@@ -502,6 +523,24 @@ def ejecutar(cfg):
                     fr5.resetear()
                 else:
                     print("⚠️  Web: reinicio pedido, pero no hay conexión con el FR5.")
+            if alin_a is not None and t0 - t_alin >= 0.25:
+                t_alin = t0
+                try:
+                    b_h, t_h = canal_herr.leer() if canal_herr is not None else (None, None)
+                    lista_c = json.loads(b_h).get("lista", []) if b_h and t_h and time.time() - t_h < 2.0 else []
+                    alin_a.actualizar(lista_c, _leer_a(canal_herr_a)[0])
+                    ea = alin_a.estado()
+                    if ea["estado"] != estado_alin_antes or (ea["estado"] == "desalineada" and t0 - t_aviso_alin >= 30.0):
+                        if ea["estado"] != "sin_datos":
+                            print(("⚠️  " if ea["estado"] == "desalineada" else "📷 ") + "Cámara A " + ea["texto"]
+                                  + (". No la uso (ni para medir ni en el mapa) hasta que se recalibre: python "
+                                     "calibraciones/calibrar_camara_robot.py --camara a --verificar --sin"
+                                     if ea["estado"] == "desalineada" else ""))
+                        estado_alin_antes, t_aviso_alin = ea["estado"], t0
+                except Exception as e:                  # (solo vigila: nunca debe parar el modo autónomo)
+                    if repr(e) != alin_error:
+                        alin_error = repr(e)
+                        print(f"⚠️  Alineación de la cámara A: {e!r}")
             # ── tarea (paso 10): órdenes de la web y un paso de ejecución (solo con el pedal) ──
             if tarea is not None:
                 def _contexto():
@@ -530,14 +569,18 @@ def ejecutar(cfg):
                     q_gem = np.array([datos.qpos[a] for a in qpos_idx], float)   # (23-nov) sin FR5
                     return dict(q_real=q, q_gemelo=q_gem, herramientas=lista,
                                 objetivo_id=(mando or {}).get("objetivo_id"), mapa=mp, visto=visto,
-                                T_mundo_cam=T_mundo_cam, herramientas_a=lista_a, T_mundo_cam_a=T_a)
+                                T_mundo_cam=T_mundo_cam, herramientas_a=lista_a, T_mundo_cam_a=T_a,
+                                alineacion_a=alin_a.estado() if alin_a is not None else None)
                 tarea.orden(mando, _contexto)
                 q_tarea_sim = tarea.paso(dt_vuelta, q, control.permiso_tarea(), _contexto)
             if canal_congelar is not None and t0 - t_congelar >= 0.2:
                 t_congelar = t0                         # (18-nov) con tarea en marcha: autocorrección congelada
                 pe = getattr(tarea, "peticion_escaneo", None) if tarea is not None else None
+                ea_m = alin_a.estado() if alin_a is not None else None
                 canal_congelar.escribir(json.dumps(dict(
                     congelar=bool(tarea is not None and getattr(tarea, "congelar_autocalib", False)),
+                    # (2-dic) la A desalineada no se funde en el mapa (dejaría una mesa «fantasma» desplazada)
+                    a_desalineada=ea_m["dif_m"] if ea_m and ea_m["estado"] == "desalineada" else None,
                     # (23-nov) la tarea pide escanear la escena fija (sin escena el plan no salió)
                     **({"fijo_escanear_id": pe["id"], "fijo_t": pe["t"], "fijo_excluir": pe["excluir"]}
                        if pe else {}))).encode())
@@ -564,7 +607,7 @@ def ejecutar(cfg):
                     tactil=estado_tactil(tactil),
                     gemelo="copiando la pose real" if sincronizado else "sin pose real",
                     control=control.estado(robot_listo, mueve=tarea is not None and not en_gemelo, gemelo=en_gemelo),
-                    calibracion=calib_estado,
+                    calibracion=_calib_con_a(calib_estado, alin_a.estado() if alin_a is not None else None),
                     calibracion_a=calib_a_estado,                 # (19-nov) None = sin cámara A
                     tarea=tarea.estado_web() if tarea is not None else None,
                     procesos=vigilante.estado(),            # (18-nov) cámara, web y gemelo: vivos / reinicios

@@ -157,6 +157,71 @@ class _CalibArchivo:
         return self.T
 
 
+def imagen_web_hd(hd, limpia, pintada, ancho_max=1280):
+    """(2-dic) La imagen de la web en HD: el fotograma HD del ISP (reducido a ancho_max) con lo pintado encima. Lo
+    pintado se dibuja sobre la imagen pequeña (limpia → pintada), así que se lleva como DIFERENCIA ampliada: los
+    contornos y textos salen con su color y los rellenos semitransparentes dejan ver el detalle HD de debajo."""
+    h, w = hd.shape[:2]
+    if w > ancho_max:
+        hd = cv2.resize(hd, (ancho_max, round(h * ancho_max / w)), interpolation=cv2.INTER_AREA)
+        h, w = hd.shape[:2]
+    if limpia.shape != pintada.shape:
+        return hd
+    delta = pintada.astype(np.int16) - limpia.astype(np.int16)
+    if not delta.any():
+        return hd
+    delta = cv2.resize(delta, (w, h), interpolation=cv2.INTER_LINEAR)
+    return np.clip(hd.astype(np.int16) + delta, 0, 255).astype(np.uint8)
+
+
+class PublicadorWeb:
+    """(2-dic) Compone el vídeo HD de la web (imagen_web_hd) y lo comprime en SU hilo: hacerlo en el bucle de la
+    cámara bajaba la cámara de ~24 a ~14 fps (convertir la HD, ampliar lo pintado y el JPEG grande, ~30-40 ms).
+    El bucle solo le deja lo último (lo anterior sin hacer se descarta); cv2 suelta el GIL, así que va en paralelo."""
+
+    def __init__(self, canal, calidad, ancho_max):
+        import threading
+        self.canal, self.calidad, self.ancho_max = canal, int(calidad), int(ancho_max)
+        self.ms, self.wh, self.error = None, None, None
+        self._ult, self._lock, self._hay = None, threading.Lock(), threading.Event()
+        self.vivo = True
+        self._hilo = threading.Thread(target=self._bucle, daemon=True, name="video-web-hd")
+        self._hilo.start()
+
+    def dar(self, paquete_hd, limpia, pintada):
+        with self._lock:
+            self._ult = (paquete_hd, limpia, pintada)
+        self._hay.set()
+
+    def _bucle(self):
+        while self.vivo:
+            if not self._hay.wait(0.5):
+                continue
+            self._hay.clear()
+            with self._lock:
+                d, self._ult = self._ult, None
+            if d is None:
+                continue
+            t0 = time.perf_counter()
+            try:
+                hd = d[0].getCvFrame() if hasattr(d[0], "getCvFrame") else d[0]
+                web = imagen_web_hd(hd, d[1], d[2], self.ancho_max)
+            except Exception as e:                       # el vídeo nunca debe tirar la cámara
+                if self.error is None:
+                    print(f"⚠️  [autónomo] Vídeo HD de la web: {e} (sigo con la imagen pequeña)")
+                self.error, web = str(e), d[2]
+            ok, jpg = cv2.imencode(".jpg", web, [cv2.IMWRITE_JPEG_QUALITY, self.calidad])
+            if ok and len(jpg) <= self.canal.capacidad:
+                self.canal.escribir(jpg.tobytes())
+                self.wh = web.shape[1::-1]
+            ms = 1000.0 * (time.perf_counter() - t0)
+            self.ms = ms if self.ms is None else 0.9 * self.ms + 0.1 * ms
+
+    def parar(self):
+        self.vivo = False
+        self._hay.set()
+
+
 def _ultimo(cola):
     p, q = None, cola.tryGet()
     while q is not None:
@@ -331,8 +396,15 @@ def main():
     import config as cfg_hd
     yolo_hd = (yolo is not None and bool(getattr(cfg_hd, "AUTONOMO_YOLO_HD", True))
                and bool(getattr(cfg_hd, "CAM_FOV_COMPLETO", True)))
+    # (2-dic) el vídeo de la web en HD (las dos cámaras): la misma imagen del ISP que usa el YOLO; lo pintado
+    # (detecciones, mango, textos) se calcula a ANCHO_CAM x ALTO_CAM y se lleva encima. Mapa y medidas, igual.
+    web_hd = (bool(getattr(cfg_hd, "AUTONOMO_WEB_HD", True)) and bool(getattr(cfg_hd, "CAM_FOV_COMPLETO", True))
+              and canal_img is not None)
+    web_ancho = int(getattr(cfg_hd, "AUTONOMO_WEB_HD_ANCHO", 1280))
+    web_dt = 1.0 / max(1.0, float(getattr(cfg_hd, "AUTONOMO_WEB_HD_HZ", 15))) if web_hd else 0.0
+    t_web, web_wh = 0.0, (ANCHO_CAM, ALTO_CAM)
     kw_hd = {}
-    if yolo_hd:
+    if yolo_hd or web_hd:
         kw_hd["salida_hd"] = True
         if getattr(cfg_hd, "AUTONOMO_YOLO_ISP_ESCALA", None):
             kw_hd["isp_escala"] = tuple(cfg_hd.AUTONOMO_YOLO_ISP_ESCALA)
@@ -387,7 +459,12 @@ def main():
               f"fx={K[0, 0]:.1f} fy={K[1, 1]:.1f} cx={K[0, 2]:.1f} cy={K[1, 2]:.1f} px")
         qc = dev.getOutputQueue("color", maxSize=1, blocking=False)
         qd = dev.getOutputQueue("depth", maxSize=1, blocking=False)
-        qhd = dev.getOutputQueue("color_hd", maxSize=1, blocking=False) if yolo_hd else None
+        qhd = dev.getOutputQueue("color_hd", maxSize=1, blocking=False) if (yolo_hd or web_hd) else None
+        hd_ult = None                                      # (2-dic) último fotograma HD (para el YOLO y la web)
+        pub_web = PublicadorWeb(canal_img, args.calidad, web_ancho) if web_hd else None
+        if web_hd:
+            print(f"🔧 [autónomo] {args.nombre.capitalize()}: vídeo de la web en HD (hasta {web_ancho} px de ancho); "
+                  f"lo pintado y las medidas, a {ANCHO_CAM}x{ALTO_CAM}")
         if yolo_hd:
             print(f"🔧 [autónomo] YOLO ({args.nombre}) con la imagen HD del ISP; la profundidad y el mapa, a "
                   f"{ANCHO_CAM}x{ALTO_CAM}")
@@ -456,6 +533,10 @@ def main():
             else:
                 img = pc.getCvFrame()
                 img_ult = img.copy()
+                if qhd is not None:                         # (2-dic) una sola lectura de la cola HD por vuelta
+                    p_hd = _ultimo(qhd)
+                    if p_hd is not None:
+                        hd_ult = p_hd
                 n += 1
                 ahora = time.monotonic()
                 if detector is not None:
@@ -471,7 +552,7 @@ def main():
                         if yolo is not None:                    # no espera: va en su hilo (AUTONOMO_YOLO_HZ)
                             if yolo.quiere():
                                 # (30-nov, tarde) la HD solo se convierte cuando YOLO la va a usar
-                                ph = _ultimo(qhd) if qhd is not None else None
+                                ph = hd_ult if yolo_hd else None
                                 yolo.dar(ph.getCvFrame() if ph is not None else img, K, dist, prof,
                                          tam_ref=img.shape[:2])
                             yolo.dibujar(img)
@@ -513,8 +594,15 @@ def main():
                 cv2.drawMarker(img, (w // 2, h // 2), (0, 255, 255), cv2.MARKER_CROSS, 18, 1)
                 cv2.putText(img, f"{fps:4.1f} fps   centro: " + (f"{z:.0f} mm" if z else "sin profundidad"),
                             (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
-                if canal_img is not None:
+                if pub_web is not None and hd_ult is not None:
+                    if ahora - t_web >= web_dt:             # (2-dic) el HD se hace en su hilo (PublicadorWeb)
+                        t_web = ahora
+                        pub_web.dar(hd_ult, img_ult, img)
+                        ms_jpg = pub_web.ms
+                        web_wh = pub_web.wh or web_wh
+                elif canal_img is not None:
                     t_j = time.perf_counter()
+                    web_wh = img.shape[1::-1]
                     ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, args.calidad])
                     if ok and len(jpg) <= canal_img.capacidad:
                         canal_img.escribir(jpg.tobytes())
@@ -536,7 +624,9 @@ def main():
                                    yolo_ms=None if yolo is None or yolo.ms is None else round(yolo.ms),
                                    jpeg_ms=None if ms_jpg is None else round(ms_jpg, 1))
                     _info(ok=True, mxid=mxid, usb=getattr(usb, "name", str(usb)), fps=round(fps, 1),
-                          ancho=w, alto=h, K=K.tolist(), dist=np.asarray(dist).ravel().tolist(),
+                          ancho=w, alto=h, K=K.tolist(),
+                          web_ancho=int(web_wh[0]) if canal_img is not None else None,
+                          web_alto=int(web_wh[1]) if canal_img is not None else None, dist=np.asarray(dist).ravel().tolist(),
                           prof_centro_mm=z, t=time.time(), mapa=est_mapa, tiempos=tiempos)
                     if ahora - t_tiempos >= 10.0:         # (18-nov) para ver qué frena el vídeo, si algo
                         t_tiempos = ahora
@@ -553,6 +643,8 @@ def main():
             hilo_mapa.vivo = False
         if yolo is not None:
             yolo.parar()
+        if pub_web is not None:
+            pub_web.parar()
     return 0
 
 

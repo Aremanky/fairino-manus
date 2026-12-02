@@ -151,6 +151,103 @@ def herramienta_de_a(lista_a, h_ref, max_dif, edad_max=0.5, id_pref=None):
     return h if float(np.linalg.norm(centro_caja(h) - c_ref)) <= float(max_dif) else None
 
 
+def por_que_no_pelota(lista_a, c_ref, max_dif, edad_max=0.5):
+    """(2-dic) Por qué pelota_de_a no da ninguna: el texto para el aviso (lo que se puede arreglar en la sala)."""
+    ps = [h for h in (lista_a or []) if h.get("tipo") == "pelota" and h.get("T_mundo") is not None]
+    if not ps:
+        return "la cámara A no ve ninguna pelota (¿está en su imagen? ¿está calibrada la A?)"
+    c_ref = np.asarray(c_ref, float)
+    h = min(ps, key=lambda h: float(np.linalg.norm(np.asarray(h["T_mundo"], float)[:3, 3] - c_ref)))
+    d = float(np.linalg.norm(np.asarray(h["T_mundo"], float)[:3, 3] - c_ref))
+    m = []
+    if d > float(max_dif):
+        m.append(f"la A la ve a {100 * d:.0f} cm de donde la ve la cabeza (máx. {100 * float(max_dif):.0f}): alguna de "
+                 "las dos calibraciones está mal (revisa la de la A: calibraciones/calibrar_camara_robot.py --camara a)")
+    if not h.get("estable"):
+        m.append("la A aún no la da por estable (que no se mueva y que nada la tape)")
+    if float(h.get("edad_s") or 0.0) > float(edad_max):
+        m.append(f"la medida de la A es de hace {float(h.get('edad_s') or 0.0):.1f} s (máx. {float(edad_max):.1f}): "
+                 "la A va lenta o la perdió un momento")
+    return "; ".join(m) or "la A la ve, pero no vale"
+
+
+def _pos(h):
+    T = h.get("T_caja_mundo") if h.get("fuente") == "yolo" and h.get("T_caja_mundo") is not None else h["T_mundo"]
+    return np.asarray(T, float)[:3, 3]
+
+
+def pares_cabeza_a(lista_cab, lista_a, max_par=0.25, edad_max=0.5):
+    """(2-dic) Lo que ven a la vez la cabeza y la A, para comparar dónde lo pone cada una: [(tipo, p_cabeza, p_a)].
+    · Marcadores ArUco (id < 100): el MISMO id en las dos (no hace falta que estén cerca: valen aunque la A esté muy
+      desplazada).
+    · Pelotas (mismo nombre) y herramientas del YOLO (misma clase): la más cercana, a ≤ max_par m.
+    Solo estables y recientes."""
+    def vale(h):
+        return h.get("T_mundo") is not None and h.get("estable") and float(h.get("edad_s") or 0.0) <= edad_max
+    cab = [h for h in (lista_cab or []) if vale(h)]
+    aa = [h for h in (lista_a or []) if vale(h)]
+    out = []
+    for hc in cab:
+        if hc.get("tipo") == "pelota":
+            cand = [h for h in aa if h.get("tipo") == "pelota" and h.get("nombre") == hc.get("nombre")]
+            tipo = "pelota"
+        elif hc.get("fuente") == "yolo":
+            cand = [h for h in aa if h.get("fuente") == "yolo" and h.get("clase") == hc.get("clase")]
+            tipo = "yolo"
+        elif isinstance(hc.get("id"), int) and hc["id"] < 100 and hc.get("tipo") != "desconocido":
+            m = next((h for h in aa if h.get("id") == hc["id"] and h.get("fuente") != "yolo"
+                      and h.get("tipo") != "pelota"), None)
+            if m is not None:
+                out.append(("marcador", _pos(hc), _pos(m)))
+            continue
+        else:
+            continue
+        if cand:
+            pc = _pos(hc)
+            h = min(cand, key=lambda h: float(np.linalg.norm(_pos(h) - pc)))
+            if float(np.linalg.norm(_pos(h) - pc)) <= max_par:
+                out.append((tipo, pc, _pos(h)))
+    return out
+
+
+class AlineacionA:
+    """(2-dic) ¿La cámara A pone las cosas donde las pone la cabeza? La cabeza está en la peana del robot y se corrige
+    sola con el brazo (autocorrección); la A está FIJA EN LA MESA: si se mueve la peana, la mesa o la propia A, su
+    calibración (calibraciones/datos/camara_a_robot.json) deja de valer y todo lo que mide sale desplazado lo mismo.
+    Con eso la tarea planificaba la pelota DENTRO de la mesa (2-dic: 7 cm, casi todo hacia abajo) y no había plan.
+
+    Compara, durante los últimos ventana_s segundos, lo que ven las dos (pares_cabeza_a): la MEDIANA de la diferencia
+    (A − cabeza) es el desplazamiento de la A. Más de umbral_m (con min_muestras al menos) = desalineada: la tarea no
+    usa la A ni el mapa funde su profundidad, hasta que se vuelva a calibrar (o se alinee sola, si se movió y volvió)."""
+
+    def __init__(self, ventana_s=20.0, umbral_m=0.04, min_muestras=8, max_par=0.25, edad_max=0.5):
+        self.ventana_s, self.umbral_m, self.min_muestras = float(ventana_s), float(umbral_m), int(min_muestras)
+        self.max_par, self.edad_max = float(max_par), float(edad_max)
+        self.muestras = []                              # [(t, tipo, delta)]
+
+    def actualizar(self, lista_cab, lista_a, ahora=None):
+        ahora = time.time() if ahora is None else ahora
+        for tipo, pc, pa in pares_cabeza_a(lista_cab, lista_a, self.max_par, self.edad_max):
+            self.muestras.append((ahora, tipo, pa - pc))
+        self.muestras = [m for m in self.muestras if ahora - m[0] <= self.ventana_s]
+
+    def estado(self):
+        n = len(self.muestras)
+        if n < self.min_muestras:
+            return dict(estado="sin_datos", n=n, dif_m=None, delta=None,
+                        texto="sin datos (hace falta que las dos vean a la vez una pelota, una herramienta o un "
+                              "marcador)")
+        d = np.median(np.array([m[2] for m in self.muestras]), axis=0)
+        dif = float(np.linalg.norm(d))
+        tipos = sorted({m[1] for m in self.muestras})
+        mal = dif > self.umbral_m
+        txt = (f"{'DESALINEADA' if mal else 'alineada'}: pone las cosas a {100 * dif:.1f} cm de la cabeza "
+               f"(x {100 * d[0]:+.1f}, y {100 * d[1]:+.1f}, z {100 * d[2]:+.1f} cm; {n} medidas de "
+               f"{', '.join(tipos)})")
+        return dict(estado="desalineada" if mal else "ok", n=n, dif_m=round(dif, 4), delta=np.round(d, 4).tolist(),
+                    texto=txt)
+
+
 def leer_canal(canal, max_edad_s=2.0, ahora=None):
     """(lista, T_mundo_cam) del canal de la cámara A, o ([], None) si no hay datos recientes o no está calibrada."""
     if canal is None:

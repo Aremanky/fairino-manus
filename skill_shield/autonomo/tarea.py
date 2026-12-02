@@ -465,6 +465,10 @@ class Planificador:
         # (23-nov) pelota medida con OTRA cámara (la A, cerca y bien calibrada) más baja que la tapa sobre la que está
         # (escaneada con la de cabeza): manda la altura de la pelota y esa tapa se baja en este plan
         self.altura_otra_camara = bool(_g(g, "AUTONOMO_TAREA_PELOTA_ALTURA_CAMARA_A", True))
+        # (2-dic) ninguna mesa puede atravesar la pelota apoyada (la «mesa doble» de dos cámaras): _tapas_que_atraviesan
+        self.mesa_no_atraviesa = bool(_g(g, "AUTONOMO_TAREA_MESA_NO_ATRAVIESA", True))
+        self.mesa_atraviesa_max = float(_g(g, "AUTONOMO_TAREA_MESA_ATRAVIESA_MAX_M", 0.05))
+        self._avisos_apoyo = []                   # (2-dic) avisos de apoyar(): _empezar los pasa a self.avisos
         self._tapas_bajadas = []                  # [(xy de la pelota, radio, z de la tapa, z nueva o None)]
         self._z_fijo_usado = None
         # (18-nov) MUNDO SIMPLE (mundo_tarea.py): mesas = losas (escena fija, planos del mapa, mesa medida),
@@ -577,6 +581,9 @@ class Planificador:
         self._C_quitado = np.vstack(quitado) if quitado else np.zeros((0, 3))
         self._res = float(res or 0.02)
         self._mesa = None                         # (17-nov) la mesa medida (z, envolvente): la pone el plan
+        # (2-dic) las tapas bajadas son de UN plan de la pelota (apoyar): antes se quedaban para el siguiente (también
+        # en uno de herramienta, que no llama a apoyar)
+        self._tapas_bajadas, self._avisos_apoyo = [], []
         self.zonas_apoyo(())
         return len(C)
 
@@ -643,7 +650,10 @@ class Planificador:
             # la capa: lo que la cámara ve de la propia mesa sale hasta 1 cubo + el ruido del estéreo por encima
             capa = (self._res + self.k_ruido * np.sum((C - self.T_cam[:3, 3]) ** 2, axis=1)
                     if self.T_cam is not None else 2 * self._res)
-            C2, self.quitados_mesa = MT.quitar_capa_mesa(C, losas, capa, self._res)
+            # (2-dic) una tapa bajada en este plan (_tapas_bajadas): su capa se quita también a la altura a la que la VE
+            # la cámara; si no, sus cubos se quedaban flotando encima de la tapa bajada
+            orig = (MT.losas_de(self._superficies, lambda z: z - self._grosor_mesa(z)) if self._tapas_bajadas else [])
+            C2, self.quitados_mesa = MT.quitar_capa_mesa(C, losas + orig, capa, self._res)
             if self.quitados_mesa:
                 self._arbol = cKDTree(C2) if len(C2) else None
 
@@ -1832,7 +1842,7 @@ class Planificador:
         self.inclinaciones, self.rodeos, self.tramos_por_alto = [], 0, 0
         self.tramos_curobo, self.curobo_rechazos, self.goalsets_curobo = 0, 0, 0
         self._choques = []
-        self.avisos = []
+        self.avisos = list(self._avisos_apoyo)           # (2-dic) los de apoyar() (antes se perdían aquí)
         self._reactivar_gpu()
         self._rodeo_resto = self.rodeo_total_s
         self._mano_pts, self._carga = self._mano_pts0, None
@@ -2348,6 +2358,52 @@ class Planificador:
                       else (float(apoyo_z), [list(map(float, v)) for v in apoyo_poligono]))
 
     def apoyar(self, T_pelota, diametro, apoyo_z, T_mundo_cam=None):
+        """La pelota apoyada en su mesa (_apoyar_en_mesa) y, (2-dic), sin otra mesa que la atraviese
+        (_tapas_que_atraviesan)."""
+        self._avisos_apoyo = []
+        T = self._apoyar_en_mesa(T_pelota, diametro, apoyo_z, T_mundo_cam)
+        if self._tapas_que_atraviesan(T[:3, 3], float(diametro) / 2.0) and (self._losas or self._zonas_actuales):
+            self.zonas_apoyo(self._zonas_actuales)
+        return T
+
+    def _tapas_que_atraviesan(self, c, r):
+        """(2-dic) Ninguna mesa puede ATRAVESAR la pelota apoyada. Si la cámara de cabeza y la A no coinciden en altura
+        (el 2-dic, 3,3 cm), cada una pone su mesa (en el mapa y al escanear la escena fija) y salen dos tapas, una
+        encima de otra. La pelota se apoya en la de la cámara que la midió (apoyar) y la otra la atravesaba: «bajar a
+        la pelota: la mano tocaría la mesa», con la escena fija o sin ella (lo de 23-nov solo bajaba la tapa en la que
+        se apoya). Una tapa con la pelota encima (dentro de su contorno o a menos de un radio) y a una altura entre
+        la parte de abajo de la pelota y la de arriba no puede ser una mesa de verdad: es la misma mesa vista más
+        alta. En este plan baja a la parte de abajo de la pelota; si la atraviesa más de mesa_atraviesa_max, algo está
+        mal medido y no se toca. Devuelve las bajadas [(z de antes, z nueva)]."""
+        if not self.mesa_no_atraviesa or not self._superficies:
+            return []
+        from skill_shield.autonomo.tsdf import dentro_poligono
+        c, r = np.asarray(c, float), float(r)
+        z_abajo, z_arriba = float(c[2]) - r, float(c[2]) + r
+        ya = [float(zt) for _xy, _rb, zt, _zn in self._tapas_bajadas]       # la tapa en la que se apoya (o ya bajada)
+        bajadas = []
+        for z, poli in self._superficies:
+            z, poli = float(z), np.asarray(poli, float).reshape(-1, 2)
+            if not z_abajo + 0.005 < z < z_arriba or z - z_abajo > self.mesa_atraviesa_max or len(poli) < 3:
+                continue
+            if any(abs(z - zt) < 1e-6 for zt in ya):
+                continue
+            if not (dentro_poligono(poli, c[None, :2])[0] or _dist_poligono(poli, c[:2]) < r):
+                continue
+            self._tapas_bajadas.append((c[:2].copy(), r + 0.01, z, z_abajo))
+            ya.append(z)
+            bajadas.append((z, z_abajo))
+        if bajadas:
+            dz = max(z for z, _ in bajadas) - z_abajo
+            print(f"🧱 Tarea: hay otra mesa {100 * dz:.1f} cm por encima de donde se apoya la pelota (z = "
+                  f"{max(z for z, _ in bajadas):+.3f} frente a {z_abajo:+.3f}) que la atravesaría: es la misma mesa vista "
+                  "por la otra cámara. En este plan baja a la pelota. Si pasa siempre, la cámara de cabeza y la A no "
+                  "coinciden en altura: hay que arreglar la que esté mal.")
+            self._avisos_apoyo.append(f"las dos cámaras ven la mesa a {100 * dz:.1f} cm de altura distinta (en este plan "
+                                      "manda la que ha medido la pelota)")
+        return bajadas
+
+    def _apoyar_en_mesa(self, T_pelota, diametro, apoyo_z, T_mundo_cam=None):
         """(17-nov) La pelota está APOYADA en la mesa: si se ha medido la altura de la mesa (plano
         ajustado a la profundidad alrededor de la pelota, pelotas.py) y cuadra, su centro está a un radio
         por encima. Es más fiable que la altura que da el estéreo en la propia pelota (sus bordes).
@@ -2376,8 +2432,8 @@ class Planificador:
             print(f"🧱 Tarea: la cámara A ve la pelota {100 * (z_fijo + r - T[2, 3]):.1f} cm más baja que la tapa fija "
                   f"(z = {z_fijo:+.3f}, de la cámara de cabeza): manda la cámara A, la tapa baja a z = {z_a:+.3f} en "
                   f"este plan. Si pasa siempre, recalibrad la cámara de cabeza y volved a escanear la escena fija.")
-            self.avisos.append(f"la cámara A ve la pelota {100 * (z_fijo + r - T[2, 3]):.1f} cm más baja que la tapa "
-                               "fija (cámara de cabeza): manda la A")
+            self._avisos_apoyo.append(f"la cámara A ve la pelota {100 * (z_fijo + r - T[2, 3]):.1f} cm más baja que la "
+                                      "tapa fija (cámara de cabeza): manda la A")
             self._apoyo_ok = True
             if self._losas or self._zonas_actuales:
                 self.zonas_apoyo(self._zonas_actuales)
@@ -3015,6 +3071,9 @@ class Tarea:
         # (2-dic) las herramientas del YOLO, medidas con la A si la A ve la misma (clase y sitio): está más cerca
         self.cam_a_herr = bool(_g(self.cfg, "AUTONOMO_CAM_A_PARA_HERRAMIENTAS", True))
         self.cam_a_herr_max_dif = float(_g(self.cfg, "AUTONOMO_CAM_A_HERR_MAX_DIF_M", 0.10))
+        # (2-dic) la pelota de la A tiene que estar apoyada en la mesa que ve la cabeza (a ± esto en altura): si no, la
+        # A está descalibrada (el 2-dic la ponía 6,6 cm por debajo de la mesa → «no encuentro cómo llegar»)
+        self.cam_a_max_dz = float(_g(self.cfg, "AUTONOMO_CAM_A_MAX_DIF_Z_M", 0.025))
         self._fuente_herr = None                        # "cabeza" o "a": con qué cámara se midió la herramienta
         self.afinado_fuente = None
         self.usar_mapa = bool(_g(self.cfg, "AUTONOMO_TAREA_USAR_MAPA", True))
@@ -3051,7 +3110,9 @@ class Tarea:
         # (17-nov) el planificador (mallas de la mano, pinza, cuRobo en la GPU) se prepara al arrancar, en otro
         # hilo: así el primer «Planificar» no paga esos segundos
         self._lock_pl = threading.Lock()
+        self._precalentando = False                     # (2-dic) para decirlo si se planifica mientras tanto
         if fabrica_planificador is None and _g(self.cfg, "AUTONOMO_TAREA_PRECALENTAR", True):
+            self._precalentando = True
             threading.Thread(target=self._precalentar, daemon=True, name="Tarea-precalentar").start()
 
     def _precalentar(self):
@@ -3073,6 +3134,8 @@ class Tarea:
                   + (f" ({' y '.join(gpu)} en la GPU)" if gpu else " (todo en la CPU)"))
         except Exception as e:
             print(f"⚠️  Tarea: no se pudo preparar el planificador por adelantado ({e}): se hará al planificar.")
+        finally:
+            self._precalentando = False
 
     # ── órdenes de la web ──
     def orden(self, mando, contexto):
@@ -3211,6 +3274,20 @@ class Tarea:
                 herr = herrs[0]
             uso = next((h for h in lista if h.get("tipo") == "punto_uso"), None)
             dej = next((h for h in lista if h.get("tipo") == "punto_dejada"), None)
+            # (2-dic) un marcador que la cabeza no ve (tapado, en el borde de la imagen…), si lo ve la cámara A
+            uso_a = dej_a = False
+            if self.cam_a and (uso is None or dej is None) and ctx.get("T_mundo_cam_a") is not None:
+                lista_a = [h for h in (ctx.get("herramientas_a") or []) if h.get("T_mundo") is not None
+                           and float(h.get("edad_s") or 0.0) <= max(self.cam_a_edad, 1.0)]
+                if uso is None:
+                    uso = next((h for h in lista_a if h.get("tipo") == "punto_uso"), None)
+                    uso_a = uso is not None
+                if dej is None:
+                    dej = next((h for h in lista_a if h.get("tipo") == "punto_dejada"), None)
+                    dej_a = dej is not None
+                for n_, si in (("de uso", uso_a), ("de dejada", dej_a)):
+                    if si:
+                        print(f"📷 Tarea: el punto {n_} no lo ve la cabeza; uso el de la cámara A.")
             pelota = herr is not None and herr.get("tipo") == "pelota"
             self._pelota_id = herr.get("id") if pelota else None
             if not reintento and nuevo_intento and herr is not None:
@@ -3223,7 +3300,12 @@ class Tarea:
                 ([] if pelota else [("el punto de uso", uso)]) + [("el punto de dejada", dej)]
             falta = [n for n, h in necesarios if h is None]
             if falta:
-                return self._error("No veo " + ", ".join(falta) + " con la calibración cámara→robot.")
+                # (2-dic) qué hacer: los marcadores se tienen que ver ENTEROS (ArUco 21 uso, 22 dejada)
+                donde = "ni la cámara de cabeza ni la A" if self.cam_a and ctx.get("T_mundo_cam_a") is not None \
+                    else "la cámara de cabeza"
+                return self._error("No veo " + ", ".join(falta) + f": {donde} lo ve" + ("n" if len(falta) > 1 else "")
+                                   + " (con su calibración cámara→robot). Si es un marcador, que se vea entero, sin "
+                                   "reflejos y dentro de la imagen; si es la herramienta, elígela en la lista.")
             sitios = [h for _, h in necesarios]
             T_sitios = [np.asarray(h["T_mundo"], float) for h in sitios]
             # (19-nov) la pelota, medida con la cámara A si la ve (más cerca y desde otro lado); si no, con la cabeza
@@ -3232,6 +3314,10 @@ class Tarea:
             if pelota:
                 ha, T_a = self._pelota_a(ctx, np.asarray(herr["T_mundo"], float)[:3, 3]) if self.cam_a_plan \
                     else (None, None)
+                no_cuadra = self._a_no_cuadra(ha, herr) if ha is not None else None
+                if no_cuadra:
+                    print(f"⚠️  Tarea: no uso la medida de la cámara A: {no_cuadra}.")
+                    ha, T_a = None, None
                 if ha is not None:
                     dif = float(np.linalg.norm(np.asarray(ha["T_mundo"], float)[:3, 3]
                                                - np.asarray(herr["T_mundo"], float)[:3, 3]))
@@ -3242,15 +3328,19 @@ class Tarea:
                     excluir_extra = zona_excluida(ha, tc, self.cfg)
                     print(f"📷 Tarea: pelota medida con la cámara A (la cabeza la veía a {dif * 100:.1f} cm de ahí).")
                     self._registrar("medida_pelota", fuente="a", dif_cabeza_cm=round(dif * 100, 1),
+                                    dif_cabeza_xyz_cm=np.round(100 * (np.asarray(ha["T_mundo"], float)[:3, 3]
+                                                                     - np.asarray(herr["T_mundo"], float)[:3, 3]), 1).tolist(),
                                     centro_mundo=np.round(np.asarray(ha["T_mundo"], float)[:3, 3], 4).tolist())
                 else:
+                    motivo_a = no_cuadra or self._por_que_no_a(ctx, np.asarray(herr["T_mundo"], float)[:3, 3])
                     if self.cam_a and self.cam_a_plan and self.cam_a_obligatoria:
-                        return self._error("La cámara A no ve esta pelota (o no cuadra con la cabeza): con la de cabeza "
-                                           "no la cojo, se equivoca más de lo que aguanta la pinza. Ponla donde la vea "
-                                           "la A (o AUTONOMO_CAM_A_OBLIGATORIA = False).")
+                        self._intento_info["motivo_cam_a"] = motivo_a        # (sale en la línea «fin»)
+                        return self._error(f"No cojo la pelota sin la cámara A: {motivo_a}. (Con la de cabeza no, se "
+                                           "equivoca más de lo que aguanta la pinza; AUTONOMO_CAM_A_OBLIGATORIA = False "
+                                           "para cogerla igual.)")
                     T_sitios[0] = self._corregir_pelota(T_sitios[0], tc)
                     if self.cam_a and self.cam_a_plan:
-                        print("📷 Tarea: la cámara A no ve esta pelota (o no cuadra con la cabeza): uso la de cabeza.")
+                        print(f"📷 Tarea: sin la cámara A ({motivo_a}): uso la de cabeza.")
             # (2-dic) la herramienta del YOLO, medida con la cámara A si la A ve la misma (clase y sitio)
             self._fuente_herr = None
             if not pelota and herr.get("fuente") == "yolo":
@@ -3310,6 +3400,10 @@ class Tarea:
             # (19-nov) la cámara con la que se midió la pelota (para deslizarla por SU rayo): cabeza o A
             datos["T_mundo_cam"] = self._T_cam_pelota if datos.get("pelota") else self._T_cam_plan
         self.estado, self.texto = "planificando", "Planificando…" + (" (solo en el gemelo)" if self._gemelo else "")
+        if self._precalentando:                          # (2-dic) el 1er plan esperó 1,5 min: que no parezca colgado
+            self.texto += (" Antes espero a que acabe de preparar el planificador (con cuRobo en la GPU tarda 1-2 min, "
+                           "solo al arrancar el modo autónomo).")
+            print(f"⏳ Tarea: {self.texto}")
         self.plan, self.ejec, self._resultado = None, None, None
         self._auto = volver or reintento or auto
         self._gen += 1
@@ -3623,7 +3717,9 @@ class Tarea:
             elif self._puede_escanear():
                 self._lanzar_escaneo(x)                 # (23-nov) sin escena fija no sale: escanearla y reintentar
             else:
-                self._error(x)
+                self._error(x + (" — Ojo: la pelota la midió la cámara A; si la A está descalibrada (píldora "
+                                 "«Calibración» de la web), sale en otro sitio y no hay plan."
+                                 if self._fuente_plan == "a" else ""))
         if self.estado not in ("ejecutando", "pausada") or self.ejec is None:
             return None
         sim = self._sim()                               # (23-nov) solo el gemelo: el FR5 ni se toca
@@ -3897,6 +3993,8 @@ class Tarea:
         excl = [[round(float(v), 3) for v in np.asarray(c, float)] + [round(float(rr) + 0.03, 3)]
                 for c, rr in (d.get("excluir") or ())][:60]
         excl += [[round(float(v), 3) for v in np.asarray(T, float)[:3, 3]] + [0.10] for T in (d.get("T") or ())]
+        if _g(self.cfg, "AUTONOMO_ESCENA_FIJA_AUTO_EXCLUIR_TODO", True):
+            excl += self._zonas_objetos_vistos()         # (2-dic) y todo lo que ven ahora las dos cámaras
         self.peticion_escaneo = dict(id=f"tarea-{id(self) % 1000}-{self._escaneo_n}", t=time.time(), excluir=excl)
         esc = self._planificador.escena
         self._escaneo_version = esc.version
@@ -3907,6 +4005,38 @@ class Tarea:
                       "nada delante de la cámara) y vuelvo a planificar…")
         print(f"🧱 Tarea: {self.texto} (motivo: {str(motivo)[:160]})")
         self._registrar("escena_fija", accion="escanear", motivo=str(motivo)[:300])
+
+    def _zonas_objetos_vistos(self, max_n=90):
+        """(2-dic) [[x, y, z, radio]] de TODO lo que ven ahora las dos cámaras (pelotas, herramientas del YOLO y de
+        marcadores, marcadores), con 3 cm de margen, para que el escaneo automático de la escena fija no se lo quede.
+        Antes solo se quitaban el objetivo y los marcadores de la tarea: lo demás que hubiera en la mesa (una
+        herramienta al lado de la pelota) podía quedarse como un mueble, un obstáculo fijo hasta reiniciar. Las
+        herramientas, con su caja entera (no solo alrededor del agarre)."""
+        ctx = self._ctx_paso
+        try:
+            ctx = ctx() if callable(ctx) else ctx
+        except Exception:
+            ctx = None
+        if not isinstance(ctx, dict):
+            return []
+        out = []
+        for lista, tc in ((ctx.get("herramientas"), ctx.get("T_mundo_cam")),
+                          (ctx.get("herramientas_a"), ctx.get("T_mundo_cam_a"))):
+            for h in lista or ():
+                try:
+                    if not isinstance(h, dict) or h.get("T_mundo") is None:
+                        continue
+                    if h.get("tipo") != "pelota" and h.get("caja") is not None:
+                        T = h.get("T_caja_mundo") if h.get("T_caja_mundo") is not None else h["T_mundo"]
+                        zonas = [(np.asarray(T, float)[:3, 3],
+                                  float(np.linalg.norm(np.asarray(h["caja"], float).reshape(3))))]
+                    else:
+                        zonas = zona_excluida(h, None if tc is None else np.asarray(tc, float), self.cfg)
+                    out += [[round(float(v), 3) for v in np.asarray(c, float)[:3]] + [round(float(rr) + 0.03, 3)]
+                            for c, rr in zonas]
+                except (TypeError, ValueError, KeyError, IndexError):
+                    continue
+        return out[:max_n]
 
     def _esperar_escaneo(self, contexto):
         esc = self._planificador.escena if self._planificador is not None else None
@@ -4091,10 +4221,40 @@ class Tarea:
         T_a = ctx.get("T_mundo_cam_a")
         if T_a is None:
             return None, None
+        if (ctx.get("alineacion_a") or {}).get("estado") == "desalineada":
+            return None, None                            # (2-dic) desplazada respecto a la cabeza: no vale
         from skill_shield.autonomo.camara_a import pelota_de_a
         h = pelota_de_a(ctx.get("herramientas_a"), c_ref, self.cam_a_max_dif if max_dif is None else max_dif,
                         self.cam_a_edad, id_pref=id_pref)
         return (h, np.asarray(T_a, float)) if h is not None else (None, None)
+
+    def _a_no_cuadra(self, ha, herr):
+        """(2-dic) None si la pelota que mide la A puede ser la de verdad; si no, por qué. Comprueba que esté APOYADA en
+        la mesa que ve la cabeza: la cabeza está en la peana del robot y se corrige sola con el brazo; la A está fija en
+        la mesa y, si algo se mueve, todo lo que mide sale desplazado (el 2-dic, 6,6 cm por debajo de la mesa)."""
+        apoyo = herr.get("apoyo_z")
+        if apoyo is None or ha.get("T_mundo") is None:
+            return None
+        diam = float(ha.get("diametro_m") or herr.get("diametro_m") or 0.065)
+        dz = float(np.asarray(ha["T_mundo"], float)[2, 3]) - (float(apoyo) + diam / 2.0)
+        if abs(dz) <= self.cam_a_max_dz:
+            return None
+        return (f"la A la ve {100 * abs(dz):.1f} cm {'por debajo' if dz < 0 else 'por encima'} de donde estaría "
+                f"apoyada en la mesa que ve la cabeza: la cámara A está descalibrada (¿se ha movido la peana, la mesa o "
+                f"la cámara A?). Compruébala: python calibraciones/calibrar_camara_robot.py --camara a --verificar --sin")
+
+    def _por_que_no_a(self, ctx, c_ref):
+        """(2-dic) El motivo por el que la cámara A no vale para esta pelota (para el aviso y el registro)."""
+        if not self.cam_a:
+            return "la cámara A está desactivada (AUTONOMO_CAM_A)"
+        if not ctx or ctx.get("T_mundo_cam_a") is None:
+            return "la cámara A no está funcionando o no está calibrada"
+        al = ctx.get("alineacion_a") or {}
+        if al.get("estado") == "desalineada":
+            return (f"la cámara A está {al['texto']}: recalíbrala (python calibraciones/calibrar_camara_robot.py "
+                    "--camara a --verificar --sin, y si da error de cm, --repetir)")
+        from skill_shield.autonomo.camara_a import por_que_no_pelota
+        return por_que_no_pelota(ctx.get("herramientas_a"), c_ref, self.cam_a_max_dif, self.cam_a_edad)
 
     def _herramienta_a(self, ctx, herr):
         """(2-dic) (herramienta del YOLO de la cámara A que es la misma que herr, T_mundo_cam de la A) o (None, None).
@@ -4104,6 +4264,8 @@ class Tarea:
         T_a = ctx.get("T_mundo_cam_a")
         if T_a is None:
             return None, None
+        if (ctx.get("alineacion_a") or {}).get("estado") == "desalineada":
+            return None, None                            # (2-dic) desplazada respecto a la cabeza: no vale
         from skill_shield.autonomo.camara_a import herramienta_de_a
         h = herramienta_de_a(ctx.get("herramientas_a"), herr, self.cam_a_herr_max_dif, self.cam_a_edad)
         if h is None or (herr.get("con_mango") and not h.get("con_mango")):

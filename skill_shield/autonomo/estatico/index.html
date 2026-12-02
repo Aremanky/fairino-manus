@@ -543,7 +543,7 @@ function pintar(e){
   const fj = mp.fijo || {};
   $("btnEscanearFijo").hidden = $("btnBorrarMapa").hidden || !!fj.escaneando;
   $("btnOlvidarFijo").hidden = $("btnBorrarMapa").hidden || !!fj.escaneando || !fj.cajas;
-  $("camPie").innerHTML = modoVision === "sim" ? txtMapa : cv ? `MxId <b>${c.mxid}</b> &nbsp;·&nbsp; <b>${c.ancho}×${c.alto}</b> px &nbsp;·&nbsp; centro: <b>${c.prof_centro_mm ? Math.round(c.prof_centro_mm)+" mm" : "—"}</b>` : "";
+  $("camPie").innerHTML = modoVision === "sim" ? txtMapa : cv ? `MxId <b>${c.mxid}</b> &nbsp;·&nbsp; <b>${c.ancho}×${c.alto}</b> px${c.web_ancho && c.web_ancho !== c.ancho ? ` (vídeo ${c.web_ancho}×${c.web_alto})` : ""} &nbsp;·&nbsp; centro: <b>${c.prof_centro_mm ? Math.round(c.prof_centro_mm)+" mm" : "—"}</b>` : "";
 
   pintarHerramientas(e.herramientas || {}, vivo);
   pintarTarea(e.tarea, vivo);

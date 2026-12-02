@@ -1289,6 +1289,12 @@ AUTONOMO_CAM_IR_MA    = 800              # proyector IR de puntos (mejor profund
 # cámara→robot se hace así) · 0-255 = esa posición · None = autoenfoque (lo de antes del 20-nov)
 AUTONOMO_CAM_ENFOQUE  = "calibrado"
 AUTONOMO_JPEG_CALIDAD = 80               # calidad del vídeo de la web (más alto = más ancho de banda)
+# (2-dic) Vídeo de la web en HD en las dos cámaras: la imagen del ISP (la del YOLO) con lo pintado encima. Mapa,
+# detecciones y medidas siguen a ANCHO_CAM x ALTO_CAM (no cambia ninguna calibración). Pide la salida HD a la OAK:
+# con USB2 puede quitar fotogramas (entonces False). Necesita CAM_FOV_COMPLETO = True.
+AUTONOMO_WEB_HD = True
+AUTONOMO_WEB_HD_ANCHO = 1280                  # px de ancho del vídeo de la web (la HD del ISP es 1352x1014)
+AUTONOMO_WEB_HD_HZ = 15                       # imágenes por segundo a la web (cada una cuesta ~10-20 ms de CPU)
 AUTONOMO_WEB_HOST     = "0.0.0.0"        # "0.0.0.0" = abierta a la red local · "127.0.0.1" = solo este PC
 AUTONOMO_WEB_PUERTO   = 8080
 AUTONOMO_HZ           = 60.0             # refresco del gemelo
@@ -1411,6 +1417,18 @@ AUTONOMO_ESCENA_FIJA_APOYO_MARGEN_XY = 0.05   # (23-nov) m: también si la pelot
 # (23-nov) Pelota medida con la cámara A más BAJA que la tapa fija (escaneada con la de cabeza): manda la cámara A
 # (más cerca y mejor calibrada) y la tapa se baja a su altura en ese plan. False = como antes (se sube a la tapa)
 AUTONOMO_TAREA_PELOTA_ALTURA_CAMARA_A = True
+# (2-dic) MESA DOBLE: si la cámara de cabeza y la A no coinciden en altura (el 2-dic, 3,3 cm), cada una pone SU mesa
+# (en el mapa y al escanear la escena fija) y salen dos tapas, una encima de otra, a esa distancia. La pelota se apoya
+# en la de la cámara que la midió y la otra la ATRAVIESA: «bajar a la pelota: la mano tocaría la mesa». True: en ese
+# plan, la tapa que atraviesa la pelota baja hasta la parte de abajo de la pelota (si la atraviesa menos de MAX_M; más
+# es que algo está mal medido y no se toca). Se avisa en la web con cuánto difieren: lo que hay que arreglar es que
+# las dos cámaras coincidan. False = como antes
+AUTONOMO_TAREA_MESA_NO_ATRAVIESA = True
+AUTONOMO_TAREA_MESA_ATRAVIESA_MAX_M = 0.05
+# (2-dic) Escaneo AUTOMÁTICO: además del objetivo y los marcadores, se quita del escaneo TODO lo que ven las dos
+# cámaras en ese momento (pelotas y herramientas). Antes, una herramienta al lado de la pelota (el taladro) podía
+# quedarse en la escena fija como un mueble: un obstáculo fijo hasta reiniciar, aunque se quitara. False = como antes
+AUTONOMO_ESCENA_FIJA_AUTO_EXCLUIR_TODO = True
 AUTONOMO_ESCENA_FIJA_VER      = True     # dibujar las cajas en el gemelo (con «Obstáculos» activado)
 # Cajas medidas a mano (se suman a las del escaneo), en el marco del MJCF:
 #   dict(nombre="cajonera", centro=(x, y, z), semi=(sx, sy, sz), yaw_deg=0)
@@ -1842,6 +1860,18 @@ AUTONOMO_CAM_A_PARA_AFINAR = True             # afinar con la A al pararse encim
 # mesa). Si la cabeza ve el mango y la A no, se queda la de la cabeza. Solo se usan las que ve también la cabeza: la
 # A no tiene mapa y no sabe dónde está el robot (su mano podría salir como una herramienta).
 AUTONOMO_CAM_A_PARA_HERRAMIENTAS = True
+# (2-dic) La A está FIJA EN LA MESA y la cabeza va en la peana (y se corrige sola con el brazo): si se mueve la peana,
+# la mesa o la A, la calibración de la A deja de valer y TODO lo que mide sale desplazado (el 2-dic: 7 cm, la pelota
+# 6,6 cm por debajo de la mesa → «no encuentro cómo llegar a la pelota»). Dos comprobaciones:
+#   · la pelota de la A tiene que estar apoyada en la mesa que ve la cabeza (± AUTONOMO_CAM_A_MAX_DIF_Z_M);
+#   · se vigila todo el rato lo que ven las dos (pelotas, herramientas del YOLO, marcadores): si la A pone las cosas a
+#     más de AUTONOMO_CAM_A_ALINEACION_MAX_M de la cabeza (mediana de AUTONOMO_CAM_A_ALINEACION_VENTANA_S s), está
+#     DESALINEADA: no se usa (ni para medir ni en el mapa) y la píldora «Calibración» de la web lo dice.
+#     Arreglo: python calibraciones/calibrar_camara_robot.py --camara a --verificar --sin (y --repetir si da cm).
+AUTONOMO_CAM_A_MAX_DIF_Z_M = 0.025
+AUTONOMO_CAM_A_VIGILAR_ALINEACION = True
+AUTONOMO_CAM_A_ALINEACION_MAX_M = 0.04
+AUTONOMO_CAM_A_ALINEACION_VENTANA_S = 20.0
 AUTONOMO_CAM_A_HERR_MAX_DIF_M = 0.10
 AUTONOMO_CAM_A_MAX_DIF_M = 0.10               # m: más lejos de lo que ve la cabeza = no es la misma pelota (o
                                               # alguna calibración está mal): no se usa la A. (23-nov) 0,06 → 0,10:
@@ -1849,7 +1879,7 @@ AUTONOMO_CAM_A_MAX_DIF_M = 0.10               # m: más lejos de lo que ve la ca
 # (23-nov) La pelota se coge SOLO con la medida de la cámara A (a ~0,5 m). La cabeza (a ~0,9 m) se equivoca 1-2 cm a
 # lo largo del rayo, más de lo que aguanta la pinza. True: si la A no la ve al planificar, no se coge (se avisa);
 # y si no la ve al afinar, se sigue con lo que midió la A al planificar (la cabeza no la recoloca).
-AUTONOMO_CAM_A_OBLIGATORIA = True
+AUTONOMO_CAM_A_OBLIGATORIA = False
 AUTONOMO_CAM_A_EDAD_MAX_S = 0.5               # s: medida de la A más vieja = no vale
 AUTONOMO_CAM_A_PELOTA_CORRECCION_M = (0.0, 0.0, 0.0)   # como AUTONOMO_TAREA_PELOTA_CORRECCION_M, vista en la imagen de la A
 
