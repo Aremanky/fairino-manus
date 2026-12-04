@@ -1,5 +1,5 @@
 """
-(23-nov) diagnosticos/medir_punto_pinza.py con poses SINTÉTICAS: una pelota fija y la mano real = la del gemelo girada
+calibraciones/medir_punto_pinza.py con poses SINTÉTICAS: una pelota fija y la mano real = la del gemelo girada
 -51° en la brida (lo que dicen las calibraciones); el script tiene que encontrar ese punto de pinza y ese giro.
 """
 import math
@@ -11,7 +11,7 @@ import pytest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
-sys.path.insert(0, os.path.join(RAIZ, "diagnosticos"))
+sys.path.insert(0, os.path.join(RAIZ, "calibraciones"))
 
 import config                                                        # noqa: E402
 import medir_punto_pinza as MPP                                      # noqa: E402

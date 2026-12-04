@@ -1,5 +1,5 @@
 """
-AGARRE ASISTIDO del modo GRABACION (16-nov): el planificador lleva la mano a la postura de agarre y
+AGARRE ASISTIDO del modo GRABACION: el planificador lleva la mano a la postura de agarre y
 desde ahí el operador hace el agarre en modo RELATIVO (con embrague). Eso es lo que se graba: la
 red aprende desde el MISMO punto en el que empezará al ejecutarse (tras el planificador).
 

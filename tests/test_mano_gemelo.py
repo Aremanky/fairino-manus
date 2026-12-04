@@ -1,5 +1,5 @@
 """
-Pruebas de la postura real de la OrcaHand en el modo autónomo (11-nov), sin mano, sin MuJoCo y
+Pruebas de la postura real de la OrcaHand en el modo autónomo, sin mano, sin MuJoCo y
 sin cámara:
 
     python -m pytest tests/test_mano_gemelo.py -q
@@ -40,6 +40,8 @@ from skill_shield.autonomo.mapa import (MapaOcupacion, PiezasMano, desempaquetar
 # ── mano con una calibración inventada ────────────────────────────────────────────────────────
 @pytest.fixture
 def config_mano(tmp_path):
+    # orca_core importa pyserial al cargar la mano: sin él, estas pruebas se saltan (como las de torch)
+    pytest.importorskip("serial", reason="falta pyserial (lo necesita orca_core)")
     shutil.copy(_CONFIG_PATH, tmp_path / "config.yaml")
     c = yaml.safe_load(open(_CONFIG_PATH, encoding="utf-8"))
     lim, rat = {}, {}
@@ -158,7 +160,7 @@ def test_piezas_envuelven_cada_caja():
     m, d = _modelo_cajas()
     pm = PiezasMano(m)
     assert len(pm) == m.ngeom - 1                                   # sin el geom del otro cuerpo
-    for k, (g, cap) in enumerate(zip(pm.geoms, pm.capsulas(d))):
+    for g, cap in zip(pm.geoms, pm.capsulas(d)):
         a, b, r = cap[:3], cap[3:6], cap[6]
         for p in _esquinas(m, d, g):
             t = np.clip((p - a) @ (b - a) / max((b - a) @ (b - a), 1e-12), 0, 1)

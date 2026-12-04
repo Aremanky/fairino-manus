@@ -1,5 +1,5 @@
 """
-Escala de la profundidad del estéreo de la cámara de CABEZA (18-nov) → AUTONOMO_CAM_ESCALA_PROF.
+Escala de la profundidad del estéreo de la cámara de CABEZA → AUTONOMO_CAM_ESCALA_PROF.
 
 La profundidad de la OAK-D puede salir un % larga o corta (calibración de fábrica, golpes, temperatura) y,
 a ~1 m, eso son 1-2 cm: la mano iba a coger la pelota «más lejos» de donde estaba. Antes se medía con un
@@ -19,7 +19,6 @@ a la distancia de trabajo (~1 m) conviene imprimir uno grande (A4: --tablero 7,5
 Cierra antes el modo autónomo: la cámara tiene que estar libre.
 """
 import argparse
-import math
 import os
 import sys
 import time
@@ -112,7 +111,7 @@ def main():
     from skill_shield.vision.multicamara import activar_ir, intrinsecos_color
     board, det = crear_tablero(tuple(tb["cuadros"]), float(tb["lado"]), float(tb["marcador"]), tb["diccionario"])
     # la MISMA profundidad que el modo autónomo (sin rellenar huecos ni filtro temporal), sin escalar.
-    # (20-nov) Y con el MISMO estéreo que usa el modo autónomo para ESTA cámara (cabeza o A: 800P, extendida…) y la
+    # Y con el MISMO estéreo que usa el modo autónomo para ESTA cámara (cabeza o A: 800P, extendida…) y la
     # lente fija: la escala que se mide con otro modo del estéreo no vale para el que usa el robot
     rol = rol_de_mxid(cfg, a.mxid)
     clave = "AUTONOMO_CAM_A_ESCALA_PROF" if rol == "a" else "AUTONOMO_CAM_ESCALA_PROF"

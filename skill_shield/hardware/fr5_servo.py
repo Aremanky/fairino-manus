@@ -1,5 +1,5 @@
 """
-Proceso `fr5_servo`: envía ServoJ al FAIRINO FR5 REAL cada 8 ms (5-nov).
+Proceso `fr5_servo`: envía ServoJ al FAIRINO FR5 REAL cada 8 ms.
 
 Hasta ahora el FR5 solo existía en MuJoCo. Este módulo arranca un PROCESO aparte (no un
 hilo: el GIL del bucle principal — cámaras, MediaPipe, IK, torch — metería retrasos de
@@ -59,7 +59,7 @@ PARAMETROS_POR_DEFECTO = dict(
     FR5_SIMULACRO=True,             # True = conecta y lee, pero NO manda ServoJ
     FR5_VEL_MAX_DEG_S=60.0,         # tope de velocidad por joint (el FR5 admite ~180°/s)
     FR5_ACEL_MAX_DEG_S2=300.0,      # tope de aceleración por joint
-    FR5_ACEL_FRENADA_DEG_S2=None,   # (1-dic) frenada en lo imprevisto (watchdog, objetivo que se para); None = 3 × la de arriba
+    FR5_ACEL_FRENADA_DEG_S2=None,   # frenada en lo imprevisto (watchdog, objetivo que se para); None = 3 × la de arriba
     FR5_VEL_APROX_DEG_S=10.0,       # velocidad al acercarse a la pose del simulador
     FR5_DESFASE_MAX_DEG=5.0,        # por debajo de esto se considera "sincronizado"
     FR5_MARGEN_LIMITES_DEG=3.0,     # no se piden posiciones a menos de esto de los topes
@@ -72,18 +72,18 @@ PARAMETROS_POR_DEFECTO = dict(
     FR5_TIMEOUT_CONEXION_S=5.0,
     FR5_FIJAR_LIMITES_BLANDOS=False,  # escribir los límites blandos en la controladora al conectar
     FR5_LIMITES_BLANDOS_DEG=None,     # ((min, max) × 6) en grados; None = no tocar
-    # 9-nov: detección de colisiones (None = no tocar lo que tenga la controladora)
+    # detección de colisiones (None = no tocar lo que tenga la controladora)
     FR5_CARGA_KG=None,                # masa de lo que cuelga de la brida (mano + adaptador), kg
     FR5_CARGA_CDM_MM=None,            # su centro de masas en el marco de la brida (x, y, z) mm
     FR5_ANGULO_INSTALACION=None,      # (inclinación, giro) en grados, como en la WebApp
     FR5_NIVEL_COLISION=None,          # 6 niveles 1-10 (más alto = hace falta más fuerza)
     FR5_ESTRATEGIA_COLISION=None,     # 0 pausa con error · 2 para con error · (ver SDK)
     FR5_PARAR_SI_COLISION=True,       # colisión/fallo durante el ServoJ → dejar de enviar YA
-    # 10-nov: herramienta (TCP) en la palma de la ORCA (None = no tocar la de la controladora)
+    # herramienta (TCP) en la palma de la ORCA (None = no tocar la de la controladora)
     FR5_TCP_MM=None,                  # (x, y, z, rx, ry, rz) mm/° del TCP respecto a la brida
     FR5_HERRAMIENTA_ID=1,             # nº de sistema de herramienta en la controladora (1-14)
-    FR5_RESET_REHABILITAR=True,       # 10-nov: el reset también hace disable → enable
-    # 13-nov: reconexión automática (apagar y encender el FR5 sin reiniciar el programa).
+    FR5_RESET_REHABILITAR=True,       # el reset también hace disable → enable
+    # reconexión automática (apagar y encender el FR5 sin reiniciar el programa).
     # False = como antes: si no conecta al arrancar o se pierde, hay que reiniciar el programa.
     FR5_RECONECTAR=False,
     FR5_RECONEXION_S=2.0,             # cada cuánto se vuelve a mirar si la controladora contesta
@@ -96,12 +96,15 @@ _E_ESTADO, _E_CICLOS, _E_RETRASOS, _E_ERR, _E_PER_MED, _E_PER_MAX, _E_SJ_MED, _E
 _E_QCMD = 8           # 8..13: último comando enviado (o pose real si no se envía), grados
 _E_QREAL = 14         # 14..19: pose REAL leída del robot (grados)
 _E_TREAL = 20         # time.monotonic() de esa lectura
-_E_MAIN, _E_SUB, _E_COLIS, _E_RSTATE = 21, 22, 23, 24   # 9-nov: códigos de fallo de la controladora
-_E_TOR = 25          # (18-nov) 25..30: par REAL de cada joint (N·m, del paquete de estado), para identificar la carga
-_E_HAB = 31          # (23-nov) rbtEnableState de la controladora (1 = habilitado, 0 = no; −1 = no se sabe)
-_E_CARGA_CTRL = 32   # (23-nov) carga que tiene puesta la controladora (kg, GetTargetPayload; −1 = no se sabe)
-_E_TOR_TGT = 33      # (23-nov) 33..38: par de CONSIGNA de cada joint (jt_tgt_tor, N·m), para el diagnóstico
-_N_ESTADO = 39
+_E_MAIN, _E_SUB, _E_COLIS, _E_RSTATE = 21, 22, 23, 24   # códigos de fallo de la controladora
+_E_TOR = 25          # 25..30: par REAL de cada joint (N·m, del paquete de estado), para identificar la carga
+_E_HAB = 31          # rbtEnableState de la controladora (1 = habilitado, 0 = no; −1 = no se sabe)
+_E_CARGA_CTRL = 32   # carga que tiene puesta la controladora (kg, GetTargetPayload; −1 = no se sabe)
+_E_TOR_TGT = 33      # 33..38: par de CONSIGNA de cada joint (jt_tgt_tor, N·m), para el diagnóstico
+_E_CDM_CTRL = 39     # 39..41: centro de masas de la carga de la controladora (mm, brida; NaN = no se sabe)
+_E_CARGA_HECHA = 42  # nº de la última petición de carga atendida (poner_carga)
+_E_CARGA_COD = 43    # su resultado: 0 = puesta (o simulacro); otro = código de error de la controladora
+_N_ESTADO = 44
 PERIODO_LECTURA_S = 0.02    # pose real: 50 Hz (del paquete de estado en tiempo real, sin RPC)
 
 
@@ -120,10 +123,13 @@ class FR5Servo:
         self._ctx = mp.get_context("fork")
         self._obj = self._ctx.Array("d", 8)      # q0..q5 (rad), t_publicación, nº de secuencia
         self._est = self._ctx.Array("d", _N_ESTADO)
-        self._est[_E_HAB] = -1                   # (23-nov) aún no se sabe si está habilitado
+        self._est[_E_HAB] = -1                   # aún no se sabe si está habilitado
         self._est[_E_CARGA_CTRL] = -1
+        self._est[_E_CDM_CTRL:_E_CDM_CTRL + 3] = [float("nan")] * 3
+        self._carga = self._ctx.Array("d", 5)    # petición de carga: nº, kg, x, y, z (mm, brida)
+        self._n_carga = 0
         self._habilitado = self._ctx.Value("i", 0)
-        self._reset = self._ctx.Value("i", 0)    # 9-nov: petición de ResetAllError
+        self._reset = self._ctx.Value("i", 0)    # petición de ResetAllError
         self._salir = self._ctx.Event()
         self._listo = self._ctx.Event()          # el hijo ya intentó conectar
         self._proc = None
@@ -138,7 +144,8 @@ class FR5Servo:
         """Arranca el proceso y (opcionalmente) espera a saber si conectó. Devuelve True si OK."""
         self._proc = self._ctx.Process(
             target=_proceso_fr5_servo, name="fr5_servo", daemon=True,
-            args=(self.p, self._obj, self._est, self._habilitado, self._salir, self._listo, self._reset))
+            args=(self.p, self._obj, self._est, self._habilitado, self._salir, self._listo, self._reset,
+                  self._carga))
         self._proc.start()
         if esperar:
             self._listo.wait(self.p["FR5_TIMEOUT_CONEXION_S"] + 2.0)
@@ -160,8 +167,8 @@ class FR5Servo:
         self._habilitado.value = 1 if si else 0
 
     def resetear(self):
-        """9-nov: ServoMoveEnd + ResetAllError en la controladora (tras una colisión o un fallo).
-        10-nov: y después disable → enable (FR5_RESET_REHABILITAR), para las falsas colisiones.
+        """ServoMoveEnd + ResetAllError en la controladora (tras una colisión o un fallo).
+        y después disable → enable (FR5_RESET_REHABILITAR), para las falsas colisiones.
         El brazo queda DESARMADO: hay que volver a armar (pedal / ARMAR)."""
         self._habilitado.value = 0
         self._reset.value = 1
@@ -208,7 +215,7 @@ class FR5Servo:
             * np.asarray(self.p["FR5_SIGNO"], float)
 
     def par_real(self, max_edad_s=0.3):
-        """(18-nov) Par REAL de cada joint (N·m, en el sentido del MJCF: × FR5_SIGNO), o None."""
+        """Par REAL de cada joint (N·m, en el sentido del MJCF: × FR5_SIGNO), o None."""
         if not self.en_linea:
             return None
         e = self._est[:]
@@ -217,14 +224,14 @@ class FR5Servo:
         return np.asarray(e[_E_TOR:_E_TOR + 6], float) * np.asarray(self.p["FR5_SIGNO"], float)
 
     def habilitado_ctrl(self):
-        """(23-nov) ¿Está el FR5 habilitado en la controladora? True / False, o None si no se sabe."""
+        """¿Está el FR5 habilitado en la controladora? True / False, o None si no se sabe."""
         if not self.en_linea:
             return None
         h = int(self._est[_E_HAB])
         return None if h < 0 else h != 0
 
     def diag_par(self):
-        """(23-nov) Para el diagnóstico de la carga: (par de consigna J1-J6 en N·m o None, carga de la
+        """Para el diagnóstico de la carga: (par de consigna J1-J6 en N·m o None, carga de la
         controladora en kg o None). Ambos tal como los da la controladora (sin FR5_SIGNO)."""
         if not self.en_linea:
             return None, None
@@ -232,6 +239,34 @@ class FR5Servo:
         tgt = list(e[_E_TOR_TGT:_E_TOR_TGT + 6])
         c = e[_E_CARGA_CTRL]
         return (tgt if any(abs(v) > 1e-9 for v in tgt) else None), (None if c < 0 else float(c))
+
+    def carga_ctrl(self):
+        """(kg, centro de masas en mm en la brida) que tiene puestos la controladora, o None si no se sabe."""
+        if not self.en_linea:
+            return None
+        e = self._est[:]
+        if e[_E_CARGA_CTRL] < 0:
+            return None
+        c = e[_E_CDM_CTRL:_E_CDM_CTRL + 3]
+        return float(e[_E_CARGA_CTRL]), (None if any(v != v for v in c) else tuple(float(v) for v in c))
+
+    def poner_carga(self, kg, cdm_mm=(0.0, 0.0, 0.0)):
+        """Pide escribir en la controladora la carga de la brida: kg y centro de masas (mm, marco de la brida). Se
+        hace con el brazo PARADO: el proceso la aplica cuando no está mandando ServoJ (habilitar(False) antes).
+        Devuelve el nº de la petición, para carga_hecha()."""
+        self._n_carga += 1
+        x, y, z = (float(v) for v in (cdm_mm if cdm_mm is not None else (0.0, 0.0, 0.0)))
+        with self._carga.get_lock():
+            self._carga[1:5] = [float(kg), x, y, z]
+            self._carga[0] = float(self._n_carga)
+        return self._n_carga
+
+    def carga_hecha(self, n):
+        """None mientras la petición n de poner_carga está pendiente; si no, su resultado (0 = puesta)."""
+        e = self._est[:]
+        if int(e[_E_CARGA_HECHA]) < int(n):
+            return None
+        return int(e[_E_CARGA_COD])
 
     @property
     def enviando(self):
@@ -298,7 +333,7 @@ class _LlamadaServoJ:
         self.robot, self.p = robot, p
         self.v2 = True
         self.epos = [0.0, 0.0, 0.0, 0.0]
-        # (18-nov) ServoJ por UDP (cmdType 1): si los primeros envíos fallan, se vuelve a XML-RPC (0) y se avisa
+        # ServoJ por UDP (cmdType 1): si los primeros envíos fallan, se vuelve a XML-RPC (0) y se avisa
         self.tipo = int(p.get("FR5_CMD_TYPE", 0) or 0)
         self._udp_ok, self._udp_mal = 0, 0
 
@@ -332,9 +367,9 @@ class _LectorPoseReal:
         self.robot = robot
         self.rapido = True
         self.t_rpc = 0.0
-        self.par = None                  # (18-nov) par real de cada joint (N·m) de la última lectura rápida
-        self.hab = -1                    # (23-nov) rbtEnableState (1 = habilitado, 0 = no, −1 = no se sabe)
-        self.par_tgt = None              # (23-nov) par de consigna (jt_tgt_tor), solo para el diagnóstico
+        self.par = None                  # par real de cada joint (N·m) de la última lectura rápida
+        self.hab = -1                    # rbtEnableState (1 = habilitado, 0 = no, −1 = no se sabe)
+        self.par_tgt = None              # par de consigna (jt_tgt_tor), solo para el diagnóstico
 
     def __call__(self, ahora):
         if self.rapido:
@@ -459,7 +494,7 @@ class FR5SinRespuesta(RuntimeError):
 
 class _ProxySeguro:
     """Sustituto de la conexión XML-RPC interna del SDK (robot.robot) con tiempo máximo por
-    llamada y los fallos de red convertidos en FR5SinRespuesta (13-nov, reconexión)."""
+    llamada y los fallos de red convertidos en FR5SinRespuesta (reconexión)."""
 
     def __init__(self, ip, timeout):
         self._px = _proxy_directo(ip, timeout)
@@ -479,7 +514,7 @@ class _ProxySeguro:
 def _renovar_xmlrpc(robot, ip, p=None):
     """Cambia la conexión XML-RPC interna del SDK por una nueva (la vieja puede tener una
     petición colgada). La conexión de estado del SDK (CNDE) no se toca.
-    13-nov: con FR5_RECONECTAR, la nueva es un _ProxySeguro (con tiempo máximo)."""
+    con FR5_RECONECTAR, la nueva es un _ProxySeguro (con tiempo máximo)."""
     import xmlrpc.client
     if p is not None and p.get("FR5_RECONECTAR"):
         robot.robot = _ProxySeguro(ip, float(p.get("FR5_RPC_TIMEOUT_S", 2.0)))
@@ -494,7 +529,7 @@ def _controladora_contesta(px):
 
 
 def _hilo_latido(ip, vivo, parar, periodo=0.5, timeout=1.0):
-    """13-nov: hilo que pregunta a la controladora cada `periodo` s por una conexión XML-RPC
+    """hilo que pregunta a la controladora cada `periodo` s por una conexión XML-RPC
     propia (con tiempo máximo) y apunta en vivo[0] cuándo contestó por última vez. Así se nota
     que el FR5 se ha apagado aunque el SDK siga devolviendo la última pose (su conexión de estado
     CNDE no avisa cuando el robot se apaga de golpe: solo deja de recibir)."""
@@ -517,7 +552,7 @@ def _cnde_caido(robot):
 
 
 def _rpc(f, *args, timeout=2.0):
-    """Llama al SDK sin quedarse colgado (10-nov): tras una colisión la controladora puede no
+    """Llama al SDK sin quedarse colgado: tras una colisión la controladora puede no
     contestar (p. ej. a ServoMoveEnd) y el SDK espera para siempre. La llamada va en un hilo; si
     no vuelve en `timeout` s, devuelve _TIMEOUT y el bucle de fr5_servo sigue vivo."""
     res = {}
@@ -548,34 +583,117 @@ def _leer_codigos(robot):
         return None
 
 
+def _suscribir_estado(Robot, ip):
+    """Pide a la controladora que mande también los NIVELES DE COLISIÓN por la conexión de estado (CNDE, puerto
+    20005). El SDK no los incluye por defecto (GetRobotRealTimeState().collisionLevel sale a 0) y solo deja cambiar
+    la lista ANTES de abrir la conexión. True si quedan pedidos."""
+    RS = getattr(Robot, "RobotState", None)
+    anadir = getattr(Robot, "AddRobotRealtimeState", None)
+    if RS is None or anadir is None or not hasattr(RS, "CollisionLevel"):
+        return False
+    actuales = (getattr(Robot, "_ip_states", None) or {}).get(ip) or getattr(Robot, "DEFAULT_CNDE_STATES", [])
+    if RS.CollisionLevel in actuales:
+        return True
+    try:
+        return anadir([RS.CollisionLevel], ip=ip) == 0
+    except Exception as e:
+        print(f"  fr5_servo: no pude pedir los niveles de colisión a la controladora ({e})")
+        return False
+
+
+def _leer_carga_ctrl(robot, est):
+    """Carga (kg) y centro de masas (mm, brida) que tiene puestos la controladora → memoria compartida."""
+    try:
+        r_ = robot.GetTargetPayload(0)
+        est[_E_CARGA_CTRL] = float(r_[1]) if _ret(r_) == 0 and r_[1] is not None else -1
+    except Exception:
+        est[_E_CARGA_CTRL] = -1
+    try:
+        r_ = robot.GetTargetPayloadCog(0)
+        if _ret(r_) == 0 and r_[1] is not None:
+            est[_E_CDM_CTRL:_E_CDM_CTRL + 3] = [float(v) for v in list(r_[1])[:3]]
+    except Exception:
+        pass
+
+
+def _aplicar_carga(robot, p, carga, est):
+    """Escribe en la controladora la carga pedida (kg + centro de masas en mm, brida) y deja el resultado en la
+    memoria compartida. Solo con el brazo parado (sin ServoJ). En simulacro no manda nada."""
+    with carga.get_lock():
+        n, kg, x, y, z = (float(v) for v in carga[:5])
+    txt = f"{kg:.2f} kg, centro de masas ({x:.0f}, {y:.0f}, {z:.0f}) mm"
+    if p["FR5_SIMULACRO"]:
+        print(f"  fr5_servo [SIMULACRO]: pondría la carga medida = {txt}")
+        cod = 0
+    else:
+        r1 = _ret(_rpc(robot.SetLoadWeight, 0, kg, timeout=2.0))
+        r2 = _ret(_rpc(robot.SetLoadCoord, x, y, z, 0, timeout=2.0))
+        cod = r1 if r1 != 0 else r2
+        print(f"  fr5_servo: carga de la brida = {txt} → " + ("✓" if cod == 0 else f"⚠ código {cod}"))
+        _leer_carga_ctrl(robot, est)
+    if cod == 0 and p["FR5_SIMULACRO"]:
+        est[_E_CARGA_CTRL] = kg
+        est[_E_CDM_CTRL:_E_CDM_CTRL + 3] = [x, y, z]
+    est[_E_CARGA_COD] = cod if isinstance(cod, (int, float)) else -1
+    est[_E_CARGA_HECHA] = n
+
+
+def _guardar_controladora(datos):
+    """Lo que tiene puesto la controladora (seguridad y carga) en calibraciones/datos/fr5_controladora.json, para
+    tenerlo en el historial y poder copiarlo a config.py."""
+    import json
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ruta = os.path.join(raiz, "calibraciones", "datos", "fr5_controladora.json")
+    if not os.path.isdir(os.path.dirname(ruta)):
+        return None
+    try:
+        with open(ruta, "w", encoding="utf-8") as f:
+            json.dump(dict(datos, fecha=time.strftime("%Y-%m-%dT%H:%M:%S")), f, indent=2, ensure_ascii=False)
+        return ruta
+    except OSError:
+        return None
+
+
 def _configurar_colisiones(robot, p):
-    """9-nov: enseña (y si config lo pide, ESCRIBE) lo que decide las colisiones falsas:
-    carga en la brida, ángulo de instalación, niveles y estrategia de colisión."""
+    """enseña (y si config lo pide, ESCRIBE) lo que decide las colisiones falsas:
+    carga en la brida, ángulo de instalación, niveles y estrategia de colisión. Lo que tiene la controladora se
+    guarda en calibraciones/datos/fr5_controladora.json (para el historial y para copiarlo a config.py)."""
+    leido = {}
     try:
         r = robot.GetRobotInstallAngle()
         if _ret(r) == 0:
+            leido["angulo_instalacion_deg"] = [float(r[1][0]), float(r[1][1])]
             print(f"  fr5_servo: ángulo de instalación en la controladora: inclinación "
                   f"{float(r[1][0]):.1f}°, giro {float(r[1][1]):.1f}°")
     except Exception:
         pass
     try:
+        time.sleep(0.1)                         # que llegue algún paquete de estado con los niveles
         r = robot.GetRobotRealTimeState()
         pkg = r[1] if isinstance(r, (tuple, list)) else r
-        print("  fr5_servo: niveles de colisión en la controladora: "
-              + " ".join(f"j{i + 1}={int(v)}" for i, v in enumerate(list(pkg.collisionLevel)[:6])))
+        niveles = [int(v) for v in list(pkg.collisionLevel)[:6]]
+        if any(niveles):
+            leido["niveles_colision"] = niveles
+            print("  fr5_servo: niveles de colisión en la controladora: "
+                  + " ".join(f"j{i + 1}={v}" for i, v in enumerate(niveles)))
+        else:
+            print("  fr5_servo: la controladora no manda los niveles de colisión por la conexión de estado (salen a 0):"
+                  " míralos en la WebApp (ajustes de seguridad)")
     except Exception:
         pass
-    # (18-nov) la carga y el centro de masas que tiene AHORA la controladora (los de la WebApp o los de la última vez)
+    # la carga y el centro de masas que tiene AHORA la controladora (los de la WebApp o los de la última vez)
     try:
         rw, rc = robot.GetTargetPayload(0), robot.GetTargetPayloadCog(0)
         if _ret(rw) == 0 and _ret(rc) == 0 and rw[1] is not None and rc[1] is not None:
             cog = [float(v) for v in rc[1]]
+            leido.update(carga_kg=float(rw[1]), cdm_mm=cog)
             print(f"  fr5_servo: carga en la controladora: {float(rw[1]):.2f} kg, centro de masas "
                   f"({cog[0]:.0f}, {cog[1]:.0f}, {cog[2]:.0f}) mm")
-            if p.get("FR5_CARGA_CDM_MM") is None and max(abs(v) for v in cog) < 1.0 and p.get("FR5_CARGA_KG"):
-                print("  ⚠ fr5_servo: el centro de masas de la carga está en (0, 0, 0) (en la brida) y config no lo "
-                      "pone (FR5_CARGA_CDM_MM = None): con la mano, la controladora espera pares equivocados y da "
-                      "falsas colisiones → python diagnosticos/identificar_carga.py")
+            if p.get("FR5_CARGA_CDM_MM") is None and max(abs(v) for v in cog) < 1.0 and float(rw[1]) > 0.1:
+                print("  ⚠ fr5_servo: el centro de masas de la carga está en (0, 0, 0) (en la brida): con la mano, la "
+                      "controladora espera pares equivocados y puede dar falsas colisiones. El modo autónomo lo mide "
+                      "y lo escribe (AUTONOMO_FR5_CARGA_DINAMICA); para medirlo bien en varias posturas: "
+                      "python calibraciones/identificar_carga.py")
     except Exception:
         pass
     ordenes = []
@@ -597,7 +715,7 @@ def _configurar_colisiones(robot, p):
         est = int(p["FR5_ESTRATEGIA_COLISION"])
         ordenes.append(("estrategia de colisión", lambda: robot.SetCollisionStrategy(est), str(est)))
     if p.get("FR5_TCP_MM") is not None:
-        # 10-nov: TCP en la palma. No cambia nada de lo que hace este programa (manda ServoJ en
+        # TCP en la palma. No cambia nada de lo que hace este programa (manda ServoJ en
         # joints, con su propia cinemática); sirve para la WebApp, la detección de colisiones y
         # los movimientos cartesianos de la controladora. Tipo 0 = herramienta, instalada en el
         # extremo del robot (0), carga nº 0 (la misma de SetLoadWeight).
@@ -619,10 +737,15 @@ def _configurar_colisiones(robot, p):
         try:                                    # comprobar qué TCP tiene activo la controladora
             r = robot.GetTCPOffset(0)
             if _ret(r) == 0 and r[1] is not None:
+                leido["tcp"] = [float(v) for v in r[1]]
                 print("  fr5_servo: TCP activo en la controladora: ("
                       + ", ".join(f"{float(v):.1f}" for v in r[1]) + ") mm/°")
         except Exception:
             pass
+    if leido and not p["FR5_SIMULACRO"]:
+        ruta = _guardar_controladora(leido)
+        if ruta:
+            print(f"  fr5_servo: lo que tiene la controladora → {os.path.relpath(ruta)}")
 
 
 def limites_envio_deg(p, lim_blandos=None):
@@ -653,7 +776,7 @@ def paso_limitado(q, v, objetivo, v_max, a_max, dt, a_freno=None):
     """
     Un paso hacia `objetivo` con |v| ≤ v_max y |a| ≤ a_max, frenando a tiempo para no
     pasarse (v ≤ √(2·a·|e|)). Vectorizado por joint. Devuelve (q, v) nuevos.
-    (1-dic) a_freno (≥ a_max, None = a_max): si el objetivo se para o se echa atrás de golpe y con a_max ya no da
+    a_freno (≥ a_max, None = a_max): si el objetivo se para o se echa atrás de golpe y con a_max ya no da
     para parar en él, se frena con hasta a_freno. Antes, el paso que lo cruzaba se clavaba en el objetivo con v = 0:
     de 60 °/s a 0 en 8 ms (7500 °/s²). Ahora solo se clava si eso cabe en a_freno; si no, se pasa un poco y vuelve.
     """
@@ -677,7 +800,7 @@ def paso_limitado(q, v, objetivo, v_max, a_max, dt, a_freno=None):
 
 
 def acel_frenada(p):
-    """(1-dic) Aceleración (°/s²) con la que se frena en lo imprevisto (sin objetivos nuevos, objetivo que se para de
+    """Aceleración (°/s²) con la que se frena en lo imprevisto (sin objetivos nuevos, objetivo que se para de
     golpe): FR5_ACEL_FRENADA_DEG_S2, o 3 × FR5_ACEL_MAX_DEG_S2 si es None. Nunca menos que FR5_ACEL_MAX_DEG_S2."""
     a = float(p["FR5_ACEL_MAX_DEG_S2"])
     f = p.get("FR5_ACEL_FRENADA_DEG_S2")
@@ -685,13 +808,13 @@ def acel_frenada(p):
 
 
 def punto_parada(q, v, a):
-    """(1-dic) Dónde se queda parado (por joint) quien va a velocidad v si frena con aceleración a."""
+    """Dónde se queda parado (por joint) quien va a velocidad v si frena con aceleración a."""
     return q + v * np.abs(v) / (2.0 * max(float(a), 1e-9))
 
 
-def _proceso_fr5_servo(p, obj, est, habilitado, salir, listo, reset=None):
+def _proceso_fr5_servo(p, obj, est, habilitado, salir, listo, reset=None, carga=None):
     """Proceso fr5_servo. Sin FR5_RECONECTAR: una sola sesión (como siempre). Con FR5_RECONECTAR
-    (13-nov): si no conecta o se pierde la conexión (FR5 apagado, cable…), se queda en
+: si no conecta o se pierde la conexión (FR5 apagado, cable…), se queda en
     RECONECTANDO, mira cada FR5_RECONEXION_S si la controladora contesta y, cuando vuelve, abre
     una sesión NUEVA del SDK. Nunca se arma solo: tras reconectar hay que volver a armar."""
     est[_E_ESTADO] = INICIANDO
@@ -705,7 +828,7 @@ def _proceso_fr5_servo(p, obj, est, habilitado, salir, listo, reset=None):
         listo.set()
         return
     if not p.get("FR5_RECONECTAR"):
-        _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid)
+        _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid, carga)
         if est[_E_ESTADO] != ERROR:
             est[_E_ESTADO] = TERMINADO
         return
@@ -713,7 +836,7 @@ def _proceso_fr5_servo(p, obj, est, habilitado, salir, listo, reset=None):
     periodo = max(0.5, float(p.get("FR5_RECONEXION_S", 2.0)))
     try:
         while not salir.is_set() and os.getppid() == ppid:
-            motivo = _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid)
+            motivo = _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid, carga)
             if motivo in ("salir", "padre") or salir.is_set():
                 break
             # sin conexión: nada de comandos ni de pose vieja hasta que el FR5 vuelva
@@ -735,10 +858,10 @@ def _proceso_fr5_servo(p, obj, est, habilitado, salir, listo, reset=None):
         est[_E_ESTADO] = TERMINADO
 
 
-def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
+def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid, carga=None):
     """Una conexión con el FR5, de principio a fin. Devuelve por qué terminó:
     "salir" (lo pidió el programa), "padre" (el programa murió), "sin_conexion" (no conectó)
-    o "perdida" (13-nov: la controladora dejó de contestar)."""
+    o "perdida" (la controladora dejó de contestar)."""
     reconectar = bool(p.get("FR5_RECONECTAR"))
     robot = None
     motivo = "salir"
@@ -752,6 +875,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
                 Robot.RPC._reconnect_enable = False
             except Exception:
                 pass
+        _suscribir_estado(Robot, p["FR5_IP"])          # niveles de colisión en el paquete de estado
         try:
             robot = Robot.RPC(p["FR5_IP"])
             if reconectar:
@@ -780,11 +904,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
               f"[{', '.join(f'{v:.1f}' for v in q_real[:6])}]")
         lim_blandos = _limites_blandos(robot, p, q_real)
         _configurar_colisiones(robot, p)
-        try:                                        # (23-nov) carga que usa el modelo de la controladora
-            r_ = robot.GetTargetPayload(0)
-            est[_E_CARGA_CTRL] = float(r_[1]) if _ret(r_) == 0 and r_[1] is not None else -1
-        except Exception:
-            est[_E_CARGA_CTRL] = -1
+        _leer_carga_ctrl(robot, est)                # carga que usa el modelo de la controladora
         listo.set()
         if not p.get("_prioridad_hecha"):           # (una vez por proceso, no por reconexión)
             _prioridad_tiempo_real(p)
@@ -809,7 +929,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
         t_ult_lectura = 0.0
         leer_real = _LectorPoseReal(robot)
         t_ult_codigos = 0.0
-        sucio = False            # 10-nov: alguna llamada al SDK se quedó colgada → reconectar al reiniciar
+        sucio = False            # alguna llamada al SDK se quedó colgada → reconectar al reiniciar
         limpio = 0               # lecturas seguidas sin error estando en ERROR (borrado desde fuera)
 
         def _publicar_real(ahora_):
@@ -829,7 +949,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
                 print("⚠ fr5_servo: el proceso principal ha desaparecido → paro")
                 motivo = "padre"
                 break
-            # 13-nov: ¿sigue ahí la controladora? (latido) / ¿se cayó la conexión de estado?
+            # ¿sigue ahí la controladora? (latido) / ¿se cayó la conexión de estado?
             if reconectar:
                 _sin_resp = time.monotonic() - vivo[0]
                 if _sin_resp > float(p.get("FR5_PERDIDA_S", 2.0)) or _cnde_caido(robot):
@@ -845,13 +965,13 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
                     break
             ahora = time.perf_counter()
 
-            # 9-nov: códigos de fallo / colisión (paquete de estado, sin RPC) cada 0,1 s
+            # códigos de fallo / colisión (paquete de estado, sin RPC) cada 0,1 s
             if ahora - t_ult_codigos >= 0.1:
                 t_ult_codigos = ahora
                 c_ = _leer_codigos(robot)
                 if c_ is not None:
                     est[_E_MAIN], est[_E_SUB], est[_E_COLIS], est[_E_RSTATE] = c_
-                    # 10-nov: si el error se borra desde fuera (Clear en la WebApp), volver a «en espera»
+                    # si el error se borra desde fuera (Clear en la WebApp), volver a «en espera»
                     if est[_E_ESTADO] == ERROR and not enviando and c_[0] == 0 and not c_[2]:
                         limpio += 1
                         if limpio >= 5:                  # 0,5 s seguidos sin error
@@ -864,7 +984,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
                         print(f"✗ fr5_servo: la controladora marca "
                               f"{'COLISIÓN' if c_[2] else 'FALLO'} (código {c_[0]}/{c_[1]}) → dejo de "
                               "enviar. [X] / RESET para borrar el error y volver a armar")
-                        # 10-nov: aquí NO se llama a ServoMoveEnd: tras una colisión la controladora
+                        # aquí NO se llama a ServoMoveEnd: tras una colisión la controladora
                         # no contesta y el SDK se queda esperando para siempre. La controladora ya ha
                         # parado el brazo; el ServoMoveEnd se manda al borrar el error.
                         enviando = False
@@ -872,8 +992,8 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
                         est[_E_ESTADO] = ERROR
                         sucio = True                     # → ServoMoveEnd directo antes de volver a armar
 
-            # 9-nov: recuperación rápida a petición del programa ([X], botón de la web, calibración).
-            # 10-nov: Clear → disable → enable (lo mismo que en la WebApp) por XML-RPC DIRECTO con
+            # recuperación rápida a petición del programa ([X], botón de la web, calibración).
+            # Clear → disable → enable (lo mismo que en la WebApp) por XML-RPC DIRECTO con
             # tiempo máximo, para que nada se pueda quedar colgado. No mueve el robot.
             if reset is not None and reset.value:
                 reset.value = 0
@@ -918,6 +1038,8 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
                     print("⏸  fr5_servo: ServoMoveEnd (en espera)")
                 if est[_E_ESTADO] != ERROR:
                     est[_E_ESTADO] = ESPERA
+                if carga is not None and int(carga[0]) > int(est[_E_CARGA_HECHA]):
+                    _aplicar_carga(robot, p, carga, est)    # carga de la brida pedida por la tarea (brazo parado)
                 if ahora - t_ult_lectura >= PERIODO_LECTURA_S:   # pose real (sincroniza MuJoCo)
                     t_ult_lectura = ahora
                     _publicar_real(ahora)
@@ -964,7 +1086,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid):
             if fresco:
                 q_obj = np.clip(signo * np.degrees(q_obj_rad) + offset, lim_inf, lim_sup)
             else:
-                # sin objetivos nuevos: se para y mantiene la pose. (1-dic) FRENANDO con a_freno: antes v = 0 de
+                # sin objetivos nuevos: se para y mantiene la pose. FRENANDO con a_freno: antes v = 0 de
                 # golpe (a 60 °/s, 7500 °/s² en un ciclo); parado, el punto de parada es la propia pose
                 q_obj = np.clip(punto_parada(q_cmd, v_cmd, a_freno), lim_inf, lim_sup)
 

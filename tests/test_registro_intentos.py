@@ -1,6 +1,6 @@
 """
-(18-nov) Registro de cada intento del modo autónomo (diagnosticos/intentos.jsonl) y su resumen
-(diagnosticos/resumen_intentos.py), con el FR5 y los planes falsos de test_tarea.py.
+Registro de cada intento del modo autónomo (diagnosticos/intentos.jsonl) y su resumen
+(herramientas_diagnostico/resumen_intentos.py), con el FR5 y los planes falsos de test_tarea.py.
 
     python -m pytest tests/test_registro_intentos.py -q
 """
@@ -13,7 +13,7 @@ import pytest
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 sys.path.insert(0, os.path.join(RAIZ, "tests"))
-sys.path.insert(0, os.path.join(RAIZ, "diagnosticos"))
+sys.path.insert(0, os.path.join(RAIZ, "herramientas_diagnostico"))
 
 import resumen_intentos as RI                                                # noqa: E402
 import test_tarea as TT                                                      # noqa: E402

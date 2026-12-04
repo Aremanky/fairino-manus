@@ -25,7 +25,7 @@ Datos del SDK (MANUS Core 3.2.1, Python):
   · lib.CoreSdk_VibrateFingersForGlove(glove_id, float[5])  (pulgar → meñique, 0..1)
 
 ═══════════════════════════════════════════════════════════════════════════════
-v4 (15-oct) — IMITACIÓN 1:1: TU ÁNGULO = ÁNGULO DEL ROBOT
+v4 — IMITACIÓN 1:1: TU ÁNGULO = ÁNGULO DEL ROBOT
 ═══════════════════════════════════════════════════════════════════════════════
 Antes (v2-v3) el robot NO copiaba tu mano: estiraba tu recorrido al suyo (con márgenes:
 el último 20 % de tu cierre ya era su tope), pasaba a la fuerza por poses intermedias
@@ -72,7 +72,7 @@ v3 con "poses_crudas" se convierte sola al cargarla (python calibraciones/calibr
 para guardarla ya convertida). Sin calibración: ceros típicos (funciona, pero calibra).
 
 ═══════════════════════════════════════════════════════════════════════════════
-v5 (15-oct, tras el vídeo) — MODO "cierre" (por defecto): TU PUÑO = PUÑO DEL ROBOT
+v5 (tras el vídeo) — MODO "cierre" (por defecto): TU PUÑO = PUÑO DEL ROBOT
 ═══════════════════════════════════════════════════════════════════════════════
 Con el 1:1 puro los dedos no tocaban la palma. NO era un límite del código (el índice pedía
 71° de nudillo con 100° disponibles): la OrcaHand necesita ~97° de MCP + ~103° de PIP para
@@ -100,7 +100,7 @@ config.MANUS_MAPEO = "cierre" (por defecto) | "1:1":
   MANUS_RANGO_ROBOT o MANUS_ANCLAS_PULGAR no exige recalibrar.
 
 ═══════════════════════════════════════════════════════════════════════════════
-v7 (15-oct) — HÁPTICA REAL: SENSORES DE LA ORCAHAND TOUCH FÍSICA → VIBRACIÓN DEL MANUS
+v7 — HÁPTICA REAL: SENSORES DE LA ORCAHAND TOUCH FÍSICA → VIBRACIÓN DEL MANUS
 ═══════════════════════════════════════════════════════════════════════════════
 config.MANUS_HAPTICA_FUENTE = "real" (por defecto) | "sim" | "auto":
   · "real": cada dedo del guante vibra según la fuerza que mide la YEMA del mismo dedo de
@@ -115,11 +115,11 @@ Curva (por dedo): nada por debajo de MANUS_TACTIL_F_ON (0.3 N); de ahí a MANUS_
 nota) hasta MANUS_VIBRACION_MAX; por encima de 20 N, al máximo. Filtrada (subida rápida,
 bajada suave) y con histéresis en el umbral.
 Cableado: ORCA_TACTIL_SENSOR_DE_DEDO dice qué sensor (nombre de orca_core) está en cada dedo
-FÍSICO de tu mano; orca_core los nombra en otro orden que tu cableado (15-oct).
+FÍSICO de tu mano; orca_core los nombra en otro orden que tu cableado.
 Por defecto solo vibra mientras el guante manda (aplicar = True); MANUS_HAPTICA_SIEMPRE =
 True vibra siempre (p. ej. al reproducir un episodio en la mano física).
 Nuevo cero de los sensores (la mano robótica sin tocar nada): guante.tactil.cero().
-Para probar sin el programa principal: python diagnosticos/probar_haptica_tactil.py
+Para probar sin el programa principal: python herramientas_diagnostico/probar_haptica_tactil.py
 """
 import json
 import math
@@ -150,7 +150,7 @@ MANUS_TAU_S       = float(_p("MANUS_TAU_S", 0.025))    # suavizado (constante de
 MANUS_HAPTICA     = bool(_p("MANUS_HAPTICA", True))
 MANUS_HAPTICA_HZ  = float(_p("MANUS_HAPTICA_HZ", 30.0))      # envíos de vibración por segundo
 MANUS_VIBRACION_MAX = float(_p("MANUS_VIBRACION_MAX", 1.0))
-# ── Háptica v6 (15-oct): presión de OBJETOS sobre cada dedo → vibración de ese dedo ──
+# ── Háptica v6: presión de OBJETOS sobre cada dedo → vibración de ese dedo ──
 # (ver la clase SensorTactil). MANUS_FUERZA_MIN / MANUS_FUERZA_MAX de la v2 ya no se usan.
 MANUS_HAPTICA_F_ON   = float(_p("MANUS_HAPTICA_F_ON", 0.3))     # N: por debajo no vibra (roces)
 MANUS_HAPTICA_F_MAX  = _p("MANUS_HAPTICA_F_MAX", "auto")        # N a los que vibra al 100 %, o "auto":
@@ -174,7 +174,7 @@ MANUS_TACTIL_MEDIDA  = str(_p("MANUS_TACTIL_MEDIDA", "normal")).lower()  # "norm
 MANUS_TACTIL_F_ON    = float(_p("MANUS_TACTIL_F_ON", 0.3))       # N: aquí empieza a vibrar (el sensor da 0.1 N/paso)
 MANUS_TACTIL_F_MAX   = _p("MANUS_TACTIL_F_MAX", 20.0)            # N al 100 %: número o {"pulgar": 20.0, ...}
 MANUS_TACTIL_VIBRACION_MIN = float(_p("MANUS_TACTIL_VIBRACION_MIN", 0.15))  # vibración a F_ON: la mínima
-                                                                # que notas (búscala con diagnosticos/probar_haptica_tactil.py --umbral)
+                                                                # que notas (búscala con herramientas_diagnostico/probar_haptica_tactil.py --umbral)
 MANUS_TACTIL_GAMMA   = float(_p("MANUS_TACTIL_GAMMA", 1.0))      # 1.0 = lineal entre F_ON y F_MAX
 MANUS_HAPTICA_SIEMPRE = bool(_p("MANUS_HAPTICA_SIEMPRE", False))  # True: vibra aunque el guante no mande
 DEDOS_TACTIL = ("thumb", "index", "middle", "ring", "pinky")     # nombres de los sensores en orca_core
@@ -295,7 +295,7 @@ PAR_SIGNO = {
 MIN_RECORRIDO_SIGNO_DEG = 4.0      # por debajo, el signo medido no es fiable → SIGNO_DEFECTO
 
 # Barrido del pulgar: poses candidatas para "fuera" (L plana) y "dentro" (cruzado), por
-# orden de preferencia (13-oct: "pulgar_plano" salió igual que "pulgar_cruz").
+# orden de preferencia ("pulgar_plano" salió igual que "pulgar_cruz").
 POSES_FUERA = ("pulgar_plano", "separados", "abierta")
 POSES_DENTRO = ("pulgar_cruz", "pinza_menique", "pinza_anular_menique")
 MIN_BARRIDO_PULGAR_DEG = 15.0

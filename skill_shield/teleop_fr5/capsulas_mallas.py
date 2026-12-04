@@ -1,5 +1,5 @@
 """
-Cápsulas de colisión del FR5 + OrcaHand AJUSTADAS A LAS MALLAS del gemelo (30-nov) — las usa ModeloColision.
+Cápsulas de colisión del FR5 + OrcaHand AJUSTADAS A LAS MALLAS del gemelo — las usa ModeloColision.
 
 Las cápsulas de siempre (ik_teleop.ModeloColision) iban por la línea entre joints con radios puestos a mano. En el
 FR5, como en los UR, el brazo va desplazado de esa línea: la cápsula «brazo» dejaba fuera el 96 % del brazo de

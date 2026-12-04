@@ -7,7 +7,9 @@ Todos los módulos que los usan importan estas mismas instancias.
 """
 import mediapipe as mp
 
-from config import *
+from config import (
+    POSE_COMPLEJIDAD, POSE_CONF_DETECCION, POSE_CONF_SEGUIMIENTO
+)
 
 
 mp_hands  = mp.solutions.hands

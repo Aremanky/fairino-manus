@@ -1,5 +1,5 @@
 """
-Choques de la teleoperación contra el MAPA de obstáculos de la cámara de cabeza (16-nov, modo GRABACION).
+Choques de la teleoperación contra el MAPA de obstáculos de la cámara de cabeza (modo GRABACION).
 
 Envuelve el ModeloColision de la IK (cápsulas del FR5 + mano contra soporte, suelo y
 TELEOP_FR5_OBSTACULOS) y le añade los vóxeles ocupados del mapa (los publica el proceso de la
@@ -25,7 +25,7 @@ def zona_de(det, radio_extra=0.25, alto_extra=0.05, fondo=0.06):
     T = det.get("T_mundo") if isinstance(det, dict) else None
     if T is None:
         return None
-    # (1-dic) las herramientas del YOLO publican T_mundo en el AGARRE (el mango) y la caja centrada en la herramienta
+    # las herramientas del YOLO publican T_mundo en el AGARRE (el mango) y la caja centrada en la herramienta
     # (T_caja_mundo): con el agarre como centro, la base de la zona salía por encima de la mesa
     if det.get("tipo") != "pelota" and det.get("T_caja_mundo") is not None:
         T = det["T_caja_mundo"]
@@ -53,7 +53,7 @@ class ColisionConMapa:
         self._arbol, self._res, self.zonas = None, 0.02, []
         self.n_voxeles = 0
         self.activo = True
-        self._mano_w3 = None          # (1-dic) piezas de la mano en su postura, en el marco de wrist3 (n x 7) o None
+        self._mano_w3 = None          # piezas de la mano en su postura, en el marco de wrist3 (n x 7) o None
 
     def __getattr__(self, k):            # entorno, PARES_PROPIOS, c, R_MANO… los del modelo de siempre
         if k == "base":
@@ -83,7 +83,7 @@ class ColisionConMapa:
         self._arbol, self.zonas, self.n_voxeles = None, [], 0
 
     def poner_mano(self, caps_mundo, q):
-        """(1-dic) Piezas de la mano en su postura de ahora (mapa.PiezasMano.capsulas: a, b, radio en el mundo) con el
+        """Piezas de la mano en su postura de ahora (mapa.PiezasMano.capsulas: a, b, radio en el mundo) con el
         brazo en q (la postura con la que se han calculado). Se guardan en el marco de wrist3 y, contra el mapa y la
         base del objeto, sustituyen a las cápsulas de la mano del modelo (envuelven TODAS sus posturas: frenaba a 12
         cm de la mesa con la palma hacia abajo y, junto al objeto, dejaba meter los dedos 7 cm en su base). None: sin

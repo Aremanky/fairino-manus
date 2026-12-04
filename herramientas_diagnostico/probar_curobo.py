@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Pruebas de cuRobo con el FR5 + OrcaHand, SIN mover el robot (17-nov). En el PC con la GPU:
+Pruebas de cuRobo con el FR5 + OrcaHand, SIN mover el robot. En el PC con la GPU:
 
-    python diagnosticos/probar_curobo.py               # todo
-    python diagnosticos/probar_curobo.py --n 50        # más tramos al azar
+    python herramientas_diagnostico/probar_curobo.py               # todo
+    python herramientas_diagnostico/probar_curobo.py --n 50        # más tramos al azar
 
 1. La GPU, PyTorch y cuRobo.
 2. El URDF tiene la misma cinemática que la cadena del proyecto.
@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # raíz del repo (este script está en diagnosticos/)
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # raíz del repo (este script está en herramientas_diagnostico/)
 sys.path.insert(0, RAIZ)
 sys.path.insert(0, os.path.join(RAIZ, "tests"))
 
@@ -65,7 +65,7 @@ def main():
         sys.exit("✗ cuRobo no arranca (mira el aviso de arriba)")
     print(f"planificador con cuRobo creado en {time.perf_counter() - t0:.1f} s")
     pl.poner_mapa(_cajonera(), 0.02)
-    q0 = pl._empezar(Q0)
+    pl._empezar(Q0)
     validas = []
     while len(validas) < 2 * a.n:
         q = Q0 + rng.normal(0, 0.5, 6)

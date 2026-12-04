@@ -1,7 +1,7 @@
 """
-(17-nov) Migración a cuRobo: lo que se puede probar SIN GPU ni cuRobo (URDF, mundo/ESDF y cómo el
+Migración a cuRobo: lo que se puede probar SIN GPU ni cuRobo (URDF, mundo/ESDF y cómo el
 planificador del proyecto verifica lo que propone cuRobo). Con cuRobo instalado y la GPU, además,
-python diagnosticos/probar_curobo.py.
+python herramientas_diagnostico/probar_curobo.py.
 
     python -m pytest tests/test_curobo.py -q
 """
@@ -83,7 +83,7 @@ def test_mundo_del_planificador_lleva_cubos_y_suelo(cadena):
 
 
 def test_mundo_del_planificador_penaliza_lo_no_visto(cadena):
-    """(17-nov) Lo que la cámara no ha visto NO es choque para cuRobo (sdf > 0) pero queda a una distancia
+    """Lo que la cámara no ha visto NO es choque para cuRobo (sdf > 0) pero queda a una distancia
     corta (desconocido_dist) para que su optimizador lo penalice; lo visto y libre sigue lejos y lo
     ocupado sigue siendo negativo."""
     from test_tarea import _cajonera
@@ -166,7 +166,7 @@ def test_sin_curobo_instalado_sigue_el_propio(cadena):
     pl = TA.Planificador(cadena, dict(G, AUTONOMO_TAREA_PLANIFICADOR="curobo"))
     try:
         import curobo  # noqa: F401
-        pytest.skip("cuRobo está instalado: esto se prueba con diagnosticos/probar_curobo.py")
+        pytest.skip("cuRobo está instalado: esto se prueba con herramientas_diagnostico/probar_curobo.py")
     except ImportError:
         pass
     assert pl.curobo is None

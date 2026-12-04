@@ -6,7 +6,9 @@ El puente con el SDK de la OrcaHand está en orca_hardware.py (en esta misma car
 (Extraído de Skill_Shield_Nivel_6.py — código sin cambios, solo reubicado.)
 """
 
-from config import *
+from config import (
+    N_ACT, OFFSET_MANO
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

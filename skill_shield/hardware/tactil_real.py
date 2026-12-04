@@ -148,7 +148,7 @@ class TactilReal:
         if self.estado == "ok" and self.fuerzas() is not None:
             return f"TACTIL OK {self.hz:3.0f} Hz"
         if self.estado == "sin_core":
-            return "TACTIL: falta orca_core_touch"
+            return "TACTIL: falta el orca_core (orca_core-main)"
         if self.estado == "sin_sensor":
             return "TACTIL: sin sensores"
         return f"TACTIL: {self.estado}"

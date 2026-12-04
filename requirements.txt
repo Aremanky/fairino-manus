@@ -56,3 +56,5 @@ pytest==7.4.4
 #    verdad no llegaba a instalarse.
 #  · toppra (opcional): tramos articulares del modo autónomo.
 #  · ultralytics (YOLO): con --no-deps, por lo de opencv (ver arriba).
+lark
+ruff==0.16.9

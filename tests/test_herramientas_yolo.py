@@ -1,4 +1,4 @@
-"""(30-nov) Herramientas con YOLO (skill_shield/autonomo/herramientas_yolo.py) sin cámara, sin GPU y sin ultralytics:
+"""Herramientas con YOLO (skill_shield/autonomo/herramientas_yolo.py) sin cámara, sin GPU y sin ultralytics:
 un «modelo» de mentira devuelve máscaras dibujadas a mano sobre una escena sintética (cámara mirando la mesa desde
 arriba a 1 m), y se comprueba la geometría (agarre en el mango, eje, tamaño, z hacia arriba), el seguimiento, los
 umbrales por clase, la caja para el mapa y el formato de la lista (el mismo que las de ArUco)."""
@@ -66,7 +66,11 @@ def test_agarre_en_el_mango_eje_y_tamano():
     u_mango = (200 + 289) / 2
     assert T[0, 3] == pytest.approx((u_mango - 320) / 500 * z, abs=0.01)     # centro del mango
     assert T[1, 3] == pytest.approx(0.0, abs=0.01)
-    assert T[2, 3] == pytest.approx(ALTO, abs=0.003)
+    # el agarre va en el EJE del mango: su cara de arriba (ALTO) menos el radio, que sale del ancho del mango
+    r = h["radio_mango_m"]
+    assert r == pytest.approx(16 / 500 * z / 2, rel=0.25)                  # 16 px de ancho (erosionado y percentiles)
+    assert T[2, 3] == pytest.approx(ALTO - r, abs=0.003)
+    assert not h["de_pie"] and abs(h["eje_mango"][0]) > 0.95                  # mango tumbado, a lo largo de x
     assert np.allclose(T[:3, 2], [0, 0, 1], atol=1e-6)                     # z hacia arriba: se coge desde encima
     assert T[:3, 0] @ np.array([1.0, 0, 0]) > 0.99                         # x: del mango hacia la cabeza
     largo = 240 / 500 * z
@@ -132,7 +136,8 @@ def test_sin_calibracion_solo_en_la_camara():
     (h,) = d.lista(ahora=1.0)
     assert h["T_mundo"] is None and h["T_caja_mundo"] is None
     Tc = np.asarray(h["T_cam"])
-    assert Tc[2, 3] == pytest.approx(1.0 - ALTO, abs=0.003)
+    # el agarre en el eje del mango: su cara (a 1 − ALTO de la cámara) más el radio, a lo largo de la línea de vista
+    assert Tc[2, 3] == pytest.approx(1.0 - ALTO + h["radio_mango_m"], abs=0.004)
     assert Tc[:3, 2] @ (-Tc[:3, 3] / np.linalg.norm(Tc[:3, 3])) > 0.99  # z hacia la cámara
     assert d.caja_mundo(h["id"]) is None
 
@@ -187,7 +192,7 @@ def test_sin_modelo_avisa_y_no_revienta():
     assert d._cargar() is False and "no está el modelo" in d.error and not d.activo
 
 
-# ── (30-nov, tarde) agarre, sentido del eje, imagen HD y el propio robot ──
+# ── agarre, sentido del eje, imagen HD y el propio robot ──
 
 def _vista(mango, prof=None):
     """geometria() de la escena de siempre (destornillador a lo largo de x), con el mango que se diga (o None)."""
@@ -312,3 +317,67 @@ def test_puntos_robot_del_mapa():
     assert c.puntos_robot(P, margen=0.015).tolist() == [True, False, True, True, False]
     c.robot_ult = (time.monotonic() - 5.0, caps_r, caps_m, nube)
     assert c.puntos_robot(P) is None                     # pose vieja: tampoco
+
+
+def _cilindro(c, eje, r, largo, ojo, n=3000, seed=0):
+    """Puntos de la cara de un cilindro que ve una cámara en 'ojo' (marco de la cámara = el del mundo girado)."""
+    rng = np.random.default_rng(seed)
+    eje = np.asarray(eje, float) / np.linalg.norm(eje)
+    u = np.cross(eje, [0.0, 0.0, 1.0] if abs(eje[2]) < 0.9 else [1.0, 0.0, 0.0])
+    u /= np.linalg.norm(u)
+    w = np.cross(eje, u)
+    t = rng.uniform(-largo / 2, largo / 2, n)
+    phi = rng.uniform(0, 2 * np.pi, n)
+    n_s = np.outer(np.cos(phi), u) + np.outer(np.sin(phi), w)
+    P = np.asarray(c, float) + np.outer(t, eje) + r * n_s
+    return P[np.sum(n_s * (np.asarray(ojo, float) - P), axis=1) > 0]     # solo la cara que mira a la cámara
+
+
+def test_geometria_mango_tumbado_radio_y_agarre_en_el_eje():
+    """Mango de 1,5 cm de radio tumbado en la mesa, visto desde arriba: radio ≈ 1,5 cm y el agarre en su eje
+    (a 1,5 cm de la mesa), no en su cara de arriba."""
+    from skill_shield.autonomo.herramientas_yolo import geometria
+    r = 0.015
+    Pw = _cilindro((0.0, 0.0, r), (1.0, 0.0, 0.0), r, 0.10, (0.0, 0.0, 1.0))
+    Tinv = np.linalg.inv(T_MUNDO_CAM)
+    Pc = Pw @ Tinv[:3, :3].T + Tinv[:3, 3]
+    g = geometria(Pc, Pc, T_MUNDO_CAM[:3, :3])
+    a_w = T_MUNDO_CAM[:3, :3] @ g["agarre"] + T_MUNDO_CAM[:3, 3]
+    assert g["radio"] == pytest.approx(r, abs=0.002)
+    assert a_w[2] == pytest.approx(r, abs=0.002) and abs(a_w[1]) < 0.002
+    assert not g["de_pie"] and abs((T_MUNDO_CAM[:3, :3] @ g["eje_mango"])[0]) > 0.99
+
+
+def test_geometria_mango_de_pie():
+    """Mango vertical visto de lado y algo desde arriba: eje vertical (de pie) y su radio."""
+    from skill_shield.autonomo.herramientas_yolo import geometria
+    r = 0.012
+    P = _cilindro((0.0, 0.8, -0.3), (0.0, 0.0, 1.0), r, 0.12, (0.0, 0.0, 0.0))
+    g = geometria(P, P, np.eye(3))
+    assert g["de_pie"] and abs(g["eje_mango"][2]) > 0.98
+    assert g["radio"] == pytest.approx(r, abs=0.002)
+    assert np.linalg.norm(g["agarre"][[0, 1]] - [0.0, 0.8]) < 0.004             # en el eje, no en la cara
+
+
+def test_pista_clase_por_mayoria():
+    """YOLO duda en una imagen (dice alicates): sigue siendo la misma herramienta y la clase la decide la mayoría."""
+    dets = [("destornillador", 0.9, HERR), ("mango", 0.8, MANGO)]
+    d = _detector(dets)
+    prof = _escena([HERR])
+    for i, c in enumerate(["destornillador", "destornillador", "alicates", "destornillador", "destornillador"]):
+        dets[0] = (c, 0.9, HERR)
+        d.paso(IMG, prof, K, None, ahora=1.0 + 0.1 * i)
+    (h,) = d.lista(ahora=1.45)
+    assert h["clase"] == "destornillador" and h["n"] == 5
+
+
+def test_trio_sincronizado_color_profundidad_hd():
+    """Para detectar: la imagen de color más reciente con profundidad de su mismo instante y la HD de su mismo nº."""
+    from skill_shield.autonomo.camara import emparejar, trio_sincronizado
+    colores = [(1.000, 10, "c10"), (1.033, 11, "c11"), (1.066, 12, "c12")]
+    profs = [(0.990, "d-a"), (1.030, "d-b")]                 # la de c12 todavía no ha llegado
+    hds = [(1.001, 10, "h10"), (1.034, 11, "h11")]
+    assert trio_sincronizado(colores, profs, hds, 0.025) == ("c11", "d-b", "h11")
+    assert trio_sincronizado(colores, [(0.5, "vieja")], hds, 0.025) is None
+    assert trio_sincronizado(colores, profs, [], 0.025) == ("c11", "d-b", None)
+    assert emparejar(1.0, [(None, "x"), (1.01, "y")], 0.02) == "y" and emparejar(None, [(1.0, "z")], 0.1) is None

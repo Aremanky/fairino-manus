@@ -1,5 +1,5 @@
 """
-Mapa de obstáculos (paso 7 de la hoja de ruta v2, 10-nov) — funciones puras (numpy + scipy).
+Mapa de obstáculos (paso 7 de la hoja de ruta v2) — funciones puras (numpy + scipy).
 
 La profundidad de la cámara de cabeza se convierte en una rejilla de cubos (vóxeles) en el
 marco del MUNDO (el del MJCF), usando la calibración cámara→robot (camara_robot.json):
@@ -28,7 +28,7 @@ DESCONOCIDO, LIBRE, OCUPADO = 0, 1, 2
 
 
 def pixeles_fiables(prof_mm, img_bgr=None, tol_rel=0.02, tol_abs=0.015, saturado=250):
-    """Máscara de los píxeles de profundidad en los que fiarse para el mapa (11-nov):
+    """Máscara de los píxeles de profundidad en los que fiarse para el mapa:
       · COHERENTES con sus vecinos: la mediana 5x5 no se separa más de max(1,5 cm, 2 %). Fuera
         los «píxeles voladores» de los bordes y el ruido suelto de las zonas sin textura.
       · NO SATURADOS en color: ventanas y fluorescentes dan profundidades inventadas.
@@ -75,7 +75,7 @@ def distancia_a_segmentos(P, A, B):
 
 
 def _en_capsula(P, z):
-    """(18-nov, tarde) Puntos a menos de z["r"] del segmento z["a"]-z["b"] y, si se da, por encima de z["z_min"]
+    """Puntos a menos de z["r"] del segmento z["a"]-z["b"] y, si se da, por encima de z["z_min"]
     (la zona de una pelota: pelotas.zona_propia; lo de debajo de z_min, la mesa, se queda)."""
     a, b, r = np.asarray(z["a"], float), np.asarray(z["b"], float), float(z["r"])
     out = np.zeros(len(P), bool)
@@ -90,7 +90,7 @@ def _en_capsula(P, z):
 
 def _en_caja(P, caja):
     """Puntos dentro de una caja (centro, semiejes) alineada con el mundo o (centro, semiejes, R)
-    orientada (R: columnas = ejes de la caja en el mundo). (18-nov) O de una cápsula: dict (_en_capsula)."""
+    orientada (R: columnas = ejes de la caja en el mundo). O de una cápsula: dict (_en_capsula)."""
     if isinstance(caja, dict):
         return _en_capsula(P, caja)
     c, semi = np.asarray(caja[0], float), np.asarray(caja[1], float)
@@ -111,14 +111,14 @@ class MapaOcupacion:
 
     L_OCUPADO, L_LIBRE = 0.85, 0.4          # cuánto suma un acierto / resta «verlo a través»
     L_MIN, L_MAX = -2.0, 3.5
-    UMBRAL_OCUPADO, UMBRAL_LIBRE = 2.0, -0.6   # 11-nov: 3 aciertos seguidos (antes 2)
+    UMBRAL_OCUPADO, UMBRAL_LIBRE = 2.0, -0.6   # 3 aciertos seguidos (antes 2)
 
     W_MIN, D_OCUPADO, D_LIBRE = 3.0, 0.35, 0.6   # (TSDF) peso mínimo para fiarse; umbrales de distancia
 
     def __init__(self, limites, resolucion=0.02, olvido_s=30.0, z_suelo=None, margen_robot=0.03,
                  margen_suelo=0.015, min_puntos=4, min_grupo=4, z_min=0.35, metodo="impactos",
                  dist_max=None, k_trunc=0.02, w_max=20.0, motor="auto", superficies=False):
-        """metodo (17-nov): "impactos" (contar puntos por cubo, el de siempre) o "tsdf" (fusión de
+        """metodo: "impactos" (contar puntos por cubo, el de siempre) o "tsdf" (fusión de
         la distancia a la superficie: el ruido se promedia; ver tsdf.py). dist_max: más lejos de esto
         (m) la profundidad no pone obstáculos. superficies: buscar mesas como planos."""
         lim = np.asarray(limites, float).reshape(3, 2)
@@ -133,16 +133,16 @@ class MapaOcupacion:
         self.min_grupo = int(min_grupo)         # cubos ocupados sueltos (grupos más pequeños): ruido
         self.z_min = float(z_min)
         self.L = np.zeros(tuple(self.n), np.float32)
-        self.t_visto = np.zeros(tuple(self.n), np.float64)      # time.time() de la última vez que se vio
+        self.t_visto = np.zeros(tuple(self.n), np.float64)      # time.monotonic() de la última vez que se vio
         ix, iy, iz = np.meshgrid(*[np.arange(k) for k in self.n], indexing="ij")
         self._centros = (np.stack([ix, iy, iz], -1).reshape(-1, 3) + 0.5) * self.res + self.origen
         self._dist = None                                         # transformada de distancia (caché)
         self.excluir = []                                         # cajas (centro, semi) o cápsulas (dict) a ignorar
         self.ultima = dict(puntos=0, robot=0, suelo=0, ms=0.0)
-        self.ultima_sec = {}                                      # (20-nov) la última de la cámara A
-        self.motor_esdf = "auto"                                  # (20-nov) distancias(): "auto" · "gpu" · "numpy"
+        self.ultima_sec = {}                                      # la última de la cámara A
+        self.motor_esdf = "auto"                                  # distancias(): "auto" · "gpu" · "numpy"
         self.ultimos_puntos = None
-        # (17-nov) TSDF, distancia máxima y mesas como planos
+        # TSDF, distancia máxima y mesas como planos
         self.metodo = str(metodo)
         self.dist_max = None if dist_max is None else float(dist_max)
         self.trunc_0, self.k_trunc, self.w_max = 2.0 * self.res, float(k_trunc), float(w_max)
@@ -154,7 +154,7 @@ class MapaOcupacion:
         from skill_shield.autonomo.tsdf import SeguidorSuperficies
         self.seguidor = SeguidorSuperficies(olvido_s=self.olvido_s)
         self._t_planos = 0.0
-        # (17-nov) escena FIJA (escena_fija.py): dentro de sus cajas (+ margen) la cámara no pone obstáculos
+        # escena FIJA (escena_fija.py): dentro de sus cajas (+ margen) la cámara no pone obstáculos
         self.fijo, self.margen_fijo, self._mascara_fija = [], 0.03, None
 
     def poner_fijo(self, cajas, margen=None):
@@ -209,11 +209,11 @@ class MapaOcupacion:
 
     def estado(self, ahora=None):
         """Rejilla con DESCONOCIDO / LIBRE / OCUPADO (lo que lleva > olvido_s sin verse: desconocido)."""
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         e = np.full(self.L.shape, DESCONOCIDO, np.int8)
         reciente = (ahora - self.t_visto) <= self.olvido_s
         ocupado = self._ocupado_bruto() & reciente
-        if self._mascara_fija is not None:               # (17-nov) lo fijo lo pone el planificador, limpio
+        if self._mascara_fija is not None:               # lo fijo lo pone el planificador, limpio
             ocupado &= ~self._mascara_fija
         if self.min_grupo > 1 and ocupado.any():
             from scipy.ndimage import label
@@ -260,7 +260,7 @@ class MapaOcupacion:
                    filtrar=True, principal=True):
         """capsulas_robot: lista de (a, b, radio) en el mundo (la pose REAL del robot).
         capsulas_mano: lo mismo para las piezas de la OrcaHand con su postura real (PiezasMano).
-        (20-nov) Para fundir varias cámaras en el mismo mapa y para la pelota:
+        Para fundir varias cámaras en el mismo mapa y para la pelota:
           · excluir_px: máscara (como prof_mm) de píxeles que NO ponen superficie pero SÍ dicen «libre hasta
             margen_libre antes de aquí» (las pelotas: lo de delante queda conocido y libre). Con «impactos», se tiran;
           · z_min / dist_max: los de ESTA cámara (None en dist_max = sin límite; -1 = los del mapa);
@@ -268,19 +268,19 @@ class MapaOcupacion:
           · principal=False: una cámara secundaria (la A): no toca ultimos_puntos (la autocorrección es de la
             cabeza) ni las estadísticas de la principal (van a self.ultima_sec)."""
         t0 = time.perf_counter()
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         if self.metodo == "tsdf":
             return self._actualizar_tsdf(prof_mm, K, T_mundo_cam, capsulas_robot, ahora, paso, capsulas_mano,
                                          img_bgr, nube_robot, t0, excluir_px=excluir_px, margen_libre=margen_libre,
                                          z_min=z_min, dist_max=dist_max, filtrar=filtrar, principal=principal)
-        if excluir_px is not None:                       # (20-nov) contando impactos: se tiran, como antes
+        if excluir_px is not None:                       # contando impactos: se tiran, como antes
             prof_mm = np.where(np.asarray(excluir_px, bool), 0, prof_mm).astype(prof_mm.dtype)
         z_min_cam = self.z_min if z_min is None else float(z_min)
         dist_max_cam = self.dist_max if dist_max is not None and dist_max < 0 else dist_max
         R, t = T_mundo_cam[:3, :3], T_mundo_cam[:3, 3]
         fiables = pixeles_fiables(prof_mm, img_bgr) if filtrar else None
         P = nube_desde_profundidad(prof_mm, K, paso, z_min_cam, fiables=fiables)
-        if dist_max_cam:                                 # (17-nov) distancia real a la cámara
+        if dist_max_cam:                                 # distancia real a la cámara
             P = P[np.linalg.norm(P, axis=1) <= dist_max_cam]
         P = P @ R.T + t
         if principal:
@@ -300,14 +300,14 @@ class MapaOcupacion:
             n_robot += int((q & ~quitar).sum())
             quitar |= q
         if nube_robot is not None and len(nube_robot):
-            # las MALLAS del brazo (12-nov): el brazo del FR5 no va por la línea entre sus joints
+            # las MALLAS del brazo: el brazo del FR5 no va por la línea entre sus joints
             # (el tramo del brazo va desplazado ~14 cm), así que con las cápsulas quedaban restos
             q = self._cerca_nube(P, nube_robot, self.margen_robot)
             n_robot += int((q & ~quitar).sum())
             quitar |= q
         for caja in self.excluir:
             quitar |= _en_caja(P, caja)
-        quitar |= self._puntos_fijos(P)                  # (17-nov) la escena fija
+        quitar |= self._puntos_fijos(P)                  # la escena fija
         idx = idx[~quitar]
 
         # aciertos: vóxeles con al menos min_puntos puntos en esta imagen
@@ -327,7 +327,7 @@ class MapaOcupacion:
                 self.L[d] = np.minimum(self.L[d], 0.0)
         np.clip(self.L, self.L_MIN, self.L_MAX, out=self.L)
         self.t_visto[golpe | visto] = ahora
-        # (17-nov) lo OCUPADO que ahora tapa algo (casi siempre el propio brazo, que se queda encima de la
+        # lo OCUPADO que ahora tapa algo (casi siempre el propio brazo, que se queda encima de la
         # mesa) no se olvida: no se puede saber si sigue ahí, así que sigue contando. Antes, a los
         # olvido_s, la mesa de debajo de la mano desaparecía del mapa y el plan la atravesaba.
         self.t_visto[tapado & (self.L >= self.UMBRAL_OCUPADO)] = ahora
@@ -339,7 +339,7 @@ class MapaOcupacion:
         else:
             self.ultima_sec = est
 
-    # ── (17-nov) fusión TSDF ──
+    # ── fusión TSDF ──
     def _actualizar_tsdf(self, prof_mm, K, T_mundo_cam, capsulas_robot, ahora, paso, capsulas_mano, img_bgr,
                          nube_robot, t0, excluir_px=None, margen_libre=0.01, z_min=None, dist_max=-1.0, filtrar=True,
                          principal=True):
@@ -366,7 +366,7 @@ class MapaOcupacion:
         P = Pc.reshape(-1, 3)[ic] @ R.T + t
         if principal:
             self.ultimos_puntos = P
-        # (20-nov) píxeles de las pelotas: sin superficie, pero «libre hasta su cara − margen_libre»
+        # píxeles de las pelotas: sin superficie, pero «libre hasta su cara − margen_libre»
         if excluir_px is not None:
             ex = np.asarray(excluir_px, bool)[::paso, ::paso].ravel()[ic]
         else:
@@ -380,7 +380,7 @@ class MapaOcupacion:
         excl = np.zeros(len(P), bool)
         for caja in self.excluir:
             excl |= _en_caja(P, caja)
-        # (17-nov) la escena fija: lo que cae en sus cajas solo dice «libre hasta aquí» (como el robot)
+        # la escena fija: lo que cae en sus cajas solo dice «libre hasta aquí» (como el robot)
         sup = ~(robot | suelo | excl | ex | self._puntos_fijos(P))
         d_sup = np.zeros(h * w, np.float32)
         d_lib = np.zeros(h * w, np.float32)
@@ -388,7 +388,7 @@ class MapaOcupacion:
         d_sup[ic[sup]] = pz[ic[sup]]
         d_lib[ic] = np.where(robot, np.maximum(pz[ic] - self.margen_robot - self.res, 0.0), pz[ic])
         if ex.any():
-            # (20-nov) la pelota: libre hasta un poco antes de su cara (lo de detrás no se sabe y no se toca)
+            # la pelota: libre hasta un poco antes de su cara (lo de detrás no se sabe y no se toca)
             d_lib[ic[ex & ~robot]] = np.maximum(pz[ic[ex & ~robot]] - float(margen_libre), 0.0)
         if dist_max:                                     # lejos: libre hasta dist_max, sin superficies
             il = np.nonzero(lejos.ravel())[0]
@@ -419,11 +419,11 @@ class MapaOcupacion:
         else:
             self.ultima_sec = est
 
-    # ── (17-nov) mesas como planos ──
+    # ── mesas como planos ──
     def _superficies(self, P, T_mundo_cam, ahora):
         """Busca planos horizontales (como mucho 2 veces por segundo) y sigue las mesas estables. Solo se
         PUBLICAN (superficies(): el planificador las usa como losas y la escena fija como tapas); el mapa no se
-        toca. (18-nov, tarde) Antes la tapa se RELLENABA en toda su envolvente (también donde la cámara no veía
+        toca. Antes la tapa se RELLENABA en toda su envolvente (también donde la cámara no veía
         nada) y se borraba lo que hubiera hasta ~6 cm por encima (2 cubos + el ruido): desaparecían del mapa la
         pelota, una caja baja al lado o una herramienta tumbada. El mapa es solo lo que mide la cámara."""
         if not self.buscar_superficies:
@@ -466,7 +466,7 @@ class MapaOcupacion:
             self.L[d] = np.minimum(self.L[d], self.L_MIN)
             self.D[dentro] = 1.0                         # (TSDF) el robot estaba ahí: libre
             self.W[dentro] = np.maximum(self.W[dentro], self.W_MIN)
-            self.t_visto.reshape(-1)[dentro] = time.time()   # (17-nov) y eso se SABE: no es desconocido
+            self.t_visto.reshape(-1)[dentro] = time.monotonic()   # y eso se SABE: no es desconocido
             self._dist = None
         return int(dentro.sum())
 
@@ -496,11 +496,11 @@ class MapaOcupacion:
     # ── distancias para las colisiones ──
     def distancias(self, ahora=None):
         """Distancia (m) de cada vóxel al obstáculo más cercano (0 dentro de uno). Solo lo OCUPADO (lo que
-        mide la cámara): (18-nov, tarde) ya no hay opción de rellenar lo desconocido de debajo/detrás."""
+        mide la cámara): ya no hay opción de rellenar lo desconocido de debajo/detrás."""
         if self._dist is None:
             from skill_shield.autonomo.curobo_fr5.mundo import distancia_a_ocupado
             obst = self.estado(ahora) == OCUPADO
-            # (20-nov) en la GPU si hay CUDA (mismo resultado que scipy)
+            # en la GPU si hay CUDA (mismo resultado que scipy)
             d = (distancia_a_ocupado(obst, self.res, self.motor_esdf) if obst.any()
                  else np.full(self.L.shape, np.inf, np.float32))
             self._dist = d.astype(np.float32)
@@ -554,7 +554,7 @@ def capsulas_robot(modelo, q, con_mano=True):
     m = modelo.c.fk_marcos(q)
     out = [(c.a, c.b, c.r) for c in modelo.capsulas(q, m) if c.nombre != "mano"]
     if con_mano:
-        # (1-dic) sin la postura de la mano, la cápsula recta de siempre: las ajustadas envuelven todas sus
+        # sin la postura de la mano, la cápsula recta de siempre: las ajustadas envuelven todas sus
         # posturas (13 cm de radio) y, con el margen del mapa, se llevaban lo que hubiera junto a la mano
         recta = getattr(modelo, "capsula_mano_recta", None)
         if recta is not None:
@@ -569,7 +569,7 @@ def capsulas_robot(modelo, q, con_mano=True):
 
 class PiezasMano:
     """Cápsulas que envuelven cada pieza de la OrcaHand del gemelo (todos los geoms que cuelgan
-    de mano_mount), con la muñeca de la Orca y los dedos en su postura REAL (11-nov).
+    de mano_mount), con la muñeca de la Orca y los dedos en su postura REAL.
     Sustituyen en el mapa a la cápsula recta de ModeloColision, que no sabía nada de la muñeca
     de la mano ni de los dedos y dejaba la mano real como obstáculo falso.
 
@@ -657,13 +657,13 @@ def empaquetar(centros, res, max_voxeles=6000):
 
 
 def empaquetar_visto(mapa, ahora=None):
-    """(17-nov) Bytes con qué cubos ha VISTO la cámara (libres u ocupados) y cuáles no (desconocidos):
+    """Bytes con qué cubos ha VISTO la cámara (libres u ocupados) y cuáles no (desconocidos):
     float32 [res, x0, y0, z0, nx, ny, nz] + 1 bit por cubo. Para que el planificador prefiera no
     pasar por lo que no sabe qué hay."""
     import json
     conocido = mapa.estado(ahora) != DESCONOCIDO
     if getattr(mapa, "_mascara_fija", None) is not None:
-        conocido |= mapa._mascara_fija                  # (17-nov) lo fijo se sabe aunque no se vea
+        conocido |= mapa._mascara_fija                  # lo fijo se sabe aunque no se vea
     cab = np.array([mapa.res, *mapa.origen, *mapa.n], np.float32)
     mesas = json.dumps([[round(float(z), 4), np.round(np.asarray(p, float), 4).tolist()]
                         for z, p in (mapa.superficies() if hasattr(mapa, "superficies") else [])]).encode()
@@ -716,7 +716,7 @@ def dibujar_voxeles(scn, centros, res, rgba=(1.0, 0.45, 0.0, 0.55), inicio=None)
 
 
 def _centro_calibrada(g, clave, defecto):
-    """(19-nov) Centro (mundo) de la cámara de un archivo de calibración (ruta relativa a la raíz del repo) o None."""
+    """Centro (mundo) de la cámara de un archivo de calibración (ruta relativa a la raíz del repo) o None."""
     import os
     ruta = g.get(clave, defecto)
     if not ruta:
@@ -737,7 +737,7 @@ def modelo_colision(cadena, cfg, T_mundo_cam=None, radio_mano=None, nombre_camar
     """Modelo de colisión de la teleoperación (cápsulas del FR5 + mano; soporte, suelo y
     TELEOP_FR5_OBSTACULOS de config) y, si se sabe, la cámara de cabeza como obstáculo.
     cfg: el módulo config o un dict.
-    (19-nov) otras_camaras: [(nombre, centro)] que también son obstáculo. Por defecto, la cámara A de la mesa si
+    otras_camaras: [(nombre, centro)] que también son obstáculo. Por defecto, la cámara A de la mesa si
     está activa (AUTONOMO_CAM_A) y calibrada: está fija al lado de la zona de agarre."""
     from skill_shield.teleop_fr5.ik_teleop import Caja, Entorno, ModeloColision, entorno_soporte_hombros
     from skill_shield.teleop_fr5.obstaculos import cajas_desde_config
@@ -761,10 +761,10 @@ def modelo_colision(cadena, cfg, T_mundo_cam=None, radio_mano=None, nombre_camar
 
 
 def a_desalineada(b, t, ahora=None, max_edad=2.0):
-    """(2-dic) Del canal de «congelar» (lo escribe el modo autónomo): los m que la cámara A está desalineada con la
+    """Del canal de «congelar» (lo escribe el modo autónomo): los m que la cámara A está desalineada con la
     cabeza, o None si está bien o no se sabe (mensaje viejo o ilegible)."""
     import json
-    ahora = time.time() if ahora is None else ahora
+    ahora = time.monotonic() if ahora is None else ahora
     if not b or t is None or ahora - t > max_edad:
         return None
     try:
@@ -787,7 +787,7 @@ class ConstructorMapa:
         ruta = g.get("CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json")
         self.ruta_calib = ruta if os.path.isabs(ruta) else os.path.join(raiz, ruta)
         z_suelo = g.get("SOPORTE_SUELO_Z") if g.get("SOPORTE_HOMBROS", False) else 0.0
-        # (17-nov) antes acababa en y = −1,10 m y z = 0,60 m: la cajonera y el panel del punto de dejada
+        # antes acababa en y = −1,10 m y z = 0,60 m: la cajonera y el panel del punto de dejada
         # seguían más allá y, para el planificador, ahí no había nada
         lim = g.get("AUTONOMO_MAPA_LIMITES") or ((-1.0, 0.6), (-1.6, 0.4), (z_suelo, 0.9))
         self.mapa = MapaOcupacion(lim, float(g.get("AUTONOMO_MAPA_RES", 0.02)),
@@ -807,7 +807,7 @@ class ConstructorMapa:
         self.periodo = 1.0 / max(float(g.get("AUTONOMO_MAPA_HZ", 4.0)), 0.5)
         self.max_dibujo = int(g.get("AUTONOMO_MAPA_MAX_DIBUJO", 6000))
         self.canal_q, self.canal_mapa, self.canal_mando = canal_q, canal_mapa, canal_mando
-        # (18-nov) con una tarea en marcha (lo avisa modo.py), la autocorrección MIDE pero no se aplica: la pelota
+        # con una tarea en marcha (lo avisa modo.py), la autocorrección MIDE pero no se aplica: la pelota
         # y el robot no se «mueven» a mitad de tarea. Lo que habría corregido sale en la terminal y en el estado.
         self.canal_congelar = canal_congelar
         self.congelada, self.medida_congelada, self._t_aviso_congelada = False, None, 0.0
@@ -821,14 +821,14 @@ class ConstructorMapa:
         self.mano_real = False
         self._excluir_web = []
         self.excluir_extra = []                          # p. ej. la herramienta que se va a coger
-        # poses recientes del robot (12-nov): se quita del mapa el robot en TODAS ellas (la
+        # poses recientes del robot: se quita del mapa el robot en TODAS ellas (la
         # profundidad llega con retraso: si no, al moverse deja un rastro de cubos «fantasma»)
         self.barrido_s = float(g.get("AUTONOMO_MAPA_BARRIDO_S", 0.6))
         self._poses = []                                 # [(t monotónico, q, cápsulas de la mano o None)]
-        # (30-nov, tarde) el robot del último paso (t, cápsulas del brazo, piezas de la mano, mallas): puntos_robot()
+        # el robot del último paso (t, cápsulas del brazo, piezas de la mano, mallas): puntos_robot()
         self.robot_ult = None
         self._arbol_robot = None
-        # autocorrección de la calibración con el propio brazo (12-nov)
+        # autocorrección de la calibración con el propio brazo
         from skill_shield.autonomo.autocalib import Correccion
         self.correccion = Correccion(self.ruta_calib, float(g.get("AUTONOMO_AUTOCALIB_GANANCIA", 0.8)),
                                      float(g.get("AUTONOMO_AUTOCALIB_MAX_M", 0.15)),
@@ -845,7 +845,7 @@ class ConstructorMapa:
         self._nube_barrido = None
         self._t_autocalib = 0.0
         self._t_mapa = np.zeros(3)                       # corrección con la que se hizo el mapa actual
-        # (17-nov) escena FIJA (escena_fija.py): se escanea una vez desde la web y, desde entonces, el mapa
+        # escena FIJA (escena_fija.py): se escanea una vez desde la web y, desde entonces, el mapa
         # solo pone obstáculos fuera de sus cajas
         from skill_shield.autonomo.escena_fija import EscenaFija
         self.escena = EscenaFija(g)
@@ -857,25 +857,25 @@ class ConstructorMapa:
         self._fijo_vistos = {}                           # último id visto de cada mando de la escena fija
         self.aviso_fijo = ""
         self._aplicar_fijo()
-        # (20-nov) la pelota: sus píxeles dicen «libre hasta su cara» (sin superficie) en vez de tirarse
+        # la pelota: sus píxeles dicen «libre hasta su cara» (sin superficie) en vez de tirarse
         self.pelotas_libre = bool(g.get("AUTONOMO_MAPA_PELOTAS_LIBRE_DELANTE", True))
         self.margen_libre_pelota = float(g.get("AUTONOMO_MAPA_PELOTAS_MARGEN_LIBRE", 0.01))
-        # (20-nov) la distancia mínima de la cámara de cabeza la pone camara.py según el modo del estéreo que abrió
+        # la distancia mínima de la cámara de cabeza la pone camara.py según el modo del estéreo que abrió
         self.mapa.motor_esdf = str(g.get("AUTONOMO_MAPA_ESDF_MOTOR", "auto"))
-        # (20-nov) profundidad de la cámara A (camara_a.CANAL_PROF_A) fundida en la misma TSDF
+        # profundidad de la cámara A (camara_a.CANAL_PROF_A) fundida en la misma TSDF
         self.canal_prof_a = canal_prof_a
         self.edad_max_a = float(g.get("AUTONOMO_CAM_A_MAPA_EDAD_MAX_S", 0.5))
         self.n_a, self.hz_a, self._n_a, self._t_hz_a, self.t_a = 0, 0.0, 0, time.monotonic(), None
         self.aviso_a = ""
 
-    # ── (17-nov) escena fija ──
+    # ── escena fija ──
     def _aplicar_fijo(self):
         """Mientras se escanea, nada fijo (hay que ver TODO); si no, las cajas de la escena fija."""
         self.mapa.poner_fijo([] if self._escaneo_hasta is not None else self.escena.cajas, self.margen_fijo)
 
     def escanear_fijo(self, s=None, excluir=None):
         """Empieza a escanear la escena fija: mapa en blanco y, a los s segundos, se ajustan las cajas.
-        excluir (23-nov): [[x, y, z, r], …] esferas cuyos cubos NO son escena fija (la pelota y los marcadores, cuando
+        excluir: [[x, y, z, r], …] esferas cuyos cubos NO son escena fija (la pelota y los marcadores, cuando
         el escaneo lo pide la tarea sola: no se pueden quitar de la mesa)."""
         self._excluir_escaneo = [(np.asarray(e[:3], float), float(e[3])) for e in (excluir or []) if len(e) >= 4]
         self._escaneo_hasta = time.monotonic() + float(s if s is not None else self.escaneo_s)
@@ -891,7 +891,7 @@ class ConstructorMapa:
         caps = [(c.a, c.b, c.r) for c in getattr(self.modelo.entorno, "capsulas", []) or []]
         quitar = self.mapa._cerca(C, caps, margen=0.05) if caps else None      # el soporte ya está en el modelo
         excl = getattr(self, "_excluir_escaneo", None) or []
-        if excl and len(C):                              # (23-nov) la pelota y los marcadores no son escena fija
+        if excl and len(C):                              # la pelota y los marcadores no son escena fija
             fuera = np.zeros(len(C), bool)
             for c, rr in excl:
                 fuera |= np.linalg.norm(C - c, axis=1) <= rr
@@ -996,7 +996,7 @@ class ConstructorMapa:
             return
         bid = m.get("mapa_borrar_id")
         if bid is not None and bid != self._borrado_visto:
-            # (18-nov) «…-m0» es una web recién arrancada (p. ej. reiniciada por el vigilante), no un «Borrar mapa»:
+            # «…-m0» es una web recién arrancada (p. ej. reiniciada por el vigilante), no un «Borrar mapa»:
             # el id cambia porque cada web tiene su base, pero no hay que tirar el mapa ni la autocorrección
             if (self._borrado_visto is not None and not str(bid).endswith("-m0")) or m.get("mapa_borrar_nuevo"):
                 self.mapa.borrar()
@@ -1014,13 +1014,13 @@ class ConstructorMapa:
         if self.canal_q is None:
             return None, None
         b, t = self.canal_q.leer()
-        if not b or t is None or time.time() - t > 0.5:
+        if not b or t is None or time.monotonic() - t > 0.5:
             return None, None
         q, real, caps = desempaquetar_pose(b)
         return (q, caps) if real else (None, None)
 
     def puntos_robot(self, P_mundo, margen=0.015, edad_max=1.0):
-        """(30-nov, tarde) Máscara de los puntos P_mundo (N x 3) que caen SOBRE el robot: brazo y mano en sus poses
+        """Máscara de los puntos P_mundo (N x 3) que caen SOBRE el robot: brazo y mano en sus poses
         reales de los últimos AUTONOMO_MAPA_BARRIDO_S, las mismas con las que se quita del mapa, a menos de 'margen'.
         La usa el YOLO de herramientas para no tomar la mano o el brazo por una herramienta. None si no se sabe dónde
         está el robot (sin pose real reciente o sin calibración).
@@ -1047,7 +1047,7 @@ class ConstructorMapa:
     @staticmethod
     def zonas(lista):
         """Lo que se pide excluir del mapa, listo para MapaOcupacion.excluir: cajas (centro, semi[, R]) o
-        cápsulas dict(a, b, r[, z_min]) (las pelotas, 18-nov)."""
+        cápsulas dict(a, b, r[, z_min]) (las pelotas)."""
         out = []
         for z in lista or []:
             if z is None:
@@ -1062,7 +1062,7 @@ class ConstructorMapa:
     @staticmethod
     def quitar_pixeles(prof_mm, halos, K=None, T_mundo_cam=None):
         """Copia de la profundidad sin los píxeles de los halos [(u, v, radio px, z mín, z máx[, fila, z mundo mín])].
-        Con K y T_mundo_cam, lo que esté por debajo de «z mundo mín» (la mesa) no se quita (17-nov)."""
+        Con K y T_mundo_cam, lo que esté por debajo de «z mundo mín» (la mesa) no se quita."""
         if not halos:
             return prof_mm
         prof = prof_mm.copy()
@@ -1071,7 +1071,7 @@ class ConstructorMapa:
 
     @staticmethod
     def mascara_halos(prof_mm, halos, K=None, T_mundo_cam=None):
-        """(20-nov) Máscara (como prof_mm) de los píxeles de los halos: los mismos que quita quitar_pixeles(). Sirve
+        """Máscara (como prof_mm) de los píxeles de los halos: los mismos que quita quitar_pixeles(). Sirve
         para que en la TSDF digan «libre hasta aquí» sin poner superficie (MapaOcupacion.actualizar(excluir_px=…))."""
         h, w = prof_mm.shape[:2]
         mascara = np.zeros((h, w), bool)
@@ -1104,7 +1104,7 @@ class ConstructorMapa:
         if ahora - self._t_calib > 1.0:
             self._t_calib = ahora
             self._recargar_calibracion()
-            if self.escena.actualizar():                 # (17-nov) escena fija nueva o cambiada a mano
+            if self.escena.actualizar():                 # escena fija nueva o cambiada a mano
                 self._aplicar_fijo()
         self._mandos()
         if self.T is None:
@@ -1129,15 +1129,15 @@ class ConstructorMapa:
         self.robot_ult = (ahora, caps_r, caps_m, nube) if q is not None else None
         excl_px = None
         if self.pelotas_libre and self.mapa.metodo == "tsdf":
-            # (20-nov) los píxeles de las pelotas: «libre hasta su cara», sin superficie (antes se tiraban y lo de
+            # los píxeles de las pelotas: «libre hasta su cara», sin superficie (antes se tiraban y lo de
             # delante de la pelota quedaba sin saber: cuRobo lo penalizaba como desconocido)
             if halos:
                 excl_px = self.mascara_halos(prof_mm, halos, K, self.T_efectiva())
         else:
-            prof_mm = self.quitar_pixeles(prof_mm, halos, K, self.T_efectiva())   # sin el halo de las pelotas (12-nov)
+            prof_mm = self.quitar_pixeles(prof_mm, halos, K, self.T_efectiva())   # sin el halo de las pelotas
         self.mapa.actualizar(prof_mm, K, self.T_efectiva(), caps_r, capsulas_mano=caps_m, img_bgr=img_bgr,
                              nube_robot=nube, excluir_px=excl_px, margen_libre=self.margen_libre_pelota)
-        self._fundir_a(caps_r, caps_m, nube if q is not None else None)   # (20-nov) y lo de la cámara A
+        self._fundir_a(caps_r, caps_m, nube if q is not None else None)   # y lo de la cámara A
         if q is not None:
             self.mapa.vaciar(caps_r, caps_m, nube)
             # autocorrección: con el brazo quieto y a la vista, como mucho 2 veces por segundo
@@ -1165,7 +1165,7 @@ class ConstructorMapa:
                             self.mapa.vaciar(gr, gm)
                 except Exception as e:
                     print(f"⚠️  [autónomo] Autocorrección de la calibración: {e}")
-        self._peticion_tarea()                           # (23-nov) ¿la tarea pide escanear la escena fija?
+        self._peticion_tarea()                           # ¿la tarea pide escanear la escena fija?
         if self._escaneo_hasta is not None and ahora >= self._escaneo_hasta:
             try:
                 self.terminar_escaneo()
@@ -1189,20 +1189,20 @@ class ConstructorMapa:
         return True
 
     def _fundir_a(self, caps_r, caps_m, nube):
-        """(20-nov) Si hay una imagen NUEVA y reciente de la cámara A (camara_a.preparar_prof en su proceso), se funde
+        """Si hay una imagen NUEVA y reciente de la cámara A (camara_a.preparar_prof en su proceso), se funde
         en la misma TSDF con SU calibración: el robot se quita igual (sus cápsulas y mallas están en el mundo) y sus
         pelotas dicen «libre hasta su cara». Devuelve True si se ha fundido."""
         if self.canal_prof_a is None:
             return False
         dif = a_desalineada(*(self.canal_congelar.leer() if self.canal_congelar is not None else (None, None)))
         if dif is not None:
-            # (2-dic) con la A desalineada, su profundidad pondría la mesa y lo demás desplazado (obstáculos falsos)
+            # con la A desalineada, su profundidad pondría la mesa y lo demás desplazado (obstáculos falsos)
             self.canal_prof_a.leer(solo_nuevo=True)      # (se descarta)
             self.aviso_a = f"cámara A desalineada {100 * dif:.0f} cm: no se funde (recalíbrala)"
             return False
         b, t = self.canal_prof_a.leer(solo_nuevo=True)
         if not b or t is None:
-            if self.t_a is not None and time.time() - self.t_a > 2.0:
+            if self.t_a is not None and time.monotonic() - self.t_a > 2.0:
                 self.aviso_a = "la cámara A no manda profundidad"
             return False
         from skill_shield.autonomo.camara_a import desempaquetar_prof
@@ -1210,7 +1210,7 @@ class ConstructorMapa:
         if d is None:
             self.aviso_a = "mensaje de la cámara A ilegible"
             return False
-        if time.time() - d["t"] > self.edad_max_a:
+        if time.monotonic() - d["t"] > self.edad_max_a:
             self.aviso_a = "profundidad de la cámara A con retraso: no se funde"
             return False
         mascara = d["mascara"] if self.mapa.metodo == "tsdf" else None
@@ -1218,7 +1218,7 @@ class ConstructorMapa:
         self.mapa.actualizar(prof, d["K"], d["T_mundo_cam"], caps_r, paso=1, capsulas_mano=caps_m, nube_robot=nube,
                              excluir_px=mascara, margen_libre=self.margen_libre_pelota, z_min=0.0,
                              dist_max=d.get("dist_max"), filtrar=False, principal=False)
-        self.t_a, self.aviso_a = time.time(), ""
+        self.t_a, self.aviso_a = time.monotonic(), ""
         self.n_a += 1
         self._n_a += 1
         ahora = time.monotonic()
@@ -1227,7 +1227,7 @@ class ConstructorMapa:
         return True
 
     def _peticion_tarea(self):
-        """(23-nov) La tarea pide escanear la escena fija (un plan no salió sin ella): llega por el canal de «congelar»
+        """La tarea pide escanear la escena fija (un plan no salió sin ella): llega por el canal de «congelar»
         con un id nuevo y reciente (si la cámara se reinicia, no se repite una petición vieja)."""
         if self.canal_congelar is None:
             return
@@ -1244,20 +1244,20 @@ class ConstructorMapa:
         if pid is None or pid == visto:
             return
         self._peticion_vista = pid
-        if time.time() - float(d.get("fijo_t") or 0.0) > 30.0:
+        if time.monotonic() - float(d.get("fijo_t") or 0.0) > 30.0:
             return                                       # vieja (p. ej. la cámara se ha reiniciado)
         if self._escaneo_hasta is None:
             print("🧱 Escena fija: la pide la tarea (el plan no sale sin ella).")
             self.escanear_fijo(excluir=d.get("fijo_excluir"))
 
     def _congelada(self):
-        """(18-nov) ¿Hay una tarea en marcha (aviso fresco del modo autónomo)?"""
+        """¿Hay una tarea en marcha (aviso fresco del modo autónomo)?"""
         if self.canal_congelar is None:
             return False
         import json
         b, t = self.canal_congelar.leer()
         try:
-            c = bool(b) and t is not None and time.time() - t < 2.0 and bool(json.loads(b).get("congelar"))
+            c = bool(b) and t is not None and time.monotonic() - t < 2.0 and bool(json.loads(b).get("congelar"))
         except ValueError:
             c = False
         if c != self.congelada:

@@ -1,5 +1,5 @@
 """
-Mundo SIMPLE del planificador de la tarea (18-nov, revisión del modo autónomo).
+Mundo SIMPLE del planificador de la tarea (revisión del modo autónomo).
 
 Antes la mesa se representaba de ~8 formas a la vez (cubos del mapa, superficie de la escena fija,
 tapas fijas, planos del mapa, la mesa medida junto a la pelota, discos de apoyo, suelo de columnas

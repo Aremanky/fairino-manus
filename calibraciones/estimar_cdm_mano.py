@@ -1,12 +1,12 @@
 """
-Centro de masas de la mano (+ adaptador) en el marco de la BRIDA, estimado con el MJCF (18-nov).
+Centro de masas de la mano (+ adaptador) en el marco de la BRIDA, estimado con el MJCF.
 
 FR5_CARGA_CDM_MM = None hace que la controladora no sepa dónde está el peso que cuelga de la brida: su
 modelo dinámico se equivoca en los pares esperados y la detección de colisiones salta sin choque (el botón
 «Reiniciar tras colisión» de la web). Lo mejor es la IDENTIFICACIÓN DE CARGA de la WebApp del FR5 (mueve
 el robot y lo mide). Si no se puede todavía, esto da una primera estimación con la geometría del modelo:
 
-    python diagnosticos/estimar_cdm_mano.py
+    python calibraciones/estimar_cdm_mano.py
 
 Lo que sale:
   · el centro de masas del subárbol de mano_mount, en el MISMO marco que se usó para FR5_TCP_MM (los ejes de

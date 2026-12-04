@@ -28,7 +28,7 @@ Va en `arctos_description-main/arctos_urdf_description/urdf/decoracion/`, junto 
   [Z] de `deco_taladro_peana.xml` y `SOPORTE_SUELO_Z` sale sola de `fairino_mjcf.xml` (geom `floor`).
   Con el soporte de hombros el suelo está en z = -0.975 (antes -0.70 con la peana).
 
-## Si regeneras `escena_taladro.xml` con `taladro/preparar_taladro.py`
+## Si cambias o regeneras `escena_taladro.xml`
 
 Vuelve a poner sus dos líneas `<include file="decoracion/..."/>` (una dentro de `taladro_techo`
 y otra dentro de `taladro_soporte`, después de su geom).

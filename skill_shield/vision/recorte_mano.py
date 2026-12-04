@@ -6,7 +6,9 @@ Detección de la mano sobre un recorte de la imagen guiado por Pose.
 import cv2
 import numpy as np
 
-from config import *
+from config import (
+    MANO_RECORTE_FACTOR, MANO_RECORTE_MIN, MANO_RECORTE_PX
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

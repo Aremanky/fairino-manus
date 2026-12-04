@@ -7,7 +7,9 @@ import numpy as np
 import mujoco
 import math
 
-from config import *
+from config import (
+    HIBRIDO_OBJETIVO, IMITAR_LIMITES, LIMITES_CTRL_BRAZO, PALMA_CENTRO_REAL, PRONO_JOINT
+)
 
 from skill_shield.brazo.ik import OFFSET_LOCAL_MUNON, OFFSET_LOCAL_PALMA, OFFSET_LOCAL_PALMA_CENTRO
 from skill_shield.brazo.ik_codo_muneca import _eje_codo_humano_torso

@@ -1,5 +1,5 @@
 """
-Web del modo autónomo (10-nov) — FastAPI + uvicorn.
+Web del modo autónomo — FastAPI + uvicorn.
 
 Se abre desde cualquier equipo de la misma red:  http://<IP del PC del robot>:<AUTONOMO_WEB_PUERTO>/
 
@@ -12,7 +12,7 @@ Lectura (abierta):
                         cámara de cabeza calibrada (para superponerlo a la imagen real)
   POST /api/vista       girar / acercar / mover / vista predefinida del gemelo (sin contraseña)
   POST /api/mapa {"accion": "ver" | "ocultar" | "borrar"}   obstáculos en el gemelo (borrar pide contraseña)
-                 {"accion": "fijo_escanear" | "fijo_olvidar"}  escena fija (17-nov, pide contraseña)
+                 {"accion": "fijo_escanear" | "fijo_olvidar"}  escena fija (pide contraseña)
   POST /api/objetivo {"id": n | null}   herramienta objetivo (de la lista de detectadas)
 Mandos (con contraseña AUTONOMO_WEB_CLAVE; sesión por cookie):
   POST /api/login {"clave": "..."}      ·  POST /api/logout
@@ -22,7 +22,7 @@ Mandos (con contraseña AUTONOMO_WEB_CLAVE; sesión por cookie):
                                         se corta la red, se cierra la pestaña o muere este proceso).
   POST /api/pedal/modo {"obligatorio": bool}   pedal obligatorio (hombre muerto) o no
   POST /api/reset                       falsa colisión: borrar error → disable → enable
-  POST /api/tarea {"accion": "planificar" | "ejecutar" | "cancelar" | "volver"}   (11-nov, paso 10)
+  POST /api/tarea {"accion": "planificar" | "ejecutar" | "cancelar" | "volver"}   (paso 10)
                                         la tarea de la herramienta; el robot solo se mueve con el pedal
 
 La web no habla con el robot: deja los mandos en un canal de memoria compartida
@@ -75,23 +75,23 @@ class ServicioWeb:
                  canal_img_a=None, canal_info_a=None):
         self._nombres = dict(img=canal_img, info=canal_info, estado=canal_estado, mando=canal_mando,
                              sim=canal_sim, simcam=canal_simcam, herr=canal_herramientas,
-                             img_a=canal_img_a, info_a=canal_info_a)        # (19-nov) cámara A (mesa)
+                             img_a=canal_img_a, info_a=canal_info_a)        # cámara A (mesa)
         self.objetivo_id = None
         self._vista_inicial = dict(vista or VISTA_INICIAL)
         self.vista = dict(self._vista_inicial)
         self.ver_obstaculos = True
         self._mapa_borrar_n = 0
-        self._fijo_n = dict(escanear=0, olvidar=0)       # (17-nov) escena fija
+        self._fijo_n = dict(escanear=0, olvidar=0)       # escena fija
         self._canales = {}
         self._lock = threading.Lock()
         self.clave = clave or None
         self.permitir_sin_pedal = bool(permitir_sin_pedal)
         self.latido_s = float(latido_s)
         self._sesiones = {}                       # token → caducidad (time.time())
-        # (18-nov) si el modo autónomo pasa un secreto, los tokens van firmados con él: una web reiniciada por
+        # si el modo autónomo pasa un secreto, los tokens van firmados con él: una web reiniciada por
         # el vigilante reconoce las sesiones abiertas antes de caerse (no hay que volver a meter la clave)
         self._secreto = (os.environ.get("SKILL_SHIELD_WEB_SECRETO") or "").encode() or None
-        self._pulsando = {}                       # token → último latido del pedal (time.time())
+        self._pulsando = {}                       # token → último latido del pedal (time.monotonic())
         self._pedal_obligatorio = bool(pedal_obligatorio) or not self.permitir_sin_pedal
         self._reset_base = uuid.uuid4().hex[:8]   # cambia en cada arranque de la web
         self._reset_n = 0
@@ -131,7 +131,7 @@ class ServicioWeb:
         """Segundos desde el último mensaje de un canal (None si no hay)."""
         c = self.canal(clave)
         t = c.tiempo() if c is not None else None
-        return round(time.time() - t, 2) if t else None
+        return round(time.monotonic() - t, 2) if t else None
 
     # ── vista del gemelo (compartida por todos los que miran) ──
     def mover_vista(self, d):
@@ -206,7 +206,7 @@ class ServicioWeb:
         with self._lock:
             cad = self._sesiones.get(token or "")
             if cad is None and token and self._secreto is not None:
-                cad = self._token_firmado(token)          # (18-nov) de antes de un reinicio de la web
+                cad = self._token_firmado(token)          # de antes de un reinicio de la web
                 if cad is not None and cad > time.time():
                     self._sesiones[token] = cad
             return cad is not None and cad > time.time()
@@ -215,13 +215,13 @@ class ServicioWeb:
     def pedal(self, token, pulsado):
         with self._lock:
             if pulsado:
-                self._pulsando[token or "-"] = time.time()
+                self._pulsando[token or "-"] = time.monotonic()
             else:
                 self._pulsando.pop(token or "-", None)
         self._escribir_mando()
 
     def pedal_pisado(self):
-        ahora = time.time()
+        ahora = time.monotonic()
         with self._lock:
             return any(ahora - t < self.latido_s for t in self._pulsando.values())
 
@@ -247,7 +247,7 @@ class ServicioWeb:
                 self.ver_obstaculos = accion == "ver"
             elif accion == "borrar":
                 self._mapa_borrar_n += 1
-            elif accion in ("fijo_escanear", "fijo_olvidar"):      # (17-nov) escena fija
+            elif accion in ("fijo_escanear", "fijo_olvidar"):      # escena fija
                 self._fijo_n[accion[5:]] += 1
             else:
                 return False
@@ -259,7 +259,7 @@ class ServicioWeb:
             self._reset_n += 1
         self._escribir_mando()
 
-    ACCIONES_TAREA = ("planificar", "ejecutar", "cancelar", "volver")
+    ACCIONES_TAREA = ("planificar", "ejecutar", "cancelar", "volver", "probar_agarre")
 
     def tarea(self, accion):
         """Orden para la tarea (la decide modo.py). Cada orden lleva un id nuevo."""
@@ -276,7 +276,7 @@ class ServicioWeb:
         if c is None:
             return
         with self._lock:
-            ahora = time.time()      # latidos viejos (red cortada sin «soltar»): fuera
+            ahora = time.monotonic()      # latidos viejos (red cortada sin «soltar»): fuera
             self._pulsando = {k: v for k, v in self._pulsando.items() if ahora - v < 5.0}
             ultimo = max(self._pulsando.values(), default=0.0)
             datos = dict(pedal=bool(self._pulsando), pedal_t=ultimo,
@@ -286,7 +286,7 @@ class ServicioWeb:
                          **{f"fijo_{k}_id": (f"{self._reset_base}-f{k[0]}{n}" if n else None)
                             for k, n in self._fijo_n.items()},
                          reset_id=f"{self._reset_base}-{self._reset_n}" if self._reset_n else None,
-                         tarea=self._tarea, t=time.time())
+                         tarea=self._tarea, t=time.monotonic())
         c.escribir(json.dumps(datos).encode())
 
     def latido_mando(self):
@@ -295,7 +295,7 @@ class ServicioWeb:
 
     # ── estado para la página ──
     def estado(self, token=None):
-        ahora = time.time()
+        ahora = time.monotonic()
         e, t = self._json("estado")
         e = dict(e or {})
         e["edad_s"] = round(ahora - t, 2) if t else None
@@ -303,7 +303,7 @@ class ServicioWeb:
         if info is not None:
             info["edad_s"] = round(ahora - ti, 2) if ti else None
         e["camara"] = info or {}
-        if self._nombres.get("info_a"):                  # (19-nov) cámara A (mesa)
+        if self._nombres.get("info_a"):                  # cámara A (mesa)
             info_a, ta = self._json("info_a")
             if info_a is not None:
                 info_a["edad_s"] = round(ahora - ta, 2) if ta else None
@@ -312,7 +312,14 @@ class ServicioWeb:
             e["camara_a"] = dict(activa=False)
         e["mapa"] = dict((info or {}).get("mapa") or {}, ver=self.ver_obstaculos)
         h, th = self._json("herr")
-        e["herramientas"] = dict(lista=(h or {}).get("lista", []) if th and ahora - th < 2.0 else [],
+        lista = (h or {}).get("lista", []) if th and ahora - th < 2.0 else []
+        palma = e.get("palma_mundo")
+        if palma is not None:                            # palma ↔ agarre de cada herramienta (con calibración)
+            for it in lista:
+                T = it.get("T_mundo")
+                if T is not None:
+                    it["distancia_palma_m"] = round(sum((T[i][3] - palma[i]) ** 2 for i in range(3)) ** 0.5, 3)
+        e["herramientas"] = dict(lista=lista,
                                  calibrada=bool((h or {}).get("calibrada")), objetivo=self.objetivo_id,
                                  activo=th is not None and ahora - th < 2.0)
         ctrl = dict(e.get("control") or {})
@@ -358,7 +365,7 @@ def crear_app(servicio):
     async def logo():
         return FileResponse(os.path.join(ESTATICO, "logo_idi.png"), media_type="image/png")
 
-    # (1-dic) icono de la app (pestaña, «Añadir a pantalla de inicio» en la tablet) y su manifiesto
+    # icono de la app (pestaña, «Añadir a pantalla de inicio» en la tablet) y su manifiesto
     @app.get("/icono-{tam}.png")
     async def icono(tam: int):
         ruta = os.path.join(ESTATICO, f"icono-{tam}.png")
@@ -407,7 +414,7 @@ def crear_app(servicio):
         return _mjpeg(request, "img")
 
     @app.get("/video_a.mjpg")
-    async def video_a(request: Request):                 # (19-nov) cámara A (mesa)
+    async def video_a(request: Request):                 # cámara A (mesa)
         return _mjpeg(request, "img_a")
 
     @app.get("/sim.mjpg")
@@ -527,7 +534,7 @@ def main():
     ap.add_argument("--canal-sim", default="skill_autonomo_sim")
     ap.add_argument("--canal-simcam", default="skill_autonomo_simcam")
     ap.add_argument("--canal-herramientas", default="skill_autonomo_herramientas")
-    ap.add_argument("--canal-img-a", default=None, help="(19-nov) imagen de la cámara A (None = sin cámara A)")
+    ap.add_argument("--canal-img-a", default=None, help="imagen de la cámara A (None = sin cámara A)")
     ap.add_argument("--canal-info-a", default=None)
     ap.add_argument("--padre", type=int, default=0, help="PID del modo autónomo (si muere, salir)")
     args = ap.parse_args()

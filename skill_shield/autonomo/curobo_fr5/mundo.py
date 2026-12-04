@@ -1,5 +1,5 @@
 """
-El mundo del planificador → mundo de cuRobo (17-nov). Sin cuRobo ni GPU (numpy + scipy): así se
+El mundo del planificador → mundo de cuRobo. Sin cuRobo ni GPU (numpy + scipy): así se
 puede probar en cualquier PC.
 
   · Rejilla de DISTANCIA CON SIGNO (ESDF, metros; negativo dentro de un obstáculo) con los cubos
@@ -7,7 +7,7 @@ puede probar en cualquier PC.
     zonas de apoyo marcado como ocupado. cuRobo la usa como un VoxelGrid.
   · El entorno fijo del modelo de colisión: cápsulas (columna y cabezal del soporte…) y cajas
     (TELEOP_FR5_OBSTACULOS, cámaras…), y el suelo como una caja.
-  · (20-nov) La ESDF se puede calcular en la GPU (edt: transformada de distancia exacta en PyTorch, sin cuRobo) y la
+  · La ESDF se puede calcular en la GPU (edt: transformada de distancia exacta en PyTorch, sin cuRobo) y la
     pelota objetivo se le da a cuRobo como una esfera (capsula_objetivo) mientras se va hacia ella.
 """
 import math
@@ -15,7 +15,7 @@ import math
 import numpy as np
 
 
-# ══════════════ (20-nov) transformada de distancia EXACTA en la GPU (o en numpy) ══════════════
+# ══════════════ transformada de distancia EXACTA en la GPU (o en numpy) ══════════════
 # La misma que scipy.ndimage.distance_transform_edt, pero separable por ejes (Saito-Toriwaki): la distancia al cuadrado
 # a lo más cercano se calcula eje a eje con g[i] = min_j (f[j] + (i - j)²). Cada eje es un «mínimo más parábola»
 # sobre la línea entera: n² operaciones por línea, nada para la GPU (360 000 cubos × 100 ≈ 36 M por eje) y EXACTO
@@ -86,7 +86,7 @@ def distancia_a_ocupado(ocupado, res, motor="auto"):
 
 def esdf(ocupado, res, motor="numpy"):
     """Distancia con signo (m) de cada cubo a la superficie de lo ocupado (rejilla booleana).
-    (20-nov) motor="auto"/"gpu": las dos transformadas de distancia en la GPU (edt)."""
+    motor="auto"/"gpu": las dos transformadas de distancia en la GPU (edt)."""
     ocupado = np.asarray(ocupado, bool)
     if not ocupado.any():
         return np.full(ocupado.shape, 1.0, np.float32)
@@ -96,7 +96,7 @@ def esdf(ocupado, res, motor="numpy"):
 
 
 def capsula_objetivo(objetivo, margen=0.0):
-    """(20-nov) La pelota objetivo como obstáculo de cuRobo: dict(name, base, tip, radius) (una esfera: cápsula de
+    """La pelota objetivo como obstáculo de cuRobo: dict(name, base, tip, radius) (una esfera: cápsula de
     largo casi 0), o None. objetivo: dict(c=centro (3,), r=radio) en el mundo."""
     if not objetivo:
         return None
@@ -181,13 +181,13 @@ def desconocido_en(visto, P):
 def mundo_del_planificador(pl, limites, res=None, desconocido_dist=None, margen=0.0, motor_esdf="numpy"):
     """ESDF (nx, ny, nz), centro y medidas de la rejilla para el estado ACTUAL del planificador
     `pl` (tarea.Planificador): sus cubos (sin lo excluido ni lo de las zonas) y su suelo.
-    desconocido_dist (17-nov): en lo que la cámara NO ha visto (pl._visto) la distancia se rebaja a este
+    desconocido_dist: en lo que la cámara NO ha visto (pl._visto) la distancia se rebaja a este
     valor (algo más que la esfera más gruesa del robot): cuRobo no lo trata como choque —el camino sigue
     siendo posible— pero, con una distancia de activación mayor, su optimizador lo PENALIZA y prefiere
     caminos por lo que sí se ha visto.
-    margen (18-nov): se resta de la distancia (= inflar el robot contra el mapa y las mesas) con el mismo margen
+    margen: se resta de la distancia (= inflar el robot contra el mapa y las mesas) con el mismo margen
     que usan las comprobaciones del proyecto. Las mesas del mundo simple (pl._losas) entran como ocupado.
-    motor_esdf (20-nov): "auto"/"gpu" = la ESDF en la GPU (edt), "numpy" = scipy."""
+    motor_esdf: "auto"/"gpu" = la ESDF en la GPU (edt), "numpy" = scipy."""
     res = float(res or pl._res)
     origen, n = rejilla(limites, res)
     occ = ocupacion(pl._arbol.data if pl._arbol is not None else np.zeros((0, 3)), origen, n, res)

@@ -1,11 +1,11 @@
 """
-¿Qué cubos del mapa no dejan coger la pelota? (18-nov)
+¿Qué cubos del mapa no dejan coger la pelota?
 
 Con un plan fallido guardado (diagnosticos/plan_fallido_*.npz), lo vuelve a planificar con el código y el config
 de ahora, apunta los cubos con los que choca la mano y los enseña:
 
-    python diagnosticos/ver_estorbo.py diagnosticos/plan_fallido_20261118_132039.npz
-    python diagnosticos/ver_estorbo.py                    # el último plan fallido
+    python herramientas_diagnostico/ver_estorbo.py diagnosticos/plan_fallido_20261118_132039.npz
+    python herramientas_diagnostico/ver_estorbo.py                    # el último plan fallido
 
   · en la terminal: cada cubo que estorba, con su distancia a la pelota, su altura sobre la base de la pelota y
     hacia dónde está visto desde la cámara (derecha / izquierda, delante / detrás de la pelota);
@@ -24,7 +24,7 @@ import numpy as np
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
-sys.path.insert(0, os.path.join(RAIZ, "diagnosticos"))
+sys.path.insert(0, os.path.join(RAIZ, "herramientas_diagnostico"))
 
 
 def main():
@@ -100,6 +100,7 @@ def main():
     cv2.putText(img, "gris: mesa · amarillo->rojo: mas alto · borde negro: estorba · circulo: 15 cm",
                 (8, px - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
     salida = os.path.join(RAIZ, "diagnosticos", "estorbo_" + os.path.splitext(os.path.basename(ruta))[0] + ".png")
+    os.makedirs(os.path.dirname(salida), exist_ok=True)
     cv2.imwrite(salida, img)
     print(f"\n🖼️  Vista desde arriba: {salida}")
 

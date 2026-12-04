@@ -16,7 +16,7 @@ OrcaHand espera GRADOS en SU convención → la traducción se hace aquí (ver a
 Las inversiones de MOTOR (signos negativos en joint_to_motor_map) las sigue gestionando
 el SDK; lo que se corrige aquí es otra cosa: el SENTIDO DEL ÁNGULO de cada articulación.
 
-TRADUCCIÓN SIM → MANO REAL (8-oct, revisada tras la prueba en la mano)
+TRADUCCIÓN SIM → MANO REAL (revisada tras la prueba en la mano)
 ----------------------------------------------------------------------
   1) SENTIDO DE LAS ABDUCCIONES. En el MJCF, ángulo + mueve la yema HACIA EL PULGAR (los
      cuatro dedos, comprobado con la cinemática del propio MJCF). orca_core declara lo
@@ -69,7 +69,7 @@ TRADUCCIÓN SIM → MANO REAL (8-oct, revisada tras la prueba en la mano)
       ORCA_HW_SEGUIMIENTO_CADA_S     = 3.0
       ORCA_HW_SEGUIMIENTO_UMBRAL_DEG = 6.0
 
-MANO FÍSICA SIN TROMPICONES (30-sep) — hilo de envío propio
+MANO FÍSICA SIN TROMPICONES — hilo de envío propio
 ------------------------------------------------------------
 Antes, enviar_posiciones() escribía en el puerto serie DESDE el bucle de la cámara,
 una vez por fotograma (~10-12 por segundo). Los Dynamixel llegaban a cada objetivo en
@@ -93,7 +93,7 @@ La interfaz NO cambia: conectar(), enviar_posiciones(array), desconectar() y el
 atributo .conectado. Nuevo: estado_real() para leer la mano (lo usa
 diagnostico_mano_real.py).
 
-SIN TIRONES AL CONECTAR / DESCONECTAR Y ORCA_CORE 0.14 (20-nov)
+SIN TIRONES AL CONECTAR / DESCONECTAR Y ORCA_CORE 0.14
 ---------------------------------------------------------------
   · Conectar: init_joints(move_to_neutral=False). Antes iba a la neutra en 0,5 s y (orca_core
     viejo) en modo POSITION, sin límite de corriente, con tres cortes de par; y al volver a
@@ -326,7 +326,7 @@ class OrcaHardwareWrapper:
         # (thumb_mcp, motor 15) va sin sobrecarrera: empujaba contra su tope hasta la sobrecarga.
         self.sobrecarrera_joint = dict(_param("ORCA_HW_SOBRECARRERA_JOINT",
                                               self.SOBRECARRERA_JOINT_DEFECTO))
-        # Arranque suave (20-nov): los primeros segundos tras conectar, la mano va despacio
+        # Arranque suave: los primeros segundos tras conectar, la mano va despacio
         # hacia el primer objetivo (p. ej. la postura del guante) en vez de a ORCA_HW_VEL_MAX.
         self.arranque_s   = max(0.0, float(_param("ORCA_HW_ARRANQUE_S", 2.0)))
         self.vel_lenta    = max(0.1, float(_param("ORCA_HW_VEL_LENTA", 1.5)))     # rad/s
@@ -401,7 +401,7 @@ class OrcaHardwareWrapper:
                 return False
             self._sdk_abierto = True
             print("⚙️  [ORCA HARDWARE] Inicializando articulaciones (sin ir a la neutra)...")
-            # move_to_neutral=False (20-nov): la mano se queda donde está. Antes init_joints() la
+            # move_to_neutral=False: la mano se queda donde está. Antes init_joints() la
             # llevaba a la neutra en 0,5 s y, en el orca_core viejo, pasando a modo POSITION
             # (sin límite de corriente) y vuelta: tres cortes de par (tirón) y, al cambiar de
             # modo, el motor pone Goal Current = Current Limit, así que se perdía max_current.
@@ -639,6 +639,20 @@ class OrcaHardwareWrapper:
             print(f"ℹ️  [ORCA HARDWARE] No se pudo leer la postura inicial ({e}): el primer "
                   "objetivo se enviará directamente (como antes).")
             return None
+
+    def salud(self):
+        """Temperatura de cada servo y errores de hardware: dict(temps {id: °C}, temp_max, errores_hw [id]); None si no
+        se puede leer. Con el candado del SDK (~ms)."""
+        if self._hand is None:
+            return None
+        cliente = self._hand._motor_client
+        ids = list(self._hand.config.motor_ids)
+        with self.lock_sdk:
+            t = cliente.read_temperature() if hasattr(cliente, "read_temperature") else None
+            err = cliente.read_hardware_errors(ids) if hasattr(cliente, "read_hardware_errors") else {}
+        temps = {} if t is None else {int(i): float(v) for i, v in zip(ids, list(t))}
+        return dict(temps=temps, temp_max=max(temps.values()) if temps else None,
+                    errores_hw=sorted(int(i) for i, v in (err or {}).items() if v))
 
     def estado_real(self):
         """

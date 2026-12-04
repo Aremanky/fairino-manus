@@ -8,7 +8,9 @@ import time
 import threading
 from contextlib import contextmanager
 
-from config import *
+from config import (
+    FISICA_HZ, FISICA_RETRASO_MAX
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -40,7 +42,7 @@ class HiloFisica(threading.Thread):
         self.activo = True
         self.factor = 0.0          # tiempo simulado / tiempo real (1.00 = tiempo real)
         self.espera_candado = 0.0  # FLUIDEZ: s que el bucle principal esperó a recuperar el candado
-        # 28-oct (latencia): el bucle principal esperaba 40-49 ms por vuelta a que este hilo
+        # (latencia): el bucle principal esperaba 40-49 ms por vuelta a que este hilo
         # terminara su lote de mj_step + visor.sync() con el candado cogido. Ahora, en cuanto el
         # bucle principal pide el candado, este hilo corta el lote tras el mj_step en curso (lo
         # que falte se simula en la siguiente vuelta) y no hace el sync de esa vuelta.
@@ -91,7 +93,7 @@ class HiloFisica(threading.Thread):
                 n = int(deuda / ts)
                 hechos = 0
                 for _ in range(n):
-                    if self._quiere_principal:             # 28-oct: el bucle principal espera
+                    if self._quiere_principal:             # el bucle principal espera
                         break
                     if self.antes_de_paso is not None:     # PASO 7.1: comando continuo
                         self.antes_de_paso(self.modelo, self.datos, ts)

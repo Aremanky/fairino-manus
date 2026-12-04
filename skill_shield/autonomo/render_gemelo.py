@@ -1,5 +1,5 @@
 """
-Proceso de RENDER del gemelo digital para la web (10-nov).
+Proceso de RENDER del gemelo digital para la web.
 
 Dibuja el modelo de MuJoCo SIN ventana (mujoco.Renderer: solo la escena, sin los menús
 laterales del visor) con la pose que le manda el modo autónomo, y deja las imágenes en
@@ -145,7 +145,7 @@ def main():
     canal_herr = Canal.esperar(args.canal_herramientas) if args.canal_herramientas else None
     voxeles = (0.0, None)
     herr = ([], None)
-    # (17-nov) escena fija: sus cajas, en azul translúcido (se recarga si se vuelve a escanear)
+    # escena fija: sus cajas, en azul translúcido (se recarga si se vuelve a escanear)
     from skill_shield.autonomo import escena_fija as EF
     escena = EF.EscenaFija(cfg) if getattr(cfg, "AUTONOMO_ESCENA_FIJA_VER", True) else None
     t_escena = 0.0
@@ -153,7 +153,7 @@ def main():
     ruta_calib = args.calibracion if os.path.isabs(args.calibracion) else \
         os.path.join(os.path.dirname(os.path.abspath(cfg.__file__)), args.calibracion)
     calib, mtime_calib, render_cam = None, None, None
-    # la misma corrección de la calibración que usa la cámara (autocalib.py, 12-nov): si no, la vista
+    # la misma corrección de la calibración que usa la cámara (autocalib.py): si no, la vista
     # desde la cámara no cuadraría con los cubos y las pelotas, que ya vienen corregidos
     from skill_shield.autonomo.autocalib import Correccion
     corr, mtime_corr, t_corr = Correccion(ruta_calib), None, 0.0
@@ -178,12 +178,12 @@ def main():
             voxeles = (0.0, None)                        # obstáculos del mapa (si están recientes)
             if canal_mapa is not None and _mando(b_mando).get("ver_obstaculos", True):
                 b_m, t_m = canal_mapa.leer()
-                if b_m and t_m and time.time() - t_m < 3.0:
+                if b_m and t_m and time.monotonic() - t_m < 3.0:
                     voxeles = desempaquetar(b_m)
             herr = ([], None)
             if canal_herr is not None:
                 b_h, t_h = canal_herr.leer()
-                if b_h and t_h and time.time() - t_h < 3.0:
+                if b_h and t_h and time.monotonic() - t_h < 3.0:
                     d_h = _mando(b_h)
                     herr = (d_h.get("lista", []), d_h.get("objetivo"))
             if escena is not None and t0 - t_escena > 1.0:

@@ -1,5 +1,5 @@
 """
-(17-nov) Comprobación del mapa en lote (comprobador_lote.py): mapa de distancias + GPU.
+Comprobación del mapa en lote (comprobador_lote.py): mapa de distancias + GPU.
 Es un ATAJO conservador: nunca puede dar por libre algo que la búsqueda exacta da por chocando, y el
 planificador tiene que decidir exactamente lo mismo con él que sin él.
 

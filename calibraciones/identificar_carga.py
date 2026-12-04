@@ -1,5 +1,5 @@
 """
-Carga de la brida (masa y CENTRO DE MASAS de la mano + adaptador) medida CON EL ROBOT (18-nov).
+Carga de la brida (masa y CENTRO DE MASAS de la mano + adaptador) medida CON EL ROBOT.
 
 Con FR5_CARGA_CDM_MM = None la controladora se queda con el centro de masas que tuviera (a menudo (0,0,0),
 en la brida): su modelo dinámico espera otros pares en la muñeca y la detección de colisiones salta sin
@@ -13,11 +13,11 @@ choque. Hay tres formas de arreglarlo:
      centro de masas de lo que cuelga de ellos. Restando lo de los eslabones de la muñeca (masas del MJCF),
      es un ajuste lineal por mínimos cuadrados. La masa sale también: si se parece a la pesada en la báscula
      (FR5_CARGA_KG), el centro de masas es de fiar.
-  3. diagnosticos/estimar_cdm_mano.py: solo con la geometría del modelo (sin mover nada).
+  3. calibraciones/estimar_cdm_mano.py: solo con la geometría del modelo (sin mover nada).
 
-    python diagnosticos/identificar_carga.py --leer        # solo leer lo que tiene ahora la controladora
-    python diagnosticos/identificar_carga.py               # medir: mueve SOLO la muñeca, con el pedal
-    python diagnosticos/identificar_carga.py --recalcular  # rehacer el ajuste con las muestras guardadas
+    python calibraciones/identificar_carga.py --leer        # solo leer lo que tiene ahora la controladora
+    python calibraciones/identificar_carga.py               # medir: mueve SOLO la muñeca, con el pedal
+    python calibraciones/identificar_carga.py --recalcular  # rehacer el ajuste con las muestras guardadas
 
 Para medir: deja el robot en una postura cómoda, con la mano lejos de todo (la muñeca va a girar ±90° el J6
 y ±45° el J5: mira los cables), cierra el modo autónomo y mantén la tecla del pedal (P) con la ventana delante.
@@ -40,7 +40,7 @@ sys.path.insert(0, RAIZ)
 
 G_MUNDO = np.array([0.0, 0.0, -9.81])
 MUNECA = ("wrist1_Link", "wrist2_Link", "wrist3_Link")       # cuerpos de los marcos 3, 4 y 5 de la cadena
-MUESTRAS = os.path.join(RAIZ, "diagnosticos", "carga_muestras.json")
+MUESTRAS = os.path.join(RAIZ, "calibraciones", "datos", "carga_muestras.json")
 DELTAS_DEG = [(0, 0, 0), (0, 30, 0), (0, -30, 0), (0, 0, 60), (0, 0, -60), (0, 30, 60), (0, -30, -60),
               (20, 0, 0), (-20, 0, 0), (20, 30, -60), (-20, -30, 60), (0, 45, 0), (0, -45, 0), (0, 0, 90),
               (0, 0, -90), (15, -45, 90), (-15, 45, -90)]
@@ -82,7 +82,7 @@ def ajustar(cadena, Qs, Pares, eslabones, d6):
     """Mínimos cuadrados con un desfase por joint. Prueba los dos signos del par medido (el motor sujeta la
     gravedad: el par medido es el de gravedad cambiado de signo, según el convenio de la controladora) y se
     queda con el de masa positiva y menos residuo. Devuelve dict o None."""
-    filas_A, filas_b = [], []
+    filas_A = []
     for q, tau in zip(Qs, Pares):
         A, k = filas(cadena, q, eslabones)
         filas_A.append((A, k, np.asarray(tau, float)[3:6]))

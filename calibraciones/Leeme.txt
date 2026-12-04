@@ -7,6 +7,12 @@ Qué hay aquí
   calibrar_extrinseca.py           dónde está una cámara respecto a otra (teleoperación)
   calibrar_escala_profundidad.py   si la profundidad de la OAK-D mide de más o de menos
   calibrar_manus.py                del guante MANUS a los dedos de la OrcaHand
+  identificar_carga.py             masa y centro de masas de lo que cuelga de la brida, en varias posturas (el
+                                   modo autónomo ya la mide y la escribe sola: sirve para comparar o fijarla
+                                   en FR5_CARGA_*)
+  ajustar_gemelo.py                que el gemelo coincida con el robot montado (giro de la base, instalación)
+  medir_punto_pinza.py             punto de pinza de la mano real → AUTONOMO_TAREA_PINZA_PUNTO_BRIDA_M
+  estimar_cdm_mano.py              centro de masas de la mano solo con el modelo (primera aproximación)
   datos/                           lo que guardan los scripts; lo lee el resto del programa (no se edita a mano)
   tableros/                        los tableros ChArUco para imprimir
 
@@ -132,7 +138,3 @@ Otras calibraciones que no están en esta carpeta
   orca_mano/calibration.yaml          topes de los motores de la OrcaHand. La hace el SDK de la mano
                                       (orca_core), no un script de aquí; la lee
                                       skill_shield/hardware/orca_hardware.py.
-  diagnosticos/identificar_carga.py   masa y centro de masas de lo que cuelga de la brida (mano +
-                                      adaptador) → FR5_CARGA_* en config.py. Sin ella la controladora
-                                      salta con colisiones falsas.
-  diagnosticos/ajustar_gemelo.py      que el gemelo coincida con el robot montado (giro de la base).

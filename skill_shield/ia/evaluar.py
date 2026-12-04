@@ -1,5 +1,5 @@
 """
-Evaluación de modelos sin robot ni MuJoCo (16-nov).
+Evaluación de modelos sin robot ni MuJoCo.
 
 ENSAYO EN LAZO CERRADO («cinemático»): se reproduce la política sobre un episodio que NO ha visto
 al entrenar como si el robot siguiera lo que se le manda (después del filtro de seguridad, con su

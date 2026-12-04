@@ -104,7 +104,7 @@ class CadenaFR5:
         self.limites = np.asarray(limites, dtype=float).reshape(6, 2)
         self.nombres = list(nombres) if nombres else [f"joint{k + 1}" for k in range(6)]
         self.origen = origen
-        self.ruta_mjcf = None         # (30-nov) el MJCF de donde sale (lo usa ModeloColision para ajustar sus cápsulas)
+        self.ruta_mjcf = None         # el MJCF de donde sale (lo usa ModeloColision para ajustar sus cápsulas)
         self._dh = None
 
     # ── construcción ─────────────────────────────────────────────────────────
@@ -210,7 +210,7 @@ class CadenaFR5:
     # ── FK ───────────────────────────────────────────────────────────────────
     def fk_marcos(self, q):
         """Lista de 7 matrices 4x4 en el MUNDO: marco de cada joint YA GIRADO (6) + herramienta.
-        (28-oct: Rodrigues en forma cerrada sin matrices intermedias; mismo resultado, ~3× más
+        (Rodrigues en forma cerrada sin matrices intermedias; mismo resultado, ~3× más
         rápido: la IK diferencial la llama varias veces por fotograma.)"""
         T = self.T_base
         marcos = []

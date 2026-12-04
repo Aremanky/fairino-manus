@@ -1,5 +1,5 @@
 """
-Pruebas de la revisión del modo autónomo (18-nov), sin robot, sin cámara y sin MuJoCo:
+Pruebas de la revisión del modo autónomo, sin robot, sin cámara y sin MuJoCo:
 
     python -m pytest tests/test_revision_18nov.py -q
 
@@ -27,12 +27,11 @@ sys.path.insert(0, RAIZ)
 
 import config                                                        # noqa: E402
 from skill_shield.autonomo import tarea as TA                        # noqa: E402
-from skill_shield.autonomo import ejecucion as EJ                    # noqa: E402
 from skill_shield.hardware.fr5_servo import ACERCANDO, ENVIANDO      # noqa: E402
 from skill_shield.teleop_fr5.cinematica import cargar_cadena         # noqa: E402
 
 G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
-G["AUTONOMO_CAM_A_OBLIGATORIA"] = False     # (23-nov) aquí, el camino de la cabeza; la A obligatoria, en test_camara_a.py
+G["AUTONOMO_CAM_A_OBLIGATORIA"] = False     # aquí, el camino de la cabeza; la A obligatoria, en test_camara_a.py
 Q0 = np.radians([93.0, -17.0, 53.0, 43.0, 105.0, 25.0])
 
 
@@ -179,7 +178,7 @@ def _correr(t, fr5, n=6000):
         if t.estado == "planificando":
             time.sleep(0.002)
         if t.estado == "lista" and t.ejec is None:
-            t.orden({"tarea": dict(accion="ejecutar", id=f"r{time.time()}")}, ctx)
+            t.orden({"tarea": dict(accion="ejecutar", id=f"r{time.monotonic()}")}, ctx)
         t.paso(1 / 60, fr5.q, True, ctx)
         if t.estado in ("terminada", "error") and t.plan is not None and not getattr(t.plan, "replanificar", False):
             break
@@ -232,7 +231,7 @@ def test_constructor_del_mapa_no_aplica_la_correccion_congelada():
             self.d = d
 
         def leer(self):
-            return json.dumps(self.d).encode(), time.time()
+            return json.dumps(self.d).encode(), time.monotonic()
     from skill_shield.autonomo.mapa import ConstructorMapa
     c = ConstructorMapa.__new__(ConstructorMapa)
     c.canal_congelar, c.congelada, c.medida_congelada, c._t_aviso_congelada = CanalFalso(dict(congelar=True)), False, None, 0.0
@@ -390,7 +389,7 @@ def test_cociente_tablero_estereo_de_una_imagen():
     assert r is not None and r[1] == pytest.approx(0.98, abs=0.002)
 
 
-# ══════════════════════ (18-nov, 2ª parte) TOPP-RA, goalset de cuRobo, carga de la brida ══════════════════════
+# ══════════════════════ TOPP-RA, goalset de cuRobo, carga de la brida ══════════════════════
 def _toppra_falso(monkeypatch, desvio=0.0):
     """Módulos toppra de mentira (misma API que toppra 0.6): camino lineal a velocidad constante."""
     import types
@@ -508,7 +507,7 @@ def test_goalset_que_acaba_en_otra_configuracion_no_se_usa(cadena):
 
 
 def test_carga_de_la_brida_con_los_pares_de_la_muneca(cadena):
-    sys.path.insert(0, os.path.join(RAIZ, "diagnosticos"))
+    sys.path.insert(0, os.path.join(RAIZ, "calibraciones"))
     import identificar_carga as IC
     eslab = IC.inerciales_muneca(config.RUTA_XML)
     assert set(eslab) == set(IC.MUNECA)

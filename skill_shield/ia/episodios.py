@@ -1,5 +1,5 @@
 """
-Datos de la IA (16-nov): episodios grabados con [G] → lo que VE y lo que HACE la red. Sin torch.
+Datos de la IA: episodios grabados con [G] → lo que VE y lo que HACE la red. Sin torch.
 
 Lo usan el entrenamiento (act.py), la reproducción (politica.py), la evaluación (evaluar.py) y
 las pruebas. La idea clave: las MISMAS funciones construyen las entradas al entrenar (un episodio
@@ -81,7 +81,7 @@ def _tiene_episodios(carpeta):
 
 
 def directorios(avisar=True):
-    """(carpeta de episodios, carpeta de modelos). 16-nov: FUERA del repo (los datos crecen mucho,
+    """(carpeta de episodios, carpeta de modelos). FUERA del repo (los datos crecen mucho,
     y más cuando lleven imagen). Orden: variable de entorno SKILL_SHIELD_DATOS → IA_DATOS_DIR de
     config.py → ~/skill_shield_datos. Si ahí todavía no hay episodios y en el repo quedan los de
     antes (episodios/), se siguen usando los del repo (y se avisa): nada se rompe al actualizar."""
@@ -397,7 +397,7 @@ def objeto_congelado(ep, n_primeros=5):
 
 
 def rot_agarre(R_mano):
-    """Ejes del MARCO DE AGARRE de una pelota (16-nov) a partir del giro de la mano al empezar
+    """Ejes del MARCO DE AGARRE de una pelota a partir del giro de la mano al empezar
     (mano_mount, R = [−n | f | −l]): z = vertical del mundo (la gravedad y la mesa sí importan) y
     x = el eje lateral de la mano (índice → meñique) llevado a la horizontal. Para cogerla desde
     arriba o inclinada ese eje es casi horizontal; si no lo es, el de la palma y, si no, el de los

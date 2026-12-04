@@ -81,7 +81,7 @@ class Parametros:
     hombro_hacia_torso: float = 0.6    # el hombro se mide en el pecho (la mano tapa el hombro)
     arriba_ref: str = "camara"         # "camara" | "caderas"
     codo_sigma_fiable: float = 0.06    # m: σ del codo por debajo de la cual no se reconstruye
-    # ── triangulación A+B (28-oct): con las dos cámaras viendo la articulación, su posición sale
+    # ── triangulación A+B: con las dos cámaras viendo la articulación, su posición sale
     #    de los RAYOS de los dos píxeles (cámaras separadas ~56° y 2 m: mucho más precisa que el
     #    estéreo de cada OAK a 2 m, y no depende de la ropa); el estéreo queda como apoyo débil ──
     triangular: bool = True
@@ -660,7 +660,7 @@ class Fusor2Cam:
             etiqueta = "+".join(n + {"normal": "E", "sospecha": "S", "rayo": "R"}[modo] for n, _, _, _, modo in usar)
             if len(usar) >= 2:
                 # ¿discrepan las dos cámaras más de lo que permite su incertidumbre?
-                (_, ma, pa, Sa, _), (_, mb, pb, Sb, _) = usar[0], usar[1]
+                (_, _ma, pa, Sa, _), (_, _mb, pb, Sb, _) = usar[0], usar[1]
                 d = pa - pb
                 try:
                     d2 = float(d @ np.linalg.solve(Sa + Sb, d))
@@ -670,7 +670,7 @@ class Fusor2Cam:
                 if d2 > par.chi2_gate and kf.p is not None:
                     # elegir la más compatible con la predicción
                     cands = []
-                    for nombre, m, pA, SA, modo in usar:
+                    for nombre, _m, pA, SA, modo in usar:
                         y = pA - kf.p
                         try:
                             dm = float(y @ np.linalg.solve(SA + kf.Pp, y))
@@ -781,7 +781,7 @@ class Fusor2Cam:
         for _ in range(2):
             A = np.zeros((3, 3))
             b = np.zeros(3)
-            for c, d, s_ang, z_ref, pz, sz, D in rayos:
+            for c, _d, s_ang, z_ref, pz, sz, D in rayos:
                 if X is not None:
                     v = X - c
                     dist = math.sqrt(float(v @ v))
@@ -800,7 +800,7 @@ class Fusor2Cam:
             except np.linalg.LinAlgError:
                 return None
         res_max = 0.0
-        for c, d, s_ang, z_ref, pz, sz, D in rayos:
+        for c, d, s_ang, _z_ref, _pz, _sz, _D in rayos:
             v = X - c
             prof = float(v @ d)
             if prof < par.z_min:

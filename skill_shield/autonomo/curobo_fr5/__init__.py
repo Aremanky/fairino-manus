@@ -1,5 +1,5 @@
 """
-cuRobo (NVIDIA, GPU) para el FR5 + OrcaHand (17-nov).
+cuRobo (NVIDIA, GPU) para el FR5 + OrcaHand.
 
   urdf.py         MJCF del proyecto → URDF (cuRobo solo lee URDF): brazo con joint1..joint6 y la
                   mano FIJA en mano_mount con la envolvente de varias posturas de los dedos.
@@ -13,5 +13,5 @@ Uso en el modo autónomo (config.py): AUTONOMO_TAREA_PLANIFICADOR = "curobo". cu
 tramo y el planificador del proyecto lo VERIFICA con todas sus comprobaciones (mallas de la mano
 con su postura, lo que lleva, el J4, las mesas...); si no lo acepta, o si cuRobo no está
 instalado, se usa el camino propio como siempre. Instalación: ./arrancar_nivel6.sh (si falta);
-pruebas: ./arrancar_nivel6.sh --probar o python diagnosticos/probar_curobo.py.
+pruebas: ./arrancar_nivel6.sh --probar o python herramientas_diagnostico/probar_curobo.py.
 """

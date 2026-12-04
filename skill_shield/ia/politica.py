@@ -1,5 +1,5 @@
 """
-Reproducción de una política entrenada (16-nov). La comparten [I] (Skill_Shield_Nivel_6.py), la
+Reproducción de una política entrenada. La comparten [I] (Skill_Shield_Nivel_6.py), la
 evaluación (evaluar.py) y la fase «Agarre IA» de la Tarea (siguiente paso). No importa torch: el
 modelo llega ya cargado en `red` (act.cargar_ia), con su función `predecir`.
 
@@ -90,7 +90,7 @@ class Politica:
             self.error = "no veo ningún objeto que coger cerca de la mano"
             return False
         if self.objeto is not None:
-            # marco de agarre (16-nov): la postura del brazo AHORA, al arrancar, es la referencia
+            # marco de agarre: la postura del brazo AHORA, al arrancar, es la referencia
             # (al entrenar, el primer fotograma del episodio); su giro se calcula una vez
             q0 = crudo_de_obs(self.receta, obs, None)["q_brazo"][0]
             self.objeto = con_q_ref(self.objeto, q0 if len(q0) == 6 else None)

@@ -1,4 +1,4 @@
-"""(30-nov) Cápsulas de colisión ajustadas a las mallas del gemelo (skill_shield/teleop_fr5/capsulas_mallas.py) y la
+"""Cápsulas de colisión ajustadas a las mallas del gemelo (skill_shield/teleop_fr5/capsulas_mallas.py) y la
 postura de reposo. Sin hardware ni MuJoCo (las mallas se leen del MJCF con numpy).
 
 · El archivo de caché del repo (fairino_mjcf_capsulas.json) es el del MJCF de ahora: si alguien cambia el MJCF o las

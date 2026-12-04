@@ -1,4 +1,4 @@
-"""(1-dic) Revisión: lo que usaba la mano «envolvente» del parche de las cápsulas donde hacía falta la mano de verdad,
+"""Revisión: lo que usaba la mano «envolvente» del parche de las cápsulas donde hacía falta la mano de verdad,
 coger herramientas de forma conocida (YOLO o catálogo) y la frenada del servo (esta, en test_fr5_servo.py).
 
 · Afinar: con la calibración REAL de la cámara de cabeza, encima de la pelota el robot no se la tapa (con la

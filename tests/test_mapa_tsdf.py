@@ -1,5 +1,5 @@
 """
-(17-nov) Mapa con fusión TSDF, distancia máxima y mesas como planos, con una escena sintética como
+Mapa con fusión TSDF, distancia máxima y mesas como planos, con una escena sintética como
 la del laboratorio: la cámara de cabeza con su calibración real, una cajonera (tapa a z = 0,07 m),
 una pared a ~2,7 m, ruido del estéreo que crece con la distancia y píxeles «voladores» en los bordes
 (los que dibujaban la rampa). Sin cámara ni robot:
@@ -120,7 +120,7 @@ def test_las_mesas_salen_como_planos_y_se_publican():
     assert dentro_poligono(poli, np.array([[0.35, -0.95]]))[0]
     v = desempaquetar_visto(empaquetar_visto(m, 1008.0))
     assert v["superficies"] and abs(v["superficies"][0][0] - z) < 1e-3
-    # encima de la tapa, nada (la TSDF promedia el ruido; 18-nov: ya no se borra a mano lo de encima)
+    # encima de la tapa, nada (la TSDF promedia el ruido; ya no se borra a mano lo de encima)
     O = m._centros[(m.estado(1008.0) == OCUPADO).reshape(-1)]
     en = dentro_poligono(poli, O[:, :2])
     assert not np.any(en & (O[:, 2] > z + 0.03))
@@ -151,7 +151,7 @@ def test_gpu_igual_que_numpy():
 
 
 def test_la_mesa_debajo_y_alrededor_de_la_pelota_no_desaparece():
-    """(17-nov) Con las MISMAS exclusiones que el modo autónomo (la caja de la pelota elegida, sus cajas
+    """Con las MISMAS exclusiones que el modo autónomo (la caja de la pelota elegida, sus cajas
     de halo y los píxeles del halo), la tapa de la cajonera debajo y alrededor de la pelota sigue en el
     mapa (antes quedaba un agujero justo donde hay que cogerla)."""
     import time as _t
@@ -193,7 +193,6 @@ def test_la_mesa_debajo_y_alrededor_de_la_pelota_no_desaparece():
     print(f"\ndebajo de la pelota: {debajo.sum()} cubos de mesa · alrededor: {anillo.sum()}")
     assert debajo.sum() >= 2, f"debajo de la pelota solo {debajo.sum()} cubos de mesa"
     # el anillo alrededor: casi completo (lo que tapa la pelota a la cámara puede faltar, pero no un agujero)
-    from skill_shield.autonomo.mapa import MapaOcupacion as _M
     total = sum(1 for x in np.arange(-0.10, 0.101, 0.02) for y in np.arange(-0.10, 0.101, 0.02)
                 if 0.04 <= np.hypot(x, y) < 0.10)
     assert anillo.sum() >= 0.6 * total, f"alrededor de la pelota solo {anillo.sum()}/{total} cubos de mesa"

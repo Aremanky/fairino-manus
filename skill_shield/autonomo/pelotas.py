@@ -1,5 +1,5 @@
 """
-Detección de PELOTAS con la cámara de cabeza (11-nov), sin marcadores: por color y con la
+Detección de PELOTAS con la cámara de cabeza, sin marcadores: por color y con la
 profundidad de la OAK-D.
 
 Por cada imagen (y su profundidad alineada):
@@ -30,7 +30,7 @@ from skill_shield.autonomo.autocalib import ConCorreccion
 
 ID_BASE = 100              # ids de las pelotas en la lista (las herramientas ArUco van del 20 al 49)
 DIAM_MIN, DIAM_MAX = 0.03, 0.20
-# (18-nov) La mediana de la profundidad dentro de 0,6·r cae, de media, a ρ ≈ 0,6/√2·r del centro del disco, donde
+# La mediana de la profundidad dentro de 0,6·r cae, de media, a ρ ≈ 0,6/√2·r del centro del disco, donde
 # la superficie de la esfera está r·(1 − √(1 − 0,18)) ≈ 0,095·r más lejos que su punto más cercano: sin
 # corregirlo, el centro salía ~3 mm más lejos (pelota de 7 cm)
 SESGO_MEDIANA = 1.0 - math.sqrt(1.0 - 0.18)
@@ -76,7 +76,7 @@ def profundidad_en(prof_mm, u, v, r):
 
 
 def relleno(m, c):
-    """(18-nov) Parte del contorno c que es de verdad del color (píxeles de la máscara m dentro de c / su área).
+    """Parte del contorno c que es de verdad del color (píxeles de la máscara m dentro de c / su área).
     Una pelota sale casi entera (≈1); un ARO (el anillo rojo de las tapas de las articulaciones del FR5) tiene el
     mismo contorno exterior redondo pero está hueco por dentro (≈0,2-0,4)."""
     x, y, w, h = cv2.boundingRect(c)
@@ -87,7 +87,7 @@ def relleno(m, c):
 
 
 def ajustar_circulo(pts, r_ref, tol_px=1.5, iteraciones=80, min_frac=0.45, rng=None):
-    """(18-nov) Círculo (u, v, r) que pasa por la mayor parte del contorno (RANSAC con 3 puntos + ajuste por
+    """Círculo (u, v, r) que pasa por la mayor parte del contorno (RANSAC con 3 puntos + ajuste por
     mínimos cuadrados de los que caen en él), o None. Con la pelota iluminada de lado, la máscara de color
     pierde la parte en sombra: el borde de ese lado NO es la silueta (es la línea de sombra, más curvada o más
     recta) y minEnclosingCircle, que se apoya en los extremos, ponía el centro desplazado hacia la luz. Así
@@ -125,7 +125,7 @@ def ajustar_circulo(pts, r_ref, tol_px=1.5, iteraciones=80, min_frac=0.45, rng=N
 
 
 def rayo(K, u, v, dist=None):
-    """(18-nov) Rayo (x/z, y/z, 1) del píxel (u, v), quitando la distorsión de la lente si se da."""
+    """Rayo (x/z, y/z, 1) del píxel (u, v), quitando la distorsión de la lente si se da."""
     if dist is not None and np.any(np.asarray(dist, float)):
         p = cv2.undistortPoints(np.array([[[float(u), float(v)]]], np.float64), np.asarray(K, float),
                                 np.asarray(dist, float).ravel())
@@ -135,7 +135,7 @@ def rayo(K, u, v, dist=None):
 
 def candidatas(img_bgr, prof_mm, K, cat, min_area=60, min_redondez=0.6, min_relleno=0.7, dist=None, ajuste=True):
     """[(entrada del catálogo, centro 3D en la cámara, diámetro m, (u, v, r_px))] de una imagen.
-    (18-nov) dist: distorsión de la lente (se quita al calcular el rayo). ajuste: centro con ajustar_circulo
+    dist: distorsión de la lente (se quita al calcular el rayo). ajuste: centro con ajustar_circulo
     (silueta) en vez del círculo mínimo."""
     hsv = cv2.cvtColor(cv2.GaussianBlur(img_bgr, (5, 5), 0), cv2.COLOR_BGR2HSV)
     f = 0.5 * (K[0, 0] + K[1, 1])
@@ -151,7 +151,7 @@ def candidatas(img_bgr, prof_mm, K, cat, min_area=60, min_redondez=0.6, min_rell
             if r < 3 or area / (math.pi * r * r) < min_redondez:
                 continue
             if min_relleno and relleno(m, c) < min_relleno:
-                continue                                        # (18-nov) hueco por dentro: un aro, no una pelota
+                continue                                        # hueco por dentro: un aro, no una pelota
             if ajuste:
                 h, w = m.shape[:2]
                 pc = c.reshape(-1, 2)
@@ -179,14 +179,14 @@ def candidatas(img_bgr, prof_mm, K, cat, min_area=60, min_redondez=0.6, min_rell
 def apoyo_bajo(prof_mm, K, T_mundo_cam, u, v, r_px, centro_cam, diam, rng=None,
                anillo=(1.6, 4.5), banda=(0.03, 0.02), tol=0.008, n_min=40, inclinacion_max_deg=6.0,
                mesa_m=None, mesa_tol=0.012):
-    """(17-nov) Altura (z del mundo) de la superficie en la que está APOYADA la pelota: plano casi
+    """Altura (z del mundo) de la superficie en la que está APOYADA la pelota: plano casi
     horizontal ajustado (RANSAC) a la profundidad de un anillo alrededor de la pelota en la imagen,
     a la altura de su parte de abajo (± banda). None si no hay bastante mesa a la vista (la tapa la
     mano, la pelota está en el aire…). Sirve igual para cualquier objeto apoyado (herramientas).
-    mesa_m (17-nov): además, HASTA DÓNDE llega la mesa: los píxeles de una ventana de ese radio (m)
+    mesa_m: además, HASTA DÓNDE llega la mesa: los píxeles de una ventana de ese radio (m)
     alrededor de la pelota que caen en el plano → su envolvente en planta. Devuelve entonces
     (z, [[x, y], …] vértices de la envolvente o None).
-    (23-nov) banda = (por debajo, por encima) de la parte de abajo de la pelota (antes ±6 cm) e inclinación máx. 6°
+    banda = (por debajo, por encima) de la parte de abajo de la pelota (antes ±6 cm) e inclinación máx. 6°
     (antes 15°): con la pelota sobre una caja encima de una cajonera (6 cm más abajo), el RANSAC cogía un plano
     INCLINADO entre la tapa de la caja y la cajonera y la «mesa» salía 3 cm por debajo de la tapa. Era lo que obligaba
     a tener la escena fija para coger bien la pelota."""
@@ -272,7 +272,7 @@ def _mesa_en_plano(prof_mm, K, T_mundo_cam, u, v, centro_cam, plano, radio_m, to
 
 
 def zona_propia(c, r, T_mundo_cam=None, res=0.02, k_ruido=0.02, k_trunc=0.02, banda=0.35, margen=0.0):
-    """(18-nov, tarde) Dónde pueden caer los cubos de la PROPIA pelota (centro c y radio r, en el mundo): una
+    """Dónde pueden caer los cubos de la PROPIA pelota (centro c y radio r, en el mundo): una
     cápsula a lo largo del rayo de la cámara → (a, b, radio). Es lo que se quita del mapa y del planificador.
       · radio = r + medio cubo en diagonal (√3/2 · res: un cubo que toca la pelota tiene su centro hasta ahí fuera
         de ella) + margen. De LADO no se quita nada más: lo que haya al lado de la pelota sigue contando;
@@ -317,8 +317,8 @@ class _Pista:
         self.id, self.e, self.p, self.diam = id_, e, p.copy(), diam
         self.n, self.t = 1, ahora
         self.hist = [p.copy()]
-        self.apoyos = []                     # (17-nov) alturas de la mesa medidas (las últimas)
-        self.mesa = None                     # (17-nov) envolvente en planta de la mesa (la última)
+        self.apoyos = []                     # alturas de la mesa medidas (las últimas)
+        self.mesa = None                     # envolvente en planta de la mesa (la última)
 
     def apoyo(self):
         return float(np.median(self.apoyos)) if len(self.apoyos) >= 3 else None
@@ -347,12 +347,12 @@ class DetectorPelotas(ConCorreccion):
         self.salto_m = float(salto_m)
         self.medir_apoyo = bool(g.get("AUTONOMO_PELOTAS_MEDIR_APOYO", True))
         self.mesa_m = float(g.get("AUTONOMO_PELOTAS_MESA_RADIO", 0.35))   # m alrededor donde se mide la mesa
-        # (23-nov) dónde se busca la mesa bajo la pelota: (por debajo, por encima) de su parte de abajo, e inclinación
+        # dónde se busca la mesa bajo la pelota: (por debajo, por encima) de su parte de abajo, e inclinación
         self.apoyo_banda = tuple(float(v) for v in (g.get("AUTONOMO_PELOTAS_APOYO_BANDA_M") or (0.03, 0.02)))
         self.apoyo_inc = float(g.get("AUTONOMO_PELOTAS_APOYO_INCLINACION_MAX_DEG", 6.0))
-        self.min_relleno = float(g.get("AUTONOMO_PELOTAS_RELLENO_MIN", 0.7))   # (18-nov) aros fuera
-        self.ajuste = bool(g.get("AUTONOMO_PELOTAS_AJUSTE_SILUETA", True))      # (18-nov) centro por la silueta
-        # (18-nov) lo que se quita del mapa alrededor de cada pelota: solo ella (zona_propia, + este margen EXTRA);
+        self.min_relleno = float(g.get("AUTONOMO_PELOTAS_RELLENO_MIN", 0.7))   # aros fuera
+        self.ajuste = bool(g.get("AUTONOMO_PELOTAS_AJUSTE_SILUETA", True))      # centro por la silueta
+        # lo que se quita del mapa alrededor de cada pelota: solo ella (zona_propia, + este margen EXTRA);
         # lo de alrededor cuenta
         self.margen_mapa = float(g.get("AUTONOMO_MAPA_MARGEN_PELOTA", 0.0))
         self.zona = params_zona(g)
@@ -380,7 +380,7 @@ class DetectorPelotas(ConCorreccion):
                 self.T_mundo_cam = cargar(self.ruta_calib)["T_mundo_cam"]
 
     def paso(self, img_bgr, K, prof_mm, ahora=None, dist=None):
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         self._recargar(time.monotonic())
         self.ultimas = candidatas(img_bgr, prof_mm, K, self.cat, min_relleno=self.min_relleno, dist=dist,
                                   ajuste=self.ajuste)
@@ -423,7 +423,7 @@ class DetectorPelotas(ConCorreccion):
         return T
 
     def lista(self, ahora=None):
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         vivas = sorted((s for s in self.pistas.values() if ahora - s.t <= self.olvido_s), key=lambda s: s.id)
         cuenta = {}
         for s in vivas:
@@ -450,7 +450,7 @@ class DetectorPelotas(ConCorreccion):
 
     def _zona_mundo(self, p, diam):
         """Lo que se quita del mapa por una pelota (centro p en la cámara): su zona_propia (cápsula a lo largo
-        del rayo) desde medio cubo por encima de su parte de abajo: la MESA de debajo no se quita (17-nov: antes
+        del rayo) desde medio cubo por encima de su parte de abajo: la MESA de debajo no se quita (antes
         quedaba un agujero en la mesa justo donde hay que cogerla). dict(a, b, r, z_min) para MapaOcupacion."""
         T = self.T_mundo_cam
         c = T[:3, :3] @ np.asarray(p, float) + T[:3, 3]
@@ -461,19 +461,19 @@ class DetectorPelotas(ConCorreccion):
     def caja_mundo(self, id_):
         """La zona de la pelota id_ (la elegida) que se quita del mapa, o None (ver _zona_mundo)."""
         s = self.pistas.get(id_) if id_ is not None else None
-        if s is None or self.T_mundo_cam is None or time.time() - s.t > self.olvido_s:
+        if s is None or self.T_mundo_cam is None or time.monotonic() - s.t > self.olvido_s:
             return None
         return self._zona_mundo(s.p, s.diam)
 
     def pixeles_halo(self, factor=None, extra_px=None, delante=None, detras=None):
-        """(12-nov) Píxeles de la profundidad que NO van al mapa: alrededor de cada pelota vista en
+        """Píxeles de la profundidad que NO van al mapa: alrededor de cada pelota vista en
         la última imagen (su círculo × factor) y desde un poco delante de ella hasta bastante
         detrás. En el borde de una pelota el estéreo mezcla la pelota con el fondo y salen puntos
         sueltos detrás y alrededor de ella: en el mapa la «envolvían» de cubos que no existen.
         [(u, v, radio px, z mínima m, z máxima m)].
-        (18-nov) Por defecto ya solo la pelota: su círculo × 1,1 y de 2 cm delante de su cara a 2 cm detrás de su
+        Por defecto ya solo la pelota: su círculo × 1,1 y de 2 cm delante de su cara a 2 cm detrás de su
         fondo (AUTONOMO_MAPA_HALO_PELOTA); antes ×1,4 y hasta 30 cm detrás, y se comía lo que hubiera junto a ella.
-        (18-nov, tarde) Más el ruido de la profundidad a esa distancia hacia los dos lados (la cara estimada se
+        Más el ruido de la profundidad a esa distancia hacia los dos lados (la cara estimada se
         desvía eso): solo cambia qué píxeles DENTRO de su círculo se quitan."""
         h = self.halo
         factor = h["factor"] if factor is None else factor
@@ -481,13 +481,13 @@ class DetectorPelotas(ConCorreccion):
         delante = h["delante"] if delante is None else delante
         detras = h["detras"] if detras is None else detras
         out = []
-        for e, p, diam, (u, v, r) in self.ultimas:
+        for _e, p, diam, (u, v, r) in self.ultimas:
             d = float(np.linalg.norm(p))
             z_sup = float(p[2]) * max(d - diam / 2.0, 0.05) / max(d, 1e-6)       # profundidad (Z) de su cara
-            # (18-nov, tarde) + el ruido de la profundidad a esa distancia: la cara estimada se desvía tanto como eso
+            # + el ruido de la profundidad a esa distancia: la cara estimada se desvía tanto como eso
             # y, con solo ±2 cm, a ~1 m los píxeles de la propia pelota se colaban en el mapa
             ruido = self.zona["k_ruido"] * d * d
-            # (17-nov) 7º: altura (mundo) por debajo de la cual NO se quita nada: la mesa en la que está apoyada
+            # 7º: altura (mundo) por debajo de la cual NO se quita nada: la mesa en la que está apoyada
             # (antes el halo se llevaba también la mesa de detrás de la pelota)
             z_min = None
             if self.T_mundo_cam is not None:
@@ -506,7 +506,7 @@ class DetectorPelotas(ConCorreccion):
         return [self._zona_mundo(p, diam) for e, p, diam, _ in self.ultimas]
 
     def dibujar(self, img):
-        for e, p, diam, (u, v, r) in self.ultimas:
+        for e, _p, diam, (u, v, r) in self.ultimas:
             c = tuple(int(255 * x) for x in reversed(e["color_gemelo"]))
             cv2.circle(img, (int(u), int(v)), int(r), c, 2)
             txt = f"{e['nombre']} {diam * 100:.0f} cm"

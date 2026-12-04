@@ -133,7 +133,7 @@ def poligono_a_mascara(poligono, h, w):
     return m
 
 
-# ───────────────────────────── (30-nov, tarde) ¿cada herramienta tiene su mango? ─────────────────────────────
+# ───────────────────────────── ¿cada herramienta tiene su mango? ─────────────────────────────
 
 def ids_sin_mango(cfg):
     """Ids de las clases de «sin_mango» de clases.yaml: herramientas que se cogen por el cuerpo y no llevan mango."""

@@ -1,5 +1,5 @@
 """
-Estado de la OrcaHand y de sus sensores táctiles para el modo autónomo (10-nov).
+Estado de la OrcaHand y de sus sensores táctiles para el modo autónomo.
 
 MonitorMano — SOLO LECTURA del bus de motores: abre el puerto serie de la mano y pregunta a
 cada servo su temperatura, su error de hardware y si tiene el par activado. No escribe nada
@@ -9,7 +9,7 @@ activan el par y el segundo además lleva la mano a la posición neutra.)
 Mientras el modo autónomo no mueva la mano, este monitor es el dueño del puerto. Cuando
 la mueva (paso 7) se sustituye por OrcaHardwareWrapper, que lee lo mismo con su candado.
 
-11-nov: también lee la POSTURA (posición actual de cada motor, registro 132, solo lectura) y
+también lee la POSTURA (posición actual de cada motor, registro 132, solo lectura) y
 la convierte en ángulos del simulador con TraductorMano —la conversión de la teleoperación al
 revés—, para que el gemelo ponga la muñeca de la Orca y los dedos como están de verdad y el
 mapa de obstáculos quite la mano real (antes salían cubos falsos sobre ella).
@@ -185,7 +185,7 @@ class MonitorMano:
         self._activo = False
         self._hilo = None
         self._fallos = 0
-        # postura (11-nov)
+        # postura
         if periodo_postura_s is None:
             periodo_postura_s = getattr(_cfg, "AUTONOMO_MANO_POSTURA_PERIODO_S", 0.1)
         self.periodo_postura_s = float(periodo_postura_s) if periodo_postura_s else None   # None/0 = no leer
@@ -209,7 +209,7 @@ class MonitorMano:
     def estado(self):
         with self._lock:
             e = dict(self._estado)
-            fresca = self._postura is not None and time.time() - self._t_postura < 1.0
+            fresca = self._postura is not None and time.monotonic() - self._t_postura < 1.0
             e["postura"] = fresca
             if self.periodo_postura_s and e.get("estado") in ("ok", "aviso"):
                 nota = ("postura en el gemelo" if fresca
@@ -220,7 +220,7 @@ class MonitorMano:
     def postura(self, max_edad_s=1.0):
         """{joint de orca_core: rad (sim)} leído hace menos de max_edad_s, o None."""
         with self._lock:
-            if self._postura is None or time.time() - self._t_postura > max_edad_s:
+            if self._postura is None or time.monotonic() - self._t_postura > max_edad_s:
                 return None
             return dict(self._postura)
 
@@ -292,7 +292,7 @@ class MonitorMano:
             if q is None:
                 self._aviso_postura = f"incompleta ({len(pasos)}/{len(ids)} motores)"
             else:
-                self._postura, self._t_postura, self._aviso_postura = q, time.time(), None
+                self._postura, self._t_postura, self._aviso_postura = q, time.monotonic(), None
 
     def _leer_motores(self):
         temps, err_hw, par, mudos = [], [], 0, []
@@ -342,7 +342,7 @@ def estado_tactil(tactil):
             fz = abs(float(v[2])) if v is not None and len(v) >= 3 else None
             dedos.append(dict(dedo=NOMBRE_DEDO[d], fz=round(fz, 2) if fz is not None else None))
         return dict(estado="ok", texto=f"recibiendo · {tactil.hz:.0f} Hz", hz=round(tactil.hz, 1), dedos=dedos)
-    texto = {"sin_core": "falta orca_core_touch", "sin_sensor": "sin sensores (¿USB de los táctiles?)",
+    texto = {"sin_core": "falta el orca_core de los táctiles (orca_core-main)", "sin_sensor": "sin sensores (¿USB de los táctiles?)",
              "error": tactil.msg or "error", "arrancando": "arrancando el puente…"}.get(tactil.estado,
                                                                                     tactil.estado)
     if tactil.estado == "ok":

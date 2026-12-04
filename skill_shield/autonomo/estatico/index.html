@@ -340,6 +340,7 @@ footer b{color:var(--azul)}
         <div class="progreso" id="tareaProg"><i id="tareaBarra"></i></div>
         <div class="tarea-botones">
           <button class="b prim" type="button" id="tPlan">Planificar</button>
+          <button class="b" type="button" id="tProbar" title="Coger la herramienta elegida, levantarla 10 cm y dejarla donde estaba (sin marcadores). Luego, «Ejecutar».">Probar agarre</button>
           <button class="b prim" type="button" id="tEjec">Ejecutar</button>
           <button class="b" type="button" id="tVolver">Volver al inicio</button>
           <button class="b peligro" type="button" id="tCanc">Cancelar</button>
@@ -618,6 +619,8 @@ function pintarHerramientas(hd, vivo){
       sub = (h.estable ? "estable" : "buscando…") + ` · a ${h.distancia_m.toFixed(2)} m` +
             (h.T_mundo ? ` · ${xyz}` : " · sin calibrar") + (h.estereo ? "" : " · sin estéreo") +
             (h.diametro_m ? ` · Ø ${(h.diametro_m*100).toFixed(1)} cm` : "") +
+            (h.distancia_palma_m != null ? ` · palma a ${(h.distancia_palma_m*100).toFixed(1)} cm` : "") +
+            (h.radio_mango_m ? ` · mango Ø ${(h.radio_mango_m*200).toFixed(1)} cm` + (h.de_pie ? " (de pie)" : "") : "") +
             (h.fuente === "yolo" ? ` · YOLO ${Math.round(100*h.confianza)} %` + (h.con_mango ? "" : " · sin mango") : "");
     }
     el.querySelector("span").textContent = sub;
@@ -761,6 +764,7 @@ function pintarTarea(t, vivo){
   $("tareaProg").classList.toggle("hecho", !!(on && t.estado === "terminada"));
   const p = (on && t.puede) || {};
   $("tPlan").disabled = !autorizado || !p.planificar;
+  $("tProbar").disabled = !autorizado || !p.planificar;
   $("tEjec").disabled = !autorizado || !p.ejecutar;
   $("tVolver").disabled = !autorizado || !p.volver;
   $("tCanc").disabled = !autorizado || !p.cancelar;
@@ -771,6 +775,7 @@ async function ordenTarea(accion){
   refrescar();
 }
 $("tPlan").addEventListener("click", () => ordenTarea("planificar"));
+$("tProbar").addEventListener("click", () => ordenTarea("probar_agarre"));
 $("tCanc").addEventListener("click", () => ordenTarea("cancelar"));
 $("tEjec").addEventListener("click", async () => {
   const t = E.tarea || {};

@@ -8,7 +8,6 @@ __pycache__/
 *.so
 
 */__pycache__/
-*/__init__.py
 MUJOCO_LOG.TXT
 .streamlit/secrets.toml
 MANUS_Core_3.2.1_SDK_Linux/MANUS Core Dashboard (Linux build)/
@@ -241,12 +240,9 @@ __marimo__/
 # autocorrección de la calibración con el brazo (la genera el modo autónomo)
 *.correccion.json
 
-diagnosticos/*.npz
-# (18-nov) registro de intentos y medidas de la pelota (se mandan aparte, no van al repo)
-diagnosticos/intentos.jsonl
-diagnosticos/medidas_pelota/
-diagnosticos/hoja_medir_pelota.png
-diagnosticos/estorbo_*.png
+# diagnosticos/ es SOLO lo que genera el programa (registro de intentos, planes guardados, caja negra, medidas):
+# no va al repo. Los scripts que lo leen están en herramientas_diagnostico/.
+/diagnosticos/
 
 # Resultados que genera cada puesto al calibrar / verificar
 *_verificacion.json

@@ -1,5 +1,5 @@
 """
-Brazo FANTASMA en el visor de MuJoCo (9-nov).
+Brazo FANTASMA en el visor de MuJoCo.
 
 Con el gemelo digital enseñando la pose REAL del FR5, hace falta ver también a dónde se le
 está mandando ir. Esto dibuja, en visor.user_scn (solo visual: no toca la física):
@@ -35,7 +35,7 @@ class FantasmaBrazo:
         self.rgba_real = np.asarray(rgba_real, dtype=np.float32)
         self.radio = float(radio)
         self._base = None          # primer geom de user_scn que es nuestro
-        self._conectar = getattr(mujoco, "mjv_connector", None) or getattr(mujoco, "mjv_makeConnector")
+        self._conectar = getattr(mujoco, "mjv_connector", None) or mujoco.mjv_makeConnector
 
     # ── cinemática ──
     def puntos(self, q_rad, qpos_resto=None):

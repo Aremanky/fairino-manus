@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-¿Dónde está DE VERDAD el punto de pinza de la OrcaHand? (23-nov) — método de los 4 puntos del TCP, sin cámara.
+¿Dónde está DE VERDAD el punto de pinza de la OrcaHand? — método de los 4 puntos del TCP, sin cámara.
 
 Por qué: la mano del gemelo (mano_mount en fairino_mjcf.xml) no está montada como la real. En las dos calibraciones
 cámara→robot, el tablero pegado a la palma sale girado ~50° alrededor del eje de la brida respecto a la palma del
@@ -11,7 +11,7 @@ del modelo. No mueve el robot ni usa cámaras: solo hace cuentas con las poses q
 Cómo medir (10-15 min):
   1. Fija la pelota de verdad para que no ruede (sobre un vaso o un rollo de cinta), al alcance del brazo.
   2. Pon la mano en la pinza de CONTACTO para esa pelota (la misma que usa la tarea):
-        python diagnosticos/medir_punto_pinza.py --mano --diametro 0.070      (Ctrl+C la suelta)
+        python calibraciones/medir_punto_pinza.py --mano --diametro 0.070      (Ctrl+C la suelta)
      (necesita el puerto de la mano libre: cierra antes el modo autónomo y la teleoperación).
   3. Mueve el brazo (arrastre en la WebApp, o la ventana de sliders) hasta que la pelota quede ENTRE las yemas de
      pulgar e índice, centrada y tocándolas sin empujarla. Apunta los 6 ángulos de la controladora (los de la
@@ -19,7 +19,7 @@ Cómo medir (10-15 min):
   4. Repite desde 4-6 orientaciones de la mano MUY distintas (J6 ±40°, muñeca más o menos inclinada…) SIN mover la
      pelota. Cuanto más distintas, mejor sale.
   5. Pega las poses en un archivo (una por línea, con punto decimal; vale «pose3: 120.0, -43.0, …  # nota») y:
-        python diagnosticos/medir_punto_pinza.py poses_pinza.txt --diametro 0.070
+        python calibraciones/medir_punto_pinza.py poses_pinza.txt --diametro 0.070
 
 El brazo no se mueve solo: lo mueves tú. Sale: el punto de pinza real en la brida, cuánto se aleja del modelo, el
 giro de la mano que lo explica y la línea de <body name="mano_mount" …> para fairino_mjcf.xml con ese giro. Tras

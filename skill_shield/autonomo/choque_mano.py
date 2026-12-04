@@ -282,7 +282,7 @@ JOINTS_MANO = ("right_wrist", "right_p-abd", "right_p-mcp", "right_p-pip", "righ
 @functools.lru_cache(maxsize=16)
 def nube_mano(ruta_xml, postura=(), paso=0.006, semilla=0):
     """La mano (subárbol de mano_mount) en el marco de wrist3_Link con los dedos en una POSTURA
-    (12-nov): postura = ((índice de ctrl 0..16, rad), …); lo que no se indica, a 0. Los puntos
+: postura = ((índice de ctrl 0..16, rad), …); lo que no se indica, a 0. Los puntos
     salen en el mismo orden de geoms que nubes_mjcf()["mano"] (con postura vacía son los mismos)."""
     angulos = {JOINTS_MANO[int(k)]: float(v) for k, v in postura}
     base = os.path.dirname(os.path.abspath(ruta_xml))
@@ -335,7 +335,7 @@ def nube_mano(ruta_xml, postura=(), paso=0.006, semilla=0):
     return reducir(np.vstack(P), paso) if P else np.zeros((0, 3))
 
 
-# Las yemas de los dedos (13-nov, agarre en pinza): el último cuerpo de cada dedo.
+# Las yemas de los dedos (agarre en pinza): el último cuerpo de cada dedo.
 CUERPOS_YEMA = {"pulgar": "right_T-DP", "indice": "right_I-FingerTipAssembly",
                 "medio": "right_M-FingerTipAssembly_34afb748"}
 
@@ -490,7 +490,7 @@ class ChoqueManoBrazo:
                 cosas.append("suelo")
         return cosas
 
-    # ── (1-dic) lo que lleva la mano (una herramienta cogida) ──
+    # ── lo que lleva la mano (una herramienta cogida) ──
     @property
     def carga(self):
         return self._objetos.get("carga")
@@ -572,7 +572,7 @@ class ChoqueManoBrazo:
                 self.exigido[(objeto, cosa)] = min(max(d0 - self.acercar_max, minimo), objetivo)
         return self
 
-    # ── (17-nov) comprobación EN LOTE (mapas de distancias de cada eslabón; GPU si hay) ──
+    # ── comprobación EN LOTE (mapas de distancias de cada eslabón; GPU si hay) ──
     def _rejillas(self):
         """{cosa: (marco o None, MapaDistancias)} de cada eslabón (en su marco) y del soporte (mundo).
         Se hacen una vez (~1 s, al precalentar); 5 mm los eslabones (la mano va siempre a pocos cm del
@@ -708,7 +708,7 @@ def desde_config(cadena, cfg, T_brida_tablero=None, entorno=None):
 
 
 def desde_config_tarea(cadena, cfg, entorno=None):
-    """(18-nov) El comprobador de la TAREA autónoma, con huecos FIJOS (no los de la calibración).
+    """El comprobador de la TAREA autónoma, con huecos FIJOS (no los de la calibración).
 
     En la calibración tiene sentido que ningún hueco se cierre respecto a la postura de inicio (el
     tablero va pegado a la mano y hay cables que no están en el gemelo). En la tarea, eso hacía que

@@ -1,5 +1,5 @@
 """
-Límites HUMANOS de hombro y codo + retargeting fiel al ARCTOS (6-oct).
+Límites HUMANOS de hombro y codo + retargeting fiel al ARCTOS.
 
 Tres problemas vistos en la grabación del 6-oct y cómo se atacan aquí:
 
@@ -35,32 +35,29 @@ import math
 import mujoco
 import numpy as np
 
-from config import *
+import config as _config
+from config import ARM_IMITACION, ARM_Z_MINIMA, HUMANO_MUNECA_PALMA, LIMITES_CTRL_BRAZO
 
-from skill_shield.brazo.ik_codo_muneca import (   # 7-oct: espacio de trabajo (puntos 1 y 3)
+from skill_shield.brazo.ik_codo_muneca import (   # espacio de trabajo (puntos 1 y 3)
     CODO_Z_MIN as _CODO_Z_MIN_OBJ, REUBICAR_OBJETIVOS, reubicar_direccion, reubicar_palma,
 )
-from skill_shield.brazo import base_brazo         # 27-oct: base inclinada (soporte de hombros)
+from skill_shield.brazo import base_brazo         # base inclinada (soporte de hombros)
 
 # ── Valores por defecto (se pueden sobrescribir en config.py) ────────────────
-_DEF = {
-    "LIMITES_HUMANOS":     True,
-    "HOMBRO_AZ_MIN":       -45.0,   # ° cruzando por delante del pecho (aducción horizontal)
-    "HOMBRO_AZ_MAX":       130.0,   # ° abriendo hacia atrás con el brazo alto (abd. horizontal)
-    "HOMBRO_EXT_ELEV":      55.0,   # ° de elevación por debajo de la cual se permite ir hacia atrás (extensión)
-    "HOMBRO_AZ_LIBRE_ELEV": 20.0,   # ° con el brazo casi colgando el azimut es ruido: no se limita
-    "CODO_FLEX_MAX":       145.0,   # ° flexión máxima del codo humano
-    "HUMERO_ROT_EXT":       95.0,   # ° rotación externa máx. (antebrazo hacia fuera)
-    "HUMERO_ROT_INT":      110.0,   # ° rotación interna máx. (antebrazo cruzando / a la espalda)
-    "CODO_Z_MIN":           0.12,   # m: altura mínima del codo del robot (suelo + grosor del eslabón)
-    "Q1_MARGEN":            0.35,   # rad de margen en joint1 sobre el rango de azimut humano
-    "Q2_MIN":              -0.5,    # rad: hombro un poco hacia atrás (cerca de la vertical)
-    "RETARGET_FIEL":        True,   # distancia de la palma por ley del coseno (punto 2)
-    "CODO_ESPEJO_ERROR":    0.06,   # m: si el codo del robot está más lejos que esto, probar el otro lado
-    "CODO_ESPEJO_MEJORA":   0.7,    # el otro lado se acepta si deja el coste por debajo del 70 %
-}
-for _k, _v in _DEF.items():
-    globals().setdefault(_k, _v)
+LIMITES_HUMANOS = getattr(_config, "LIMITES_HUMANOS", True)
+HOMBRO_AZ_MIN = getattr(_config, "HOMBRO_AZ_MIN", -45.0)   # ° cruzando por delante del pecho (aducción horizontal)
+HOMBRO_AZ_MAX = getattr(_config, "HOMBRO_AZ_MAX", 130.0)   # ° abriendo hacia atrás con el brazo alto (abd. horizontal)
+HOMBRO_EXT_ELEV = getattr(_config, "HOMBRO_EXT_ELEV", 55.0)   # ° de elevación por debajo de la cual se permite ir hacia atrás (extensión)
+HOMBRO_AZ_LIBRE_ELEV = getattr(_config, "HOMBRO_AZ_LIBRE_ELEV", 20.0)   # ° con el brazo casi colgando el azimut es ruido: no se limita
+CODO_FLEX_MAX = getattr(_config, "CODO_FLEX_MAX", 145.0)   # ° flexión máxima del codo humano
+HUMERO_ROT_EXT = getattr(_config, "HUMERO_ROT_EXT", 95.0)   # ° rotación externa máx. (antebrazo hacia fuera)
+HUMERO_ROT_INT = getattr(_config, "HUMERO_ROT_INT", 110.0)   # ° rotación interna máx. (antebrazo cruzando / a la espalda)
+CODO_Z_MIN = getattr(_config, "CODO_Z_MIN", 0.12)   # m: altura mínima del codo del robot (suelo + grosor del eslabón)
+Q1_MARGEN = getattr(_config, "Q1_MARGEN", 0.35)   # rad de margen en joint1 sobre el rango de azimut humano
+Q2_MIN = getattr(_config, "Q2_MIN", -0.5)   # rad: hombro un poco hacia atrás (cerca de la vertical)
+RETARGET_FIEL = getattr(_config, "RETARGET_FIEL", True)   # distancia de la palma por ley del coseno (punto 2)
+CODO_ESPEJO_ERROR = getattr(_config, "CODO_ESPEJO_ERROR", 0.06)   # m: si el codo del robot está más lejos que esto, probar el otro lado
+CODO_ESPEJO_MEJORA = getattr(_config, "CODO_ESPEJO_MEJORA", 0.7)   # el otro lado se acepta si deja el coste por debajo del 70 %
 
 
 def _u(v):
@@ -264,7 +261,7 @@ def completar_hib(modelo, datos, hib, verbose=True):
     # exactamente los valores de antes).
     e_min = math.acos(float(np.clip((z_h - CODO_Z_MIN) / max(L1p, 1e-6), -1.0, 1.0)))
     if base_brazo.BASE_INCLINADA:
-        # 27-oct: base inclinada → joint1/joint2 no son "azimut/elevación". Sus límites salen
+        # base inclinada → joint1/joint2 no son "azimut/elevación". Sus límites salen
         # de recorrer con el mapeo exacto todo el rango humano (elevación desde la del codo
         # a CODO_Z_MIN hasta el brazo arriba y, en cada una, el azimut de rango_azimut) +
         # márgenes.
@@ -338,7 +335,7 @@ def objetivos_codo_palma_fiel(datos, d_b, d_a, hib, longitudes_humano):
     hombro = np.array(datos.xanchor[hib["j_hombro"]])
     v = dist * (hib["ejes"] @ dir_palma)
     d_codo = hib["ejes"] @ d_b
-    if REUBICAR_OBJETIVOS:          # 7-oct: comprimir abajo + horizontal estable
+    if REUBICAR_OBJETIVOS:          # comprimir abajo + horizontal estable
         v, h_ref, w = reubicar_palma(datos, hib, hombro, v)
         d_codo, _ = reubicar_direccion(d_codo, L1, float(hombro[2]), _CODO_Z_MIN_OBJ, h_ref, w)
     palma = hombro + v

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Soporte nuevo del FR5: columna con cabezal en T y dos "hombros" a 45° (27-oct)
+Soporte nuevo del FR5: columna con cabezal en T y dos "hombros" a 45°
 ==============================================================================
     python fairino_description/mjcf/decoracion/crear_soporte_hombros.py
 
@@ -60,14 +60,14 @@ MEDIDAS = dict(
     tal_r          = 0.0045,
     gusset_esp     = 0.006,   # chapas triangulares de los lados de cada ala
     hombro_grados  = 45.0,    # inclinación de las placas de los hombros
-    giro_base_grados = 0.0,   # 9-nov: giro de la base del FR5 sobre la placa (eje de joint1), como
-                              # está atornillada de verdad; medirlo con diagnosticos/ajustar_gemelo.py
+    giro_base_grados = 0.0,   # giro de la base del FR5 sobre la placa (eje de joint1), como
+                              # está atornillada de verdad; medirlo con calibraciones/ajustar_gemelo.py
     disco          = (0.085, 0.006),   # adaptador entre placa y base del FR5 (radio, espesor)
 )
 
 # Colocación de la base: HOMBRO_MUNDO y BASE_A_HOMBRO son las del DISEÑO del soporte (con el
 # d1 = 155 mm del modelo antiguo). NO cambiar: fijan dónde está la base (atornillada en la placa).
-# 5-nov: el d1 REAL del FR5 v6 es D1_FR5 = 152 mm (está en fairino_mjcf.xml, upperarm_Link);
+# el d1 REAL del FR5 v6 es D1_FR5 = 152 mm (está en fairino_mjcf.xml, upperarm_Link);
 # con la base en el mismo sitio, el hombro real queda 3 mm más cerca de ella.
 HOMBRO_MUNDO = (0.0, 0.0, 0.155)
 BASE_A_HOMBRO = 0.155
@@ -136,7 +136,7 @@ def geometria(M=MEDIDAS):
     # ATRÁS, la dirección que el brazo humano casi no usa.
     x = (0.0, 1.0, 0.0)
     y = (n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0])
-    # 9-nov: base girada sobre la placa (alrededor de n = eje de joint1): x' = x·cos + y·sin
+    # base girada sobre la placa (alrededor de n = eje de joint1): x' = x·cos + y·sin
     g = math.radians(M.get("giro_base_grados", 0.0))
     if g:
         x, y = (tuple(math.cos(g) * x[i] + math.sin(g) * y[i] for i in range(3)),

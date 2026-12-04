@@ -1,5 +1,5 @@
 """
-(23-nov) Límite del J4 del modo «Gemelo con sliders» (skill_shield/interfaz/limite_j4.py):
+Límite del J4 del modo «Gemelo con sliders» (skill_shield/interfaz/limite_j4.py):
 
     python -m pytest tests/test_limite_j4.py -q
 

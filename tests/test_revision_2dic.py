@@ -1,5 +1,5 @@
 """
-(2-dic) Vídeo HD en la web y los dos fallos de planificar que salían en la sala, sin robot ni cámaras:
+Vídeo HD en la web y los dos fallos de planificar que salían en la sala, sin robot ni cámaras:
 
     python -m pytest tests/test_revision_2dic.py -q
 
@@ -88,8 +88,8 @@ def _orden(ctx, g=GA, raiz="."):
     t = TA.Tarea(g, raiz, None, simulacro=True, fabrica_planificador=_PlanFalso)
     q = np.radians([93.0, -17.0, 53.0, 43.0, 105.0, 25.0])
     t.orden({"tarea": dict(accion="planificar", id="p1")}, lambda: dict(ctx, q_real=q))
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 10:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 10:
         time.sleep(0.02)
         t.paso(0.0, q, False)
     return t

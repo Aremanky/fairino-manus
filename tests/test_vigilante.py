@@ -1,5 +1,5 @@
 """
-(18-nov) Vigilante de los procesos del modo autónomo: si la cámara, la web o el gemelo se caen o se cuelgan,
+Vigilante de los procesos del modo autónomo: si la cámara, la web o el gemelo se caen o se cuelgan,
 se reinician solos; la web reiniciada reconoce las sesiones abiertas y no borra el mapa.
 
     python -m pytest tests/test_vigilante.py -q
@@ -22,15 +22,18 @@ def _hijo(codigo):
 
 def _latido(ruta, cada=0.05, durante=60):
     """Proceso que da señales de vida (toca un archivo) durante 'durante' s."""
-    return _hijo(f"import time,pathlib\np=pathlib.Path({str(ruta)!r})\nt=time.time()\n"
-                 f"while time.time()-t<{durante}:\n    p.write_text(str(time.time()))\n    time.sleep({cada})")
+    # se escribe en otro archivo y se renombra: el vigilante nunca lee el archivo a medio escribir (vacío)
+    return _hijo(f"import os,time,pathlib\np=pathlib.Path({str(ruta)!r})\nq=p.with_suffix('.tmp')\n"
+                 f"t=time.monotonic()\nwhile time.monotonic()-t<{durante}:\n"
+                 f"    q.write_text(str(time.monotonic())); os.replace(q, p)\n    time.sleep({cada})")
 
 
 def _senal(ruta):
+    """La última señal que escribió el hijo: su time.monotonic() (el mismo reloj en todos los procesos)."""
     def f():
         try:
-            return os.path.getmtime(ruta)
-        except OSError:
+            return float(open(ruta).read())
+        except (OSError, ValueError):
             return None
     return f
 
@@ -58,8 +61,9 @@ def test_si_se_cae_se_reinicia(tmp_path):
 def test_si_se_cuelga_se_cierra_y_se_relanza(tmp_path):
     ruta = tmp_path / "latido"
     # da señales 1 s y luego se queda vivo pero callado (colgado)
-    cmd = _hijo(f"import time,pathlib\np=pathlib.Path({str(ruta)!r})\nt=time.time()\n"
-                "while time.time()-t<1.0:\n    p.write_text('x'); time.sleep(0.05)\ntime.sleep(60)")
+    cmd = _hijo(f"import os,time,pathlib\np=pathlib.Path({str(ruta)!r})\nq=p.with_suffix('.tmp')\nt=time.monotonic()\n"
+                "while time.monotonic()-t<1.0:\n    q.write_text(str(time.monotonic())); os.replace(q, p); time.sleep(0.05)\n"
+                "time.sleep(60)")
     v = Vigilado("prueba", cmd, str(tmp_path), senal=_senal(ruta), **RAPIDO)
     vg = Vigilante([v], cada=0.05).arrancar()
     try:
@@ -150,7 +154,7 @@ def test_web_reiniciada_no_borra_el_mapa():
             self.m = None
 
         def leer(self):
-            return json.dumps(self.m).encode(), time.time()
+            return json.dumps(self.m).encode(), time.monotonic()
     borrados = []
     cm = ConstructorMapa.__new__(ConstructorMapa)       # solo la parte de los mandos
     cm.canal_mando, cm._borrado_visto, cm._fijo_vistos = Mando(), None, {}

@@ -1,5 +1,5 @@
 """
-Teleoperación del FAIRINO FR5 con dos OAK-D (muñeca + codo) — versión 2 (27-oct).
+Teleoperación del FAIRINO FR5 con dos OAK-D (muñeca + codo) — versión 2.
 
 Módulos (todos en numpy puro, sin MuJoCo, para poder probarlos sin la sala):
 

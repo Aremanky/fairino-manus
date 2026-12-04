@@ -5,7 +5,6 @@ SDK de FAIRINO falso que apunta cada llamada.
     python -m pytest tests/test_fr5_servo.py -q          # o simplemente:  python tests/test_fr5_servo.py
 """
 import json
-import math
 import os
 import sys
 import tempfile
@@ -82,7 +81,7 @@ def test_paso_limitado_no_se_pasa():
 
 
 def test_paso_limitado_frena_sin_clavarse():
-    """(1-dic) El objetivo se para de golpe 0,3° delante yendo a 60 °/s: antes el paso que lo cruzaba se clavaba en
+    """El objetivo se para de golpe 0,3° delante yendo a 60 °/s: antes el paso que lo cruzaba se clavaba en
     él (de 60 °/s a 0 en un ciclo: 7500 °/s²). Ahora frena con a_freno, se pasa lo justo y vuelve."""
     dt, vmax, amax, af = 0.008, 60.0, 300.0, 900.0
     q, v = np.zeros(6), np.zeros(6)
@@ -107,7 +106,7 @@ def test_paso_limitado_frena_sin_clavarse():
 
 
 def test_watchdog_frena_sin_clavarse():
-    """(1-dic) Moviéndose y el programa deja de publicar: se para FRENANDO (≤ FR5_ACEL_FRENADA_DEG_S2), no en seco, y
+    """Moviéndose y el programa deja de publicar: se para FRENANDO (≤ FR5_ACEL_FRENADA_DEG_S2), no en seco, y
     luego mantiene la pose."""
     fr5, log = _servo(FR5_WATCHDOG_S=0.05, FR5_ACEL_FRENADA_DEG_S2=900.0)
     assert fr5.iniciar()

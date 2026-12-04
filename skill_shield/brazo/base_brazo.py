@@ -1,5 +1,5 @@
 """
-Orientación de la BASE del brazo y mapeo ángulos humanos → joint1..3 (27-oct).
+Orientación de la BASE del brazo y mapeo ángulos humanos → joint1..3.
 
 Con la peana el FR5 estaba VERTICAL y el mapeo era lineal (tabla ARM_IMITACION de
 config.py): joint1 = π/2 − azimut, joint2 = π/2 − elevación, joint3 = −codo.
@@ -27,7 +27,9 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
-from config import *
+from config import (
+    RUTA_XML
+)
 
 FUERA = np.array([-1.0, 0.0, 0.0])
 ARRIBA = np.array([0.0, 0.0, 1.0])

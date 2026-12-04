@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Calibración cámara de cabeza → robot (paso 4 de la hoja de ruta, 10-nov)
+Calibración cámara de cabeza → robot (paso 4 de la hoja de ruta)
 =========================================================================
 Tablero ChArUco en la brida/mano + cámara de cabeza fija en el soporte («ojo fuera de la mano»).
 Resultado: calibraciones/datos/camara_robot.json con T_mundo_cam (marco del MJCF, el del gemelo y la IK).
@@ -15,22 +15,22 @@ Uso (cierra antes el modo autónomo / la teleoperación: la cámara y el robot t
                                                                     #   elige las posturas, las recorre y calibra
   python calibraciones/calibrar_camara_robot.py --repetir           # repite las posturas guardadas y recalibra
   python calibraciones/calibrar_camara_robot.py --verificar         # va a unas pocas posturas y comprueba el error
-  python calibraciones/calibrar_camara_robot.py --verificar --sin   # (19-nov) igual pero SIN PEDAL: entra por la postura
+  python calibraciones/calibrar_camara_robot.py --verificar --sin   # igual pero SIN PEDAL: entra por la postura
                                                                     #   guardada más cercana y va sola a ~4 posturas
   python calibraciones/calibrar_camara_robot.py --verificar --aqui  # comprueba en la postura actual, sin moverlo
-  python calibraciones/calibrar_camara_robot.py --manual --sliders  # (20-nov) MANUAL CON SLIDERS: mueves el robot con la
+  python calibraciones/calibrar_camara_robot.py --manual --sliders  # MANUAL CON SLIDERS: mueves el robot con la
                                                                     #   ventana de sliders (ARMAR + pedal P mantenido);
                                                                     #   cada movimiento se comprueba antes (soporte, mesa…).
                                                                     #   + --sin: sin pedal, basta con ARMAR los sliders
   python calibraciones/calibrar_camara_robot.py --manual            # MANUAL: mueves tú el robot (arrastre en la
                                                                     #   WebApp) y pulsas ESPACIO en cada postura
   python calibraciones/calibrar_camara_robot.py --recalcular        # recalcula con las muestras guardadas
-  python calibraciones/calibrar_camara_robot.py --auto --sin        # (17-nov) cualquier modo + --sin: SIN PEDAL, el robot se
+  python calibraciones/calibrar_camara_robot.py --auto --sin        # cualquier modo + --sin: SIN PEDAL, el robot se
                                                                     #   mueve solo (P = pausa/seguir, Q/Esc = parar y salir)
   python calibraciones/calibrar_camara_robot.py --girar-posturas 180  # la mano se ha vuelto a montar girada 180° en la
                                                                     #   brida: adapta UNA VEZ las posturas guardadas
                                                                     #   (J6 ± 180°) y el tablero de camara_robot.json
-  python calibraciones/calibrar_camara_robot.py --camara a --auto   # (19-nov) la CÁMARA A (OAK-D fija de la mesa): igual,
+  python calibraciones/calibrar_camara_robot.py --camara a --auto   # la CÁMARA A (OAK-D fija de la mesa): igual,
                                                                     #   con sus archivos (AUTONOMO_CAM_A_CALIB_ARCHIVO,
                                                                     #   _POSTURAS, _MUESTRAS); vale con cualquier modo
 
@@ -52,7 +52,7 @@ Calibración automática, por dentro:
   3. MEDIR (~3-5 min): las recorre, captura en cada una y calcula la calibración definitiva.
      Las posturas se guardan para --repetir y --verificar.
 
-Que nada choque ni se estruje (10-nov). La postura de inicio —la deja el operario, con la muñeca
+Que nada choque ni se estruje. La postura de inicio —la deja el operario, con la muñeca
 cómoda y nada apretado— es la referencia: ningún hueco de la mano o del tablero con el robot, el
 soporte, la cabeza con la cámara, las cajas de config o el suelo puede cerrarse más de 1 cm
 respecto al que había al empezar (salvo que siga sobrando hueco), y nunca baja de su mínimo
@@ -95,7 +95,7 @@ def _ruta(nombre_cfg, defecto):
 ARCHIVO = _ruta("CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json")
 POSTURAS = _ruta("CALIB_ROBOT_POSTURAS", "calibraciones/datos/calib_posturas.json")
 MUESTRAS = _ruta("CALIB_ROBOT_MUESTRAS", "calibraciones/datos/calib_muestras.json")
-# (19-nov) qué cámara se calibra: la de cabeza (por defecto) o la cámara A de la mesa (--camara a). Cada una con su
+# qué cámara se calibra: la de cabeza (por defecto) o la cámara A de la mesa (--camara a). Cada una con su
 # archivo, sus posturas y sus muestras; las dos con el mismo tablero
 CAMARA = "cabeza"
 CAM_MXID = getattr(cfg, "AUTONOMO_CAM_MXID", None)
@@ -103,7 +103,7 @@ CAM_NOMBRE = "Cámara de cabeza"
 
 
 def elegir_camara(cual):
-    """(19-nov) Cambia archivos y MxId a los de la cámara 'cabeza' o 'a'."""
+    """Cambia archivos y MxId a los de la cámara 'cabeza' o 'a'."""
     global CAMARA, CAM_MXID, CAM_NOMBRE, ARCHIVO, POSTURAS, MUESTRAS
     CAMARA = cual
     if cual == "a":
@@ -135,7 +135,7 @@ MARGEN_VIGILANCIA = 0.012       # m de manga a la postura REAL mientras se mueve
 TUBO_DEG = 3.0                  # ° que la postura REAL puede separarse del trayecto comprobado sin volver a comprobarlo
 FOTOS_POR_MUESTRA = int(getattr(cfg, "CALIB_ROBOT_FOTOS", 5))   # se promedia la pose del tablero en N imágenes seguidas
 DISTANCIA = tuple(getattr(cfg, "CALIB_AUTO_DIST_M", (0.25, 1.6)))  # tablero a esta distancia de la cámara (m) al planificar
-# (16-nov) el robot tiembla al pararse y la mano + el tablero siguen oscilando un rato aunque los joints
+# el robot tiembla al pararse y la mano + el tablero siguen oscilando un rato aunque los joints
 # ya digan «quieto»: se captura solo cuando el TABLERO está quieto EN LA IMAGEN (sus esquinas se mueven
 # menos de TEMBLOR_PX de una imagen a la siguiente durante QUIETO_IMAGENES seguidas)
 TEMBLOR_PX = float(getattr(cfg, "CALIB_ROBOT_TEMBLOR_PX", 0.35))
@@ -144,7 +144,7 @@ TEMBLOR_ESPERA_MAX_S = float(getattr(cfg, "CALIB_ROBOT_TEMBLOR_ESPERA_S", 8.0))
 PERDIDAS_MAX = int(getattr(cfg, "CALIB_ROBOT_PERDIDAS_MAX", 2))   # imágenes seguidas sin tablero que se toleran al capturar
 QUIETO_DEG = 0.05               # el robot cuenta como quieto si en 0,6 s se mueve menos que esto
 LLEGADA_DEG = 0.3               # postura alcanzada
-# (19-nov) ninguna espera sin fin: antes, si el robot llegaba pero no bajaba de QUIETO_DEG (tiembla con
+# ninguna espera sin fin: antes, si el robot llegaba pero no bajaba de QUIETO_DEG (tiembla con
 # la mano + tablero), si la cámara dejaba de mandar imágenes o si la controladora se quedaba en error,
 # el programa se quedaba esperando para siempre en esa postura («se queda pillado»)
 CASI_QUIETO_DEG = float(getattr(cfg, "CALIB_ROBOT_CASI_QUIETO_DEG", 0.3))   # tras ESPERA_S + LLEGADA_TOLERANCIA_S, basta con esto
@@ -188,7 +188,7 @@ def generar_tablero():
                               marginSize=margen)
     salida = os.path.join(RAIZ, "calibraciones", "tableros", "tablero_calib_robot.png")
     os.makedirs(os.path.dirname(salida), exist_ok=True)
-    try:                                   # (16-nov) con los 300 ppp dentro del PNG: al 100 % sale a su tamaño
+    try:                                   # con los 300 ppp dentro del PNG: al 100 % sale a su tamaño
         from PIL import Image
         Image.fromarray(img).save(salida, dpi=(300, 300))
     except Exception:
@@ -221,7 +221,7 @@ def _normalizar_posturas(lista):
 
 
 def girar_posturas(posturas, grados, limites):
-    """(12-nov) Posturas guardadas con la mano montada de otra forma: si ahora la mano (y el tablero)
+    """Posturas guardadas con la mano montada de otra forma: si ahora la mano (y el tablero)
     está girada 'grados' alrededor del eje de la brida respecto a entonces, girando el J6 al revés
     el tablero vuelve a quedar donde estaba (mismo sitio, misma cara hacia la cámara). De las dos
     opciones (J6 − grados, J6 − grados ± 360°) se coge la que cabe en los límites y queda más cerca
@@ -340,9 +340,9 @@ def abrir_camara():
     from calibrar_extrinseca import _pipeline_charuco_hd
     from skill_shield.vision.multicamara import (abrir_dispositivo, comprobar_usb, intrinsecos_color,
                                                  listar_camaras, mxid_de)
-    mxid = CAM_MXID                                     # (19-nov) la de cabeza o la A (--camara)
+    mxid = CAM_MXID                                     # la de cabeza o la A (--camara)
     print(f"📷 OAK-D disponibles: {listar_camaras()}")
-    # (16-nov) más resolución (tablero pequeño), enfoque fijo y, si se quiere, exposición fija
+    # más resolución (tablero pequeño), enfoque fijo y, si se quiere, exposición fija
     pipeline, w, h = _pipeline_charuco_hd(fps=int(getattr(cfg, "CALIB_CAM_FPS", 15)),
                                           escala=getattr(cfg, "CALIB_CAM_ESCALA", None), control=True)
     dev = abrir_dispositivo(pipeline, mxid)
@@ -407,11 +407,11 @@ def arrancar_fr5(mover):
     return fr5
 
 
-SIN_PEDAL = False   # --sin (17-nov): lo pone main()
+SIN_PEDAL = False   # --sin: lo pone main()
 
 
 class SinPedal:
-    """--sin (17-nov): hace de pedal SIEMPRE PISADO, así que el robot recorre las posturas solo.
+    """--sin: hace de pedal SIEMPRE PISADO, así que el robot recorre las posturas solo.
     Siguen todas las demás barreras (trayectos comprobados, vigilancia de la postura real,
     velocidad CALIB_ROBOT_VEL_MAX_DEG_S, reinicio tras colisión). La P alterna pausa / seguir
     (con la ventana de la cámara delante) y Q/Esc para y sale. Tras una colisión o un reinicio
@@ -462,7 +462,7 @@ def modelo_colision(cadena, T_mundo_cam=None):
     (lleva el tablero) y, si ya se sabe, la cámara de cabeza como obstáculo."""
     from skill_shield.autonomo.mapa import modelo_colision as _mc
     if CAMARA == "a":
-        # (19-nov) calibrando la A: ella es «la cámara» del modelo y la de cabeza, si está calibrada, otra caja más
+        # calibrando la A: ella es «la cámara» del modelo y la de cabeza, si está calibrada, otra caja más
         from skill_shield.autonomo.mapa import _centro_calibrada
         c_cab = _centro_calibrada({k: getattr(cfg, k) for k in dir(cfg) if k.isupper()},
                                   "CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json")
@@ -472,7 +472,7 @@ def modelo_colision(cadena, T_mundo_cam=None):
 
 
 def girar_mano(ch, grados):
-    """(12-nov) La mano del gemelo girada 'grados' alrededor del eje de la brida (z de wrist3), en
+    """La mano del gemelo girada 'grados' alrededor del eje de la brida (z de wrist3), en
     un ChoqueManoBrazo ya creado: en la calibración la OrcaHand va montada dada la vuelta (180°)
     respecto al gemelo. Solo cambia los puntos de la mano (el tablero se mide aparte, en el marco
     de la brida; la cápsula de la mano es simétrica respecto a ese eje)."""
@@ -569,7 +569,7 @@ class Robot:
 # ═════════════ sesión: ventana + cámara + robot ═════════════
 
 def abrir_mano_recta(fabrica=None, esperar_s=None):
-    """(12-nov) Sin par, la OrcaHand se queda floja y el tablero pegado a ella se mueve (y se ve de
+    """Sin par, la OrcaHand se queda floja y el tablero pegado a ella se mueve (y se ve de
     lado). Con CALIB_MANO_RECTA, se conecta con par (como en la tarea), se pone recta (muñeca a 0 y
     dedos estirados: CALIB_MANO_POSTURA, por defecto la mano abierta de la tarea, que es como la
     tienen las comprobaciones de choque) y se queda así hasta el final de la calibración. Si no se
@@ -612,12 +612,12 @@ class Sesion:
         self.dev, self.cola, self.info = abrir_camara()
         self.K, self.dist = self.info["K"], self.info["dist"]
         self.P = C.puntos_tablero(TABLERO["cuadros"], TABLERO["lado"])
-        # (19-nov) la mano ANTES de abrir la ventana: su espera de 3 s (time.sleep) dejaba la ventana
+        # la mano ANTES de abrir la ventana: su espera de 3 s (time.sleep) dejaba la ventana
         # recién creada congelada («no responde»)
-        self.mano_recta = abrir_mano_recta()             # (12-nov) la mano con par, recta, sujetando el tablero
+        self.mano_recta = abrir_mano_recta()             # la mano con par, recta, sujetando el tablero
         self.ventana = "Calibracion camara-robot"
         cv2.namedWindow(self.ventana, cv2.WINDOW_NORMAL)
-        _f = min(0.75, 1400.0 / float(self.info["ancho"]))   # (16-nov) a 2028x1520 no cabe en pantalla
+        _f = min(0.75, 1400.0 / float(self.info["ancho"]))   # a 2028x1520 no cabe en pantalla
         cv2.resizeWindow(self.ventana, int(self.info["ancho"] * _f), int(self.info["alto"] * _f))
 
     def _estado_inicial(self):
@@ -633,7 +633,7 @@ class Sesion:
         self._trayecto = None                            # posturas del trayecto comprobado que se está recorriendo
         self.q = None
         self.T_ct, self.txt_tab = None, ""
-        self.mov_px, self._esq_ant = None, None      # (16-nov) cuánto se ha movido el tablero en la imagen
+        self.mov_px, self._esq_ant = None, None      # cuánto se ha movido el tablero en la imagen
         self.mensaje, self.t_mensaje = "", 0.0
         self.mano_recta = None
 
@@ -652,7 +652,7 @@ class Sesion:
         print("   " + txt)
 
     def mostrar_error(self, texto, segundos=None):
-        """(19-nov) Antes, un sys.exit con la ventana abierta la cerraba sin más y el porqué solo
+        """Antes, un sys.exit con la ventana abierta la cerraba sin más y el porqué solo
         salía en la terminal. Ahora el robot se queda quieto y el motivo se ve EN LA VENTANA hasta
         pulsar Q/Esc/ESPACIO o pasar CALIB_ERROR_VISIBLE_S (para que con --sin no se quede esperando)."""
         import textwrap
@@ -797,9 +797,9 @@ class Sesion:
             "tablero: " + self.txt_tab]
         if self.mensaje and time.monotonic() - self.t_mensaje < 4:
             lineas.append(self.mensaje)
-        k = max(1.0, img.shape[1] / 1352.0)              # (16-nov) letra legible también a 2028x1520
+        k = max(1.0, img.shape[1] / 1352.0)              # letra legible también a 2028x1520
         y = int(34 * k)
-        for i, l in enumerate(lineas):
+        for l in lineas:
             color = (0, 200, 255) if (self.mensaje and l == self.mensaje) else (255, 255, 255)
             cv2.putText(img, l, (16, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8 * k, (0, 0, 0), int(4 * k), cv2.LINE_AA)
             cv2.putText(img, l, (16, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8 * k, color, int(2 * k), cv2.LINE_AA)
@@ -816,7 +816,7 @@ class Sesion:
         """Mediana (px) de lo que se han movido las esquinas del tablero desde la imagen anterior
         (solo las que salen en las dos), o None si no hay con qué comparar."""
         if corners is None or ids is None or len(ids) == 0:
-            return None          # (17-nov) se guarda la última vista: un fotograma perdido no reinicia
+            return None          # se guarda la última vista: un fotograma perdido no reinicia
         act = {int(i): c for i, c in zip(np.asarray(ids).ravel(), np.asarray(corners).reshape(-1, 2))}
         ant, self._esq_ant = self._esq_ant, act
         if not ant:
@@ -842,24 +842,24 @@ class Sesion:
             _, nueva = self.vuelta(objetivo, hud=list(hud) + ["capturando..." if quietas >= QUIETO_IMAGENES
                                                               else "esperando a que el tablero deje de temblar..."])
             if not nueva:
-                # (19-nov) antes, sin imágenes nuevas se esperaba para siempre
+                # antes, sin imágenes nuevas se esperaba para siempre
                 if time.monotonic() - t_img > SIN_IMAGEN_S:
                     self.motivo_captura = f"la cámara lleva {SIN_IMAGEN_S:.0f} s sin mandar imágenes"
                     return None
                 continue
             t_img = time.monotonic()
-            # (19-nov) como en ir_a: pasado LLEGADA_TOLERANCIA_S basta con «casi quieto» (la mano con el
+            # como en ir_a: pasado LLEGADA_TOLERANCIA_S basta con «casi quieto» (la mano con el
             # tablero tiembla algo más que QUIETO_DEG); lo que manda es que el TABLERO esté quieto en la imagen
             mov = self.robot.movimiento_deg
             robot_ok = self.robot.quieto or (mov is not None and mov < CASI_QUIETO_DEG
                                               and time.monotonic() - t0 > LLEGADA_TOLERANCIA_S)
             if not (self.q is not None and self.T_ct is not None and robot_ok):
-                # (17-nov) con el robot quieto, 1-2 imágenes sueltas sin tablero no reinician la espera
+                # con el robot quieto, 1-2 imágenes sueltas sin tablero no reinician la espera
                 if self.q is not None and robot_ok and self.T_ct is None and perdidas < PERDIDAS_MAX:
                     perdidas += 1
                     continue
                 if time.monotonic() - t0 > max(3.0, LLEGADA_TOLERANCIA_S + 1.0) + (TEMBLOR_ESPERA_MAX_S if movs else 0.0):
-                    # (12-nov) por qué: para saber qué arreglar (tablero, luz, robot que no se para…)
+                    # por qué: para saber qué arreglar (tablero, luz, robot que no se para…)
                     self.motivo_captura = (f"el robot no se queda quieto (se mueve {mov or 0:.2f}°)"
                                            if self.q is not None and not robot_ok
                                            else "tablero: " + (self.txt_tab or "no se ve"))
@@ -867,7 +867,7 @@ class Sesion:
                 quietas, fotos = 0, []
                 continue
             perdidas = 0
-            # (16-nov) el tablero tiene que estar quieto EN LA IMAGEN; si se mueve, se empieza otra vez.
+            # el tablero tiene que estar quieto EN LA IMAGEN; si se mueve, se empieza otra vez.
             # Si tras TEMBLOR_ESPERA_MAX_S sigue temblando, se captura igual y se avisa (no se pierde la postura).
             m = self.mov_px
             if m is not None:
@@ -935,7 +935,7 @@ class Sesion:
         n_desvios = 0                                    # veces que se ha salido del trayecto con el pedal pisado
         n0 = self.n_colisiones
         q_ref, t_ref = None, time.monotonic()           # para notar que el robot, armado, no avanza
-        # (19-nov) tiempo máximo para llegar: lo que dura el trayecto comprobado + margen, sin contar
+        # tiempo máximo para llegar: lo que dura el trayecto comprobado + margen, sin contar
         # el rato en pausa / con el pedal suelto (eso es cosa del operario)
         t0 = t_prev = time.monotonic()
         t_parado = 0.0
@@ -961,7 +961,7 @@ class Sesion:
                     raise Detenido("el robot no sigue el trayecto que se le pide"
                                    + (f" (se ha desviado más de {TUBO_DEG:.0f}° tres veces yendo a la misma postura)"
                                       if n_desvios >= 3 else f" y desde donde está ya no vale: {self.motivo_salto}")
-                                   + ". Se queda parado: revisa el robot antes de volver a empezar.")
+                                   + ". Se queda parado: revisa el robot antes de volver a empezar.") from e
                 if not vale:
                     return False
                 continue
@@ -1152,7 +1152,7 @@ def modo_auto(s=None):
 
 
 def _ruta_verificacion(posturas, col, i0, n, latido=None):
-    """(19-nov) Ruta corta para --verificar desde la postura guardada i0 (a la que se entra desde
+    """Ruta corta para --verificar desde la postura guardada i0 (a la que se entra desde
     donde esté el robot). Antes se recorrían TODAS las posturas hasta la última elegida (con 4
     capturas, las ~50 de la calibración). Ahora: se va hacia el lado con más posturas de captura,
     se eligen n de ellas repartidas y entre una y otra se ataja por las posturas guardadas: de cada
@@ -1189,7 +1189,7 @@ def _ruta_verificacion(posturas, col, i0, n, latido=None):
 
 
 def _entrada(posturas, col, q_act, latido=None, candidatas=12):
-    """(19-nov) Índice de la postura guardada más cercana (en joints) a la que se puede ir desde donde
+    """Índice de la postura guardada más cercana (en joints) a la que se puede ir desde donde
     está el robot AHORA (trayecto comprobado con la manga de la postura real), o None. Antes solo
     valía la primera postura guardada: tras un --auto el robot se queda en la última, y si lo habían
     movido después (modo autónomo, WebApp…) el programa se cerraba al poco de abrir la ventana."""
@@ -1218,7 +1218,7 @@ def modo_repetir_o_verificar(verificar, aqui=False, s=None):
         posturas = _normalizar_posturas(_leer_json(POSTURAS, []))
         if not posturas:
             sys.exit(f"✗ No hay posturas en {POSTURAS}: calibra primero con --auto (o --manual).")
-        # (19-nov) Todo lo que no necesita el robot se comprueba ANTES de abrir la cámara y la
+        # Todo lo que no necesita el robot se comprueba ANTES de abrir la cámara y la
         # ventana: antes se hacía con la ventana ya abierta y sin atenderla (≈10 s congelada) y,
         # si algo no valía, sys.exit la cerraba sin decir nada en ella.
         print("🔎 Comprobando las posturas guardadas con el modelo de choques (unos segundos)…")
@@ -1316,7 +1316,7 @@ def modo_repetir_o_verificar(verificar, aqui=False, s=None):
     e_guardado = C.verificar(calib, Tb, Tc, s.P)
     e = e_guardado
     if len(muestras) >= 3:
-        # (12-nov) Si el tablero se ha vuelto a pegar en la mano (o la mano se ha montado de otra
+        # Si el tablero se ha vuelto a pegar en la mano (o la mano se ha montado de otra
         # forma), el T_brida_tablero guardado ya no vale aunque la cámara esté perfecta. Se vuelve
         # a medir dónde está el tablero en la mano con estas mismas muestras y la cámara guardada:
         # si con eso cuadran, la CÁMARA está bien (lo que se movió fue el tablero).
@@ -1382,7 +1382,7 @@ def modo_manual(s=None):
     return calcular_y_guardar(muestras, s.cadena, s.info)[1]
 
 
-# ═════════════ (20-nov) manual con los sliders del brazo ═════════════
+# ═════════════ manual con los sliders del brazo ═════════════
 
 def abrir_sliders():
     """La ventana de sliders del modo «gemelo con sliders» (skill_shield/interfaz/sliders_brazo.py).
@@ -1525,7 +1525,7 @@ def modo_manual_sliders(s=None, sliders=None):
 def main():
     ap = argparse.ArgumentParser(description="Calibración cámara de cabeza (o cámara A) → robot (paso 4)")
     ap.add_argument("--camara", choices=("cabeza", "a"), default="cabeza",
-                    help="(19-nov) cabeza = la de siempre · a = la OAK-D fija de la mesa (AUTONOMO_CAM_A_*)")
+                    help="cabeza = la de siempre · a = la OAK-D fija de la mesa (AUTONOMO_CAM_A_*)")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--generar-tablero", action="store_true")
     g.add_argument("--auto", action="store_true", help="calibración automática (el robot elige y recorre las posturas)")
@@ -1539,7 +1539,7 @@ def main():
                    help="la mano se ha montado girada GRADOS en la brida: adapta las posturas guardadas")
     ap.add_argument("--aqui", action="store_true", help="con --verificar: en la postura actual, sin mover el robot")
     ap.add_argument("--sliders", action="store_true",
-                    help="(20-nov) con --manual: mueves el robot con la ventana de sliders (ARMAR + pedal)")
+                    help="con --manual: mueves el robot con la ventana de sliders (ARMAR + pedal)")
     ap.add_argument("--sin", action="store_true",
                     help="SIN PEDAL: el robot se mueve solo (P = pausa/seguir, Q/Esc = parar). Vale con cualquier modo")
     args = ap.parse_args()
@@ -1560,7 +1560,7 @@ def main():
         i = d["intrinsecos"]
         cadena = cargar_cadena(getattr(cfg, "RUTA_XML", None))
         muestras = d["muestras"]
-        # (16-nov) las poses del tablero se midieron con el lado de ENTONCES: si en config pone otro, se
+        # las poses del tablero se midieron con el lado de ENTONCES: si en config pone otro, se
         # reescalan (con solvePnP, la traslación es proporcional al tamaño del tablero; el giro no cambia)
         lado_usado = float((d.get("tablero") or {}).get("lado", TABLERO["lado"]))
         if args.ajustar_lado:

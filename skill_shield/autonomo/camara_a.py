@@ -1,5 +1,5 @@
 """
-Cámara A del modo autónomo (19-nov): una OAK-D FIJA mirando la mesa de cerca.
+Cámara A del modo autónomo: una OAK-D FIJA mirando la mesa de cerca.
 
 La cámara de cabeza ve todo el espacio, pero la pelota le queda a ~0,9 m y el error del estéreo (que va a lo largo
 del rayo, y crece con el cuadrado de la distancia) se come los últimos cm del agarre. Además, al pararse encima de
@@ -13,7 +13,7 @@ zona de agarre a ~0,4-0,5 m y desde otro lado:
     reciente, se planifica con la medida de la A, se desliza por SU rayo al apoyarla en la mesa y se afina con ella
     al llegar encima (lo que tape el brazo se mira desde la A). Si la A no la ve, todo sigue como antes (cabeza).
 
-  · (20-nov) También alimenta el MAPA de obstáculos: manda su profundidad ya preparada (sin sus pelotas, sin lo poco
+  · También alimenta el MAPA de obstáculos: manda su profundidad ya preparada (sin sus pelotas, sin lo poco
     fiable, a la mitad de resolución) por CANAL_PROF_A y el proceso de la cabeza la funde en la misma TSDF
     (mapa.ConstructorMapa._fundir_a). Ver AUTONOMO_CAM_A_AL_MAPA.
 
@@ -28,18 +28,18 @@ import numpy as np
 CANAL_IMG_A = "skill_autonomo_img_a"
 CANAL_INFO_A = "skill_autonomo_caminfo_a"
 CANAL_HERR_A = "skill_autonomo_herramientas_a"
-CANAL_PROF_A = "skill_autonomo_prof_a"          # (20-nov) profundidad de la A para el mapa de la cabeza
+CANAL_PROF_A = "skill_autonomo_prof_a"          # profundidad de la A para el mapa de la cabeza
 
 
 def distancia_minima(mono_800p, extendida):
-    """(20-nov) Distancia (m) por debajo de la cual la OAK-D Pro no mide con ese modo del estéreo (con el mismo margen
+    """Distancia (m) por debajo de la cual la OAK-D Pro no mide con ese modo del estéreo (con el mismo margen
     que el AUTONOMO_MAPA_Z_MIN de siempre, 0,35 m a 400P): 95 píxeles de disparidad como mucho (190 con la
     extendida) y la focal en píxeles doble a 800P."""
     z = 0.70 if mono_800p else 0.35
     return z / 2.0 if extendida else z
 
 
-# ── (20-nov) profundidad de la A → mapa de la cabeza ──
+# ── profundidad de la A → mapa de la cabeza ──
 _CAB_PROF = struct.Struct("<I")
 
 
@@ -76,7 +76,7 @@ def empaquetar_prof(prof_mm, K, T_mundo_cam, mascara=None, t=None, dist_max=None
     h, w = prof.shape
     cab = json.dumps(dict(K=np.asarray(K, float).round(6).tolist(),
                           T=np.asarray(T_mundo_cam, float).round(7).tolist(), h=int(h), w=int(w),
-                          t=float(time.time() if t is None else t), mascara=mascara is not None,
+                          t=float(time.monotonic() if t is None else t), mascara=mascara is not None,
                           dist_max=None if dist_max is None else float(dist_max))).encode()
     partes = [_CAB_PROF.pack(len(cab)), cab, prof.tobytes()]
     if mascara is not None:
@@ -126,13 +126,13 @@ def pelota_de_a(lista_a, c_ref, max_dif, edad_max=0.5, id_pref=None):
 
 
 def centro_caja(h):
-    """(2-dic) Centro de la herramienta: el de su caja si la tiene (YOLO), si no su T_mundo."""
+    """Centro de la herramienta: el de su caja si la tiene (YOLO), si no su T_mundo."""
     T = h.get("T_caja_mundo") if h.get("T_caja_mundo") is not None else h["T_mundo"]
     return np.asarray(T, float)[:3, 3]
 
 
 def herramienta_de_a(lista_a, h_ref, max_dif, edad_max=0.5, id_pref=None):
-    """(2-dic) La herramienta del YOLO de la cámara A que corresponde a h_ref (la de la cabeza): MISMA clase, centro
+    """La herramienta del YOLO de la cámara A que corresponde a h_ref (la de la cabeza): MISMA clase, centro
     de su caja a ≤ max_dif m, estable y vista hace ≤ edad_max s; la más cercana (o la de id_pref, si sigue valiendo).
     None si la A no la ve (o no se puede fiar)."""
     if h_ref is None or h_ref.get("T_mundo") is None:
@@ -152,7 +152,7 @@ def herramienta_de_a(lista_a, h_ref, max_dif, edad_max=0.5, id_pref=None):
 
 
 def por_que_no_pelota(lista_a, c_ref, max_dif, edad_max=0.5):
-    """(2-dic) Por qué pelota_de_a no da ninguna: el texto para el aviso (lo que se puede arreglar en la sala)."""
+    """Por qué pelota_de_a no da ninguna: el texto para el aviso (lo que se puede arreglar en la sala)."""
     ps = [h for h in (lista_a or []) if h.get("tipo") == "pelota" and h.get("T_mundo") is not None]
     if not ps:
         return "la cámara A no ve ninguna pelota (¿está en su imagen? ¿está calibrada la A?)"
@@ -177,7 +177,7 @@ def _pos(h):
 
 
 def pares_cabeza_a(lista_cab, lista_a, max_par=0.25, edad_max=0.5):
-    """(2-dic) Lo que ven a la vez la cabeza y la A, para comparar dónde lo pone cada una: [(tipo, p_cabeza, p_a)].
+    """Lo que ven a la vez la cabeza y la A, para comparar dónde lo pone cada una: [(tipo, p_cabeza, p_a)].
     · Marcadores ArUco (id < 100): el MISMO id en las dos (no hace falta que estén cerca: valen aunque la A esté muy
       desplazada).
     · Pelotas (mismo nombre) y herramientas del YOLO (misma clase): la más cercana, a ≤ max_par m.
@@ -211,10 +211,10 @@ def pares_cabeza_a(lista_cab, lista_a, max_par=0.25, edad_max=0.5):
 
 
 class AlineacionA:
-    """(2-dic) ¿La cámara A pone las cosas donde las pone la cabeza? La cabeza está en la peana del robot y se corrige
+    """¿La cámara A pone las cosas donde las pone la cabeza? La cabeza está en la peana del robot y se corrige
     sola con el brazo (autocorrección); la A está FIJA EN LA MESA: si se mueve la peana, la mesa o la propia A, su
     calibración (calibraciones/datos/camara_a_robot.json) deja de valer y todo lo que mide sale desplazado lo mismo.
-    Con eso la tarea planificaba la pelota DENTRO de la mesa (2-dic: 7 cm, casi todo hacia abajo) y no había plan.
+    Con eso la tarea planificaba la pelota DENTRO de la mesa (7 cm, casi todo hacia abajo) y no había plan.
 
     Compara, durante los últimos ventana_s segundos, lo que ven las dos (pares_cabeza_a): la MEDIANA de la diferencia
     (A − cabeza) es el desplazamiento de la A. Más de umbral_m (con min_muestras al menos) = desalineada: la tarea no
@@ -226,7 +226,7 @@ class AlineacionA:
         self.muestras = []                              # [(t, tipo, delta)]
 
     def actualizar(self, lista_cab, lista_a, ahora=None):
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         for tipo, pc, pa in pares_cabeza_a(lista_cab, lista_a, self.max_par, self.edad_max):
             self.muestras.append((ahora, tipo, pa - pc))
         self.muestras = [m for m in self.muestras if ahora - m[0] <= self.ventana_s]
@@ -253,7 +253,7 @@ def leer_canal(canal, max_edad_s=2.0, ahora=None):
     if canal is None:
         return [], None
     b, t = canal.leer()
-    ahora = time.time() if ahora is None else ahora
+    ahora = time.monotonic() if ahora is None else ahora
     if not b or t is None or ahora - t > max_edad_s:
         return [], None
     try:

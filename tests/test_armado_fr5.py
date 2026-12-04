@@ -1,5 +1,5 @@
 """
-Pruebas del armado con pedal y la entrada lenta del FR5 (5-nov), sin hardware ni MuJoCo:
+Pruebas del armado con pedal y la entrada lenta del FR5, sin hardware ni MuJoCo:
 calibrar no mueve el robot, sin armar no sale ningún comando y, al armar, cada joint entra
 como mucho a v_entrada hasta alcanzar tu postura.
 

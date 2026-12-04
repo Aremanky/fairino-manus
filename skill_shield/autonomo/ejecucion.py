@@ -1,5 +1,5 @@
 """
-Ejecución de un plan de la tarea en el tiempo (18-nov: separado de tarea.py).
+Ejecución de un plan de la tarea en el tiempo (separado de tarea.py).
 
   · Ejecutor: recorre las fases del plan. avanzar(dt) solo cuando se puede mover (pedal); q() y
     mano() dan el comando de ESTE instante.
@@ -81,7 +81,7 @@ def toppra_disponible():
 
 
 def tiempos_toppra(qs, v_joint, a_joint, tol_rad=math.radians(0.5)):
-    """(18-nov) Tramo ARTICULAR con TOPP-RA (pip install toppra): el más rápido que respeta la velocidad y la
+    """Tramo ARTICULAR con TOPP-RA (pip install toppra): el más rápido que respeta la velocidad y la
     aceleración de CADA joint, también en las esquinas del camino (el trapecio de antes solo miraba el joint más
     rápido y en las esquinas cambiaba de dirección de golpe). El camino es un spline que pasa por las posturas
     comprobadas; si se separa de la línea entre ellas más de tol_rad (esquinas muy cerradas), no se usa.
@@ -128,8 +128,8 @@ class Ejecutor:
     """Recorre el plan en el tiempo. avanzar(dt) solo cuando se puede mover; q() y mano() dan el
     comando de ESTE instante (si no se avanza, el mismo: el robot espera donde está).
 
-    fk_palma (18-nov): q → centro de la palma (mundo), para los tramos rectos a velocidad cartesiana.
-    contactos (18-nov): función → {dedo: fuerza normal (N) o None} de los táctiles, o None si no hay
+    fk_palma: q → centro de la palma (mundo), para los tramos rectos a velocidad cartesiana.
+    contactos: función → {dedo: fuerza normal (N) o None} de los táctiles, o None si no hay
     táctiles (entonces el cierre es por tiempo, como antes)."""
 
     def __init__(self, plan, posturas, vel_rad_s, acel_rad_s2, mano_ini=None, t_mano=(1.0, 1.5),
@@ -154,7 +154,7 @@ class Ejecutor:
 
     def _preparar(self, f):
         if f.qs is not None and self.toppra and not getattr(f, "vel_cart", None):
-            r = tiempos_toppra(f.qs, self.v, self.a, self.toppra_tol)    # (18-nov) tramos articulares
+            r = tiempos_toppra(f.qs, self.v, self.a, self.toppra_tol)    # tramos articulares
             if r is not None:
                 self.tramos_toppra += 1
                 return r[0], "toppra", r[1]
@@ -236,7 +236,7 @@ class Ejecutor:
 
         def mas(frac):
             out = dict(contacto)
-            for d, ks in c["activos"].items():
+            for ks in c["activos"].values():
                 for k in ks:
                     out[k] = contacto.get(k, 0.0) + float(frac) * (c["dest"].get(k, 0.0) - ini.get(k, 0.0))
             return out
@@ -296,6 +296,22 @@ class Ejecutor:
     def mano(self):
         return dict(self._mano)
 
+    def cortar_aqui(self):
+        """Acaba YA el tramo en curso donde está el brazo (p. ej. la mano ha tocado el mango al acercarse): el tramo
+        queda en lo recorrido hasta aquí y la siguiente fase empieza en esta postura. Devuelve lo recorrido
+        (posturas, para rehacer la vuelta) o None si la fase en curso no es de brazo."""
+        if self.terminado:
+            return None
+        f = self.plan.fases[self.i]
+        if f.qs is None:
+            return None
+        k = int(np.argmin(np.max(np.abs(f.qs - self._q), axis=1)))
+        hechas = np.vstack([f.qs[:k + 1], self._q[None]]) if k + 1 < len(f.qs) else f.qs.copy()
+        f.qs = hechas
+        self._prep[self.i] = (self.t, "toppra", None)       # sin más tiempo: acaba en la siguiente vuelta, aquí
+        self.duracion = sum(p[0] for p in self._prep)
+        return hechas.copy()
+
     def cambiar_tramo(self, i, qs):
         """Sustituye las posturas de un tramo que aún no ha empezado (o justo empieza)."""
         f = self.plan.fases[i]
@@ -309,7 +325,7 @@ class ManoActiva:
     (estado() y postura()) para que modo.py la use igual. Al conectar se queda donde está y arranca
     despacio hacia el primer objetivo; al cerrar el modo, va a su neutra y quita el par (desconectar()).
 
-    23-nov: con iniciar(), un hilo la conecta y la VIGILA: si el wrapper deja de poder enviarle (cable
+    con iniciar(), un hilo la conecta y la VIGILA: si el wrapper deja de poder enviarle (cable
     USB, alimentación), lista pasa a False (la tarea en marcha se aborta), estado() lo dice y se
     reintenta cada reintento_s hasta que vuelve. conectar() sigue siendo un único intento."""
 
@@ -407,7 +423,7 @@ class ManoActiva:
         w = self.w
         if not self.lista or w is None:
             return None
-        ahora = time.time()
+        ahora = time.monotonic()
         if ahora - self._t_leida >= 0.1:
             self._t_leida = ahora
             try:
@@ -420,6 +436,16 @@ class ManoActiva:
         if self._postura is None or ahora - self._t_postura > max_edad_s:
             return None
         return dict(self._postura)
+
+    def salud(self):
+        """dict(temp_max °C, errores_hw [id]) de los servos (lo lee el wrapper con su candado), o None."""
+        w = self.w
+        if not self.lista or w is None or not hasattr(w, "salud"):
+            return None
+        try:
+            return w.salud()
+        except Exception:
+            return None
 
     def estado(self):
         if self.lista and self._viva():

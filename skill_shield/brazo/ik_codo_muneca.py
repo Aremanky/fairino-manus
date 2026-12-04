@@ -7,17 +7,24 @@ import numpy as np
 import mujoco
 import math
 
-from config import *
+import config as _config
+from config import (
+    ARM_IMITACION, ARM_Z_MINIMA, CODO_COMPATIBLE, FILTRO_BETA, FILTRO_MIN_CUTOFF, HIBRIDO_ALCANCE_MAX,
+    HIBRIDO_CODO_RECTO, HIBRIDO_ESCALA, HIBRIDO_IK_ITER, HIBRIDO_IK_PASO, HIBRIDO_PESO_CODO, HUMANO_MUNECA_PALMA,
+    IK_PENALIZA_BASE, IK_PENALIZA_GIRADA, IK_RESCATE_ITER, LM_INDICE_MCP, LM_MENIQUE_MCP, PRONO_Z_ESCALA,
+    ZONA_MUERTA_CODO
+)
 
 from skill_shield.brazo.angulos_humano import _lm_hand, _unitario, _wrap
-from skill_shield.brazo import base_brazo   # 27-oct: base inclinada (soporte de hombros)
+from skill_shield.brazo import base_brazo   # base inclinada (soporte de hombros)
 
-# ── 7-oct: valores por defecto de los parámetros nuevos (por si config.py es antiguo) ──
-for _k, _v in {
-    "REUBICAR_OBJETIVOS": True, "COMPRIMIR_ABAJO": True, "PALMA_Z_MIN": 0.15,
-    "CODO_Z_MIN": 0.12, "VERTICAL_HORIZ": (0.35, 0.60), "BASE_BLOQUEO_W": 0.3,
-}.items():
-    globals().setdefault(_k, _v)
+# ── valores por defecto de los parámetros nuevos (por si config.py es antiguo) ──
+REUBICAR_OBJETIVOS = getattr(_config, "REUBICAR_OBJETIVOS", True)
+COMPRIMIR_ABAJO = getattr(_config, "COMPRIMIR_ABAJO", True)
+PALMA_Z_MIN = getattr(_config, "PALMA_Z_MIN", 0.15)
+CODO_Z_MIN = getattr(_config, "CODO_Z_MIN", 0.12)
+VERTICAL_HORIZ = getattr(_config, "VERTICAL_HORIZ", (0.35, 0.60))
+BASE_BLOQUEO_W = getattr(_config, "BASE_BLOQUEO_W", 0.3)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -72,7 +79,7 @@ def semilla_girada(q):
     lleva a la solución con el codo doblado al OTRO lado ("codo arriba")."""
     q = np.asarray(q, dtype=float).copy()
     q[0] = _wrap(q[0] + math.pi)
-    if base_brazo.BASE_INCLINADA:                     # 27-oct: brazo alineado con joint1
+    if base_brazo.BASE_INCLINADA:                     # brazo alineado con joint1
         q[1] = 2.0 * base_brazo.Q2_EJE_BASE - q[1]
         return q
     _f, _s, _off, _k = ARM_IMITACION["joint2"]        # q2 con el brazo vertical
@@ -135,7 +142,7 @@ def lateral_mano_humana_mundo(hand_wlm, torso, hib):
 
 
 def q6_para_orientacion(datos, hib, lat_local, lat_objetivo, q6_actual):
-    """ORIENTACIÓN EN EL MUNDO (28-sep): qué joint6 deja la mano del robot con su
+    """ORIENTACIÓN EN EL MUNDO: qué joint6 deja la mano del robot con su
     índice→meñique apuntando igual que el tuyo, sea cual sea la postura del brazo
     que haya elegido la IK (normal, girada...). Devuelve None si no es fiable."""
     eje = _unitario(np.array(datos.xaxis[hib["j6"]]))
@@ -182,7 +189,7 @@ def objetivos_codo_muneca(datos, d_b, d_a, hib):
     hombro = np.array(datos.xanchor[hib["j_hombro"]])
     codo   = hombro + hib["L_brazo"] * (hib["ejes"] @ d_b)
     muneca = codo + hib["L_antebrazo"] * (hib["ejes"] @ d_a)
-    if REUBICAR_OBJETIVOS:                                  # 7-oct: puntos 1 y 3
+    if REUBICAR_OBJETIVOS:                                  # puntos 1 y 3
         v, h_ref, w = reubicar_palma(datos, hib, hombro, muneca - hombro)
         muneca = hombro + v
         d_codo, _ = reubicar_direccion(hib["ejes"] @ np.asarray(d_b), hib["L_brazo"],
@@ -220,7 +227,7 @@ def codo_compatible(hombro, palma, codo_humano, L1, L2):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 7-oct — ESPACIO DE TRABAJO (puntos 1 y 3 de la revisión del vídeo del 7-oct)
+# ESPACIO DE TRABAJO (puntos 1 y 3 de la revisión del vídeo del 7-oct)
 # ══════════════════════════════════════════════════════════════════════════════
 # 1) Tu hombro está a ~1,4 m del suelo; el del ARCTOS, a 0,29 m. Con el brazo por
 #    debajo de la horizontal, el objetivo de la palma caía bajo el suelo y se
@@ -280,15 +287,15 @@ def reubicar_palma(datos, hib, hombro, v):
         return np.asarray(v, dtype=float), h_ref, 0.0
     u, w = reubicar_direccion(np.asarray(v) / d, d, float(hombro[2]), PALMA_Z_MIN, h_ref)
     hib["_w_horizontal"] = w
-    hib["_dir_palma"] = u                 # 27-oct: para bloqueo_base con la base inclinada
+    hib["_dir_palma"] = u                 # para bloqueo_base con la base inclinada
     return u * d, h_ref, w
 
 
-# 27-oct: con la base INCLINADA, joint1 solo es "indefinido" cuando la palma está sobre
+# con la base INCLINADA, joint1 solo es "indefinido" cuando la palma está sobre
 # su eje (brazo apuntando hacia fuera-abajo a 45°, o al revés), no con el brazo vertical.
-BASE_BLOQUEO_ANG = globals().get("BASE_BLOQUEO_ANG", 5.0)   # grados alrededor del eje
-IK_EJE_ANG = globals().get("IK_EJE_ANG", 30.0)       # ° alrededor del eje donde joint1 se frena
-IK_EJE_EXTRA = globals().get("IK_EJE_EXTRA", 8.0)    # × peso de continuidad de joint1 sobre el eje
+BASE_BLOQUEO_ANG = getattr(_config, "BASE_BLOQUEO_ANG", 5.0)   # grados alrededor del eje
+IK_EJE_ANG = getattr(_config, "IK_EJE_ANG", 30.0)       # ° alrededor del eje donde joint1 se frena
+IK_EJE_EXTRA = getattr(_config, "IK_EJE_EXTRA", 8.0)    # × peso de continuidad de joint1 sobre el eje
 
 
 def bloqueo_base(hib):
@@ -304,7 +311,7 @@ def bloqueo_base(hib):
 
 def codo_fiable(ang) -> bool:
     """
-    7-oct (punto 2) — ¿El CODO de esta medida es de fiar? En el vídeo casi siempre
+    (punto 2) — ¿El CODO de esta medida es de fiar? En el vídeo casi siempre
     salía reconstruido ("c:R", CODO ESTIMADO) y su objetivo quedaba a 22-34 cm del
     robot: con peso en la IK, tiraba de la postura hacia algo que no habías hecho.
     Fiable = medido con estéreo ('E' en su fuente) y ni reconstruido ni de MediaPipe.
@@ -346,7 +353,7 @@ def objetivos_codo_palma(datos, d_b, d_a, hib, longitudes_humano):
     if r > r_max:
         v *= r_max / r
     d_codo = hib["ejes"] @ np.asarray(d_b)
-    if REUBICAR_OBJETIVOS:                                  # 7-oct: puntos 1 y 3
+    if REUBICAR_OBJETIVOS:                                  # puntos 1 y 3
         v, h_ref, w = reubicar_palma(datos, hib, hombro, v)
         d_codo, _ = reubicar_direccion(d_codo, hib["L_brazo"], float(hombro[2]),
                                        CODO_Z_MIN, h_ref, w)
@@ -374,7 +381,7 @@ def resolver_ik_codo_muneca(modelo, datos, obj_c, obj_m, w_codo, hib, q_inicial,
     (la solución anterior): cerca de una singularidad no gira la base media vuelta
     para ganar 1 cm. Donde el brazo está bien condicionado apenas influye y, con el
     objetivo quieto, converge igual al punto exacto (no deja error permanente).
-    7-oct — 'bloqueados' (3 bool): joints que la IK no mueve (p.ej. joint1 con el
+    'bloqueados' (3 bool): joints que la IK no mueve (p.ej. joint1 con el
     brazo vertical, ver bloqueo_base). None = todos libres, como antes.
     Devuelve (q, error_codo_m, error_muneca_m) — errores geométricos, sin la penalización.
     """
@@ -398,7 +405,7 @@ def resolver_ik_codo_muneca(modelo, datos, obj_c, obj_m, w_codo, hib, q_inicial,
     cont = q_ref is not None and w_cont > 0.0
     q_ref = np.asarray(q_ref, dtype=float) if cont else None
     n_filas = 9 if cont else 6
-    # 27-oct: con la base INCLINADA, cerca del eje de joint1 (palma hacia fuera-abajo a
+    # con la base INCLINADA, cerca del eje de joint1 (palma hacia fuera-abajo a
     # 45°) la base tendría que dar media vuelta en pocos fotogramas para ganar unos cm.
     # Ahí la continuidad de joint1 pesa más: la base gira poco a poco y sin saltos.
     w_vec = np.full(3, float(w_cont))

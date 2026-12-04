@@ -12,7 +12,7 @@ import numpy as np
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # raíz del repo (tests/..)
 sys.path.insert(0, RAIZ)
 
-from skill_shield.teleop_fr5.cinematica import CadenaFR5, OFFSET_MUNECA_ORCA, T_de, cargar_cadena
+from skill_shield.teleop_fr5.cinematica import CadenaFR5, OFFSET_MUNECA_ORCA
 from skill_shield.teleop_fr5.ik_teleop import ControlIKFR5, ModeloColision, ParametrosIK, entorno_soporte_hombros
 from skill_shield.teleop_fr5.retargeting import Retargeting, ConfigRetargeting
 
@@ -85,7 +85,7 @@ def test_teleop_sin_colisiones_ni_limites():
     assert res["fuera_limites"] == 0
     assert res["colisiones"] == 0
     assert res["v_max"] <= 3.0 + 1e-6
-    # (30-nov) la única transición, la del arranque (del reposo a la postura del operario, a velocidad limitada);
+    # la única transición, la del arranque (del reposo a la postura del operario, a velocidad limitada);
     # después, en TODOS los fotogramas el robot sigue el objetivo. (Antes: «exacta + aprox > 380», que dependía de
     # cuánto se tardaba en calibrar y de lo lejos que quedara el reposo.)
     est = [x["estado"] for x in serie]
@@ -142,13 +142,14 @@ def test_otro_camino_cambio_de_rama():
     obj = objetivo_de(encontrado)
     t, dt = 0.0, 0.04
     estados = []
-    for k in range(400):
+    q_prev = None
+    for _k in range(400):
         t += dt
         q, info = ctl.resolver(obj, t, dt)
         estados.append(info["estado"])
         assert ctl.en_limites(q)
-        assert col.libre(q), f"colisión durante '{info['estado']}' en el paso {k}"
-        if k > 0:
+        assert col.libre(q), f"colisión durante '{info['estado']}' en el paso {_k}"
+        if q_prev is not None:
             assert np.abs(q - q_prev).max() <= max(par.v_transicion, par.v_seguimiento) * dt + 1e-9
         q_prev = q.copy()
         if info["estado"] == "exacta" and info.get("error", 1.0) < 1e-6:
@@ -190,7 +191,7 @@ def test_objetivo_imposible_no_choca():
     col = ModeloColision(c, entorno_soporte_hombros())
     ctl = ControlIKFR5(c, col, ParametrosIK())
     from config import POSICION_STANDBY_BRAZO
-    q0 = np.array(POSICION_STANDBY_BRAZO[:6], float)          # (30-nov) el reposo de config (sin choques)
+    q0 = np.array(POSICION_STANDBY_BRAZO[:6], float)          # el reposo de config (sin choques)
     assert col.libre(q0)
     ctl.q = q0.copy()
     rt = Retargeting(c, ConfigRetargeting())
@@ -269,7 +270,7 @@ def test_registro_quieto_con_camaras_sinteticas():
 
 
 def test_ik_diferencial_una_rama_sin_transiciones():
-    """IK diferencial (28-oct): con la trayectoria limpia y con ruido + saltos A↔B, el robot
+    """IK diferencial: con la trayectoria limpia y con ruido + saltos A↔B, el robot
     nunca hace transiciones (salvo el arranque) ni se bloquea, no salta entre fotogramas y la
     orientación no se dispara (con la IK analítica, 2 cm de ruido ya daban ~30 transiciones)."""
     from skill_shield.teleop_fr5.diagnostico import construir_teleop, diagnosticar_ik
@@ -319,7 +320,7 @@ def test_extrinseca_automatica_con_el_cuerpo():
     base, q0, _ = construir_teleop()
     guardadas = []
     from skill_shield.teleop_fr5.autocalib import ParametrosAutoExt
-    # (30-nov) el ajuste de la extrínseca en el mismo hilo: en uno aparte, que acabe antes de los 15 s SIMULADOS
+    # el ajuste de la extrínseca en el mismo hilo: en uno aparte, que acabe antes de los 15 s SIMULADOS
     # dependía de lo rápido que fuera el PC
     tel = TeleopBrazoFR5(cadena=base.cadena, camaras={"A": Camara("A"), "B": Camara("B", R_mal, t_mal)},
                          cfg=ConfigTeleop(), cfg_retarget=base.retarget.cfg, entorno=base.ik.col.entorno,
@@ -346,7 +347,7 @@ def test_teleop_en_paralelo_da_lo_mismo_un_fotograma_despues():
     """TeleopEnParalelo (hilo aparte, fluidez): el resultado del fotograma N es exactamente el
     que daría la versión en el bucle, solo que se recoge en la vuelta N+1."""
     from skill_shield.teleop_fr5.diagnostico import construir_teleop
-    from skill_shield.teleop_fr5.fusion_muneca_codo import Camara, Parametros
+    from skill_shield.teleop_fr5.fusion_muneca_codo import Camara
     from skill_shield.teleop_fr5.simulador import BrazoHumanoSintetico, CamaraSintetica, cargar_extrinsecas_repo
     from skill_shield.teleop_fr5.teleop_brazo import ConfigTeleop, TeleopBrazoFR5, TeleopEnParalelo
     R, t = cargar_extrinsecas_repo()

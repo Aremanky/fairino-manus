@@ -1,5 +1,5 @@
 """
-Configuración de cuRobo del FR5 + OrcaHand (17-nov). Se ejecuta UNA vez (y cada vez que cambie el
+Configuración de cuRobo del FR5 + OrcaHand. Se ejecuta UNA vez (y cada vez que cambie el
 MJCF o las posturas de la mano), en el PC con la GPU y cuRobo instalado:
 
     python -m skill_shield.autonomo.curobo_fr5.robot              # → curobo_fr5/fr5_orca.yml

@@ -1,5 +1,5 @@
 """
-Funcionamiento autónomo (desde el 10-nov): cámara(s) + gemelo + web + tarea.
+Funcionamiento autónomo: cámara(s) + gemelo + web + tarea.
 
 Lo lanza la última opción del menú de arranque (MODO_EJECUCION = "AUTONOMO"), con su propio
 bucle, separado del main() de teleoperación de Skill_Shield_Nivel_6.py.
@@ -8,7 +8,7 @@ Qué hace:
   1. FR5Servo, arrancado LO PRIMERO (usa fork). Con AUTONOMO_FR5_SIMULACRO = False la tarea mueve
      el FR5 REAL, solo con el pedal de la web (o con el pedal desactivado desde la web, si
      AUTONOMO_PERMITIR_SIN_PEDAL). Se reconecta solo si se apaga (AUTONOMO_FR5_RECONECTAR).
-     (23-nov) Sin FR5 (apagado, sin conexión o AUTONOMO_CON_FR5 = False) la tarea se planifica
+     Sin FR5 (apagado, sin conexión o AUTONOMO_CON_FR5 = False) la tarea se planifica
      desde la pose del gemelo y se hace solo en el gemelo; el gemelo arranca en
      AUTONOMO_GEMELO_REPOSO_DEG.
   2. Proceso de cámara (skill_shield/autonomo/camara.py): la cámara de cabeza.
@@ -16,16 +16,16 @@ Qué hace:
   4. MuJoCo con el brazo copiando la pose REAL del FR5 (gemelo digital), en una ventana
      (AUTONOMO_VENTANA_MUJOCO) y en la web (render_gemelo.py: solo la escena, sin menús).
   5. Estado de la OrcaHand (solo lectura, sin activar el par) y de sus táctiles.
-     11-nov: también su POSTURA (muñeca de la Orca y dedos) se copia al gemelo, y las piezas
+     también su POSTURA (muñeca de la Orca y dedos) se copia al gemelo, y las piezas
      de la mano con esa postura van al mapa para quitar la mano real de los obstáculos.
   6. Estado de la calibración cámara→robot (camara_robot.json, paso 4).
   7. Mapa de obstáculos (mapa.py): lo calcula el proceso de la cámara con la profundidad; aquí
      solo se le pasa la pose real del brazo (para quitarlo) y se dibuja en la ventana.
   8. Herramientas con ArUco (herramientas.py): las detecta el proceso de la cámara; la web las
      lista y deja elegir la objetivo; aquí se dibujan en la ventana.
-  9. (19-nov) Cámara A (camara_a.py): OAK-D fija mirando la mesa de cerca, en su propio proceso
+  9. Cámara A (camara_a.py): OAK-D fija mirando la mesa de cerca, en su propio proceso
      (camara.py --rol a, sin mapa). La tarea la usa para medir la pelota al planificar y al afinar.
-     (20-nov) Con AUTONOMO_CAM_A_AL_MAPA su profundidad también va al mapa de la cabeza (canal CANAL_PROF_A).
+     Con AUTONOMO_CAM_A_AL_MAPA su profundidad también va al mapa de la cabeza (canal CANAL_PROF_A).
 
 Mandos de la web (los decide ESTE proceso, la web solo los pide):
   · Pedal de la web: «movimiento permitido» solo mientras llega su latido. Con el pedal
@@ -57,14 +57,14 @@ CANAL_SIM = "skill_autonomo_sim"
 CANAL_SIMCAM = "skill_autonomo_simcam"
 CANAL_QBRAZO = "skill_autonomo_qbrazo"
 CANAL_MAPA = "skill_autonomo_mapa"
-CANAL_VISTO = "skill_autonomo_visto"     # (17-nov) qué ha visto la cámara (bits por cubo)
+CANAL_VISTO = "skill_autonomo_visto"     # qué ha visto la cámara (bits por cubo)
 CANAL_HERRAMIENTAS = "skill_autonomo_herramientas"
-CANAL_CONGELAR = "skill_autonomo_congelar"   # (18-nov) hay tarea → la cámara no aplica la autocorrección
+CANAL_CONGELAR = "skill_autonomo_congelar"   # hay tarea → la cámara no aplica la autocorrección
 from skill_shield.autonomo.camara_a import CANAL_HERR_A, CANAL_IMG_A, CANAL_INFO_A, CANAL_PROF_A   # noqa: E402
 
 
 def estado_calibracion(raiz, cfg, ruta=None):
-    """Resumen de camara_robot.json (+ su última verificación) para la web. ruta (19-nov): la de otra cámara."""
+    """Resumen de camara_robot.json (+ su última verificación) para la web. ruta: la de otra cámara."""
     ruta = ruta or cfg.get("CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json")
     ruta = ruta if os.path.isabs(ruta) else os.path.join(raiz, ruta)
     if not os.path.exists(ruta):
@@ -93,7 +93,7 @@ def estado_calibracion(raiz, cfg, ruta=None):
 
 
 def _calib_con_a(cal, alin):
-    """(2-dic) La píldora de la calibración en la web dice también si la cámara A está desalineada con la cabeza."""
+    """La píldora de la calibración en la web dice también si la cámara A está desalineada con la cabeza."""
     if not alin or alin.get("estado") == "sin_datos" or not isinstance(cal, dict):
         return cal
     cal = dict(cal)
@@ -134,11 +134,12 @@ def _estado_fr5(fr5, simulacro, est_carga=None):
     e = fr5.estado()
     q = fr5.q_real_rad()
     carga = None
-    if est_carga is not None:                   # (23-nov) carga MEDIDA en la brida (mano incluida), para la web
+    if est_carga is not None:                   # carga MEDIDA en la brida (mano incluida), para la web
         try:
             tgt, carga_ctrl = fr5.diag_par()
+            cc = fr5.carga_ctrl() if hasattr(fr5, "carga_ctrl") else None
             carga = est_carga.actualizar(q, fr5.par_real(), habilitado=fr5.habilitado_ctrl(),
-                                         carga_ctrl=carga_ctrl, par_tgt=tgt)
+                                         carga_ctrl=carga_ctrl, par_tgt=tgt, cdm_ctrl_mm=cc[1] if cc else None)
         except Exception as ex:
             carga = dict(texto=f"error: {ex}", kg=None)
     return dict(texto=e["texto"], en_linea=fr5.en_linea, en_error=fr5.en_error,
@@ -164,14 +165,17 @@ class Control:
 
     def actualizar(self, mando, t_mando, ahora=None):
         """Lee el último mando de la web. Devuelve True si pide un reinicio NUEVO."""
-        ahora = time.time() if ahora is None else ahora
-        self.web_viva = mando is not None and t_mando is not None and ahora - t_mando < self.web_viva_s
+        ahora = time.monotonic() if ahora is None else ahora
+        # edades con time.monotonic() (el canal y la web también): un salto del reloj de pared no las mueve, y
+        # una edad negativa (no debería darse) cuenta como «sin noticias»
+        self.web_viva = mando is not None and t_mando is not None and 0.0 <= ahora - t_mando < self.web_viva_s
         if not self.web_viva:
             self.pedal_obligatorio, self.pedal_pisado = True, False
             return False
         self.pedal_obligatorio = bool(mando.get("pedal_obligatorio", True))
         self.ver_obstaculos = bool(mando.get("ver_obstaculos", True))
-        self.pedal_pisado = bool(mando.get("pedal")) and ahora - float(mando.get("pedal_t") or 0) < self.latido_s
+        edad_pedal = ahora - float(mando.get("pedal_t") or 0)
+        self.pedal_pisado = bool(mando.get("pedal")) and 0.0 <= edad_pedal < self.latido_s
         rid = mando.get("reset_id")
         nuevo = rid is not None and rid != self._reset_visto
         if rid is not None:
@@ -179,7 +183,7 @@ class Control:
         return nuevo
 
     def permiso_tarea(self):
-        """(23-nov) Lo que se le pasa a la tarea como «pedal»: pedal pisado o, con el pedal desactivado
+        """Lo que se le pasa a la tarea como «pedal»: pedal pisado o, con el pedal desactivado
         desde la web, siempre que el proceso de la web siga vivo (si se cae, se para)."""
         return self.web_viva and (self.pedal_pisado or not self.pedal_obligatorio)
 
@@ -210,13 +214,13 @@ def ejecutar(cfg):
     raiz = os.path.dirname(os.path.abspath(sys.modules["config"].__file__)) \
         if "config" in sys.modules else os.getcwd()
     # ── 1. FR5: lo primero (fork, antes de abrir el visor y de lanzar procesos) ──
-    # 11-nov (paso 10, tarea): con AUTONOMO_TAREA y AUTONOMO_FR5_SIMULACRO = False el FR5 se mueve
+    # (paso 10, tarea): con AUTONOMO_TAREA y AUTONOMO_FR5_SIMULACRO = False el FR5 se mueve
     # DE VERDAD, pero solo mientras la tarea está en marcha y el pedal de la web pisado, y con su
     # propio tope de velocidad (AUTONOMO_FR5_VEL_MAX_DEG_S). Fuera de simulacro fr5_servo también
     # escribe carga, TCP y límites en la controladora (como en la teleoperación).
     # En simulacro no se manda ningún ServoJ: la tarea se ve solo en el gemelo.
     simulacro = bool(cfg.get("AUTONOMO_FR5_SIMULACRO", True)) or not cfg.get("AUTONOMO_TAREA", True)
-    # (23-nov) escena fija AUTOMÁTICA: no se arrastra la de otra sesión (la mesa o el robot pueden haberse movido).
+    # escena fija AUTOMÁTICA: no se arrastra la de otra sesión (la mesa o el robot pueden haberse movido).
     # Se planifica sin ella y, si un plan no sale, la tarea la escanea sola (Tarea._lanzar_escaneo)
     if cfg.get("AUTONOMO_ESCENA_FIJA_AUTO", True) and cfg.get("AUTONOMO_ESCENA_FIJA", True):
         try:
@@ -237,18 +241,18 @@ def ejecutar(cfg):
         c["FR5_SIMULACRO"] = simulacro
         c["FR5_VEL_MAX_DEG_S"] = min(float(cfg.get("FR5_VEL_MAX_DEG_S", 60.0)),
                                      float(cfg.get("AUTONOMO_FR5_VEL_MAX_DEG_S", 20.0)))
-        # 13-nov: si el FR5 se apaga (o no está encendido al arrancar), fr5_servo se reconecta
+        # si el FR5 se apaga (o no está encendido al arrancar), fr5_servo se reconecta
         # solo cuando vuelve, como la OrcaHand y los táctiles. Nunca se arma solo.
         c["FR5_RECONECTAR"] = bool(cfg.get("AUTONOMO_FR5_RECONECTAR", True))
-        # (18-nov) ServoJ por UDP en este modo (menos latencia y menos tirones que XML-RPC cada 8 ms); si la
+        # ServoJ por UDP en este modo (menos latencia y menos tirones que XML-RPC cada 8 ms); si la
         # controladora no lo acepta, fr5_servo vuelve solo a XML-RPC (_LlamadaServoJ)
         if cfg.get("AUTONOMO_FR5_CMD_TYPE") is not None:
             c["FR5_CMD_TYPE"] = int(cfg["AUTONOMO_FR5_CMD_TYPE"])
-        if not simulacro and cfg.get("FR5_CARGA_CDM_MM") is None:
-            print("ℹ️  FR5_CARGA_CDM_MM sin poner: se queda el centro de masas que tenga la controladora (fr5_servo lo "
-                  "enseña al conectar). Para medirlo con el robot: python diagnosticos/identificar_carga.py")
+        if not simulacro and cfg.get("FR5_CARGA_KG") is None and not cfg.get("AUTONOMO_FR5_CARGA_DINAMICA", True):
+            print("ℹ️  Carga de la brida: se queda la que tenga la controladora (FR5_CARGA_KG = None y "
+                  "AUTONOMO_FR5_CARGA_DINAMICA = False). Para medirla con el robot: python calibraciones/identificar_carga.py")
         fr5 = FR5Servo.desde_config(c)
-        # (23-nov) carga de la brida medida con el par de los joints (la web la enseña en «Robot FR5», siempre)
+        # carga de la brida medida con el par de los joints (la web la enseña en «Robot FR5», siempre)
         try:
             from skill_shield.hardware.carga_fr5 import EstimadorCarga
             est_carga = EstimadorCarga(cfg["RUTA_XML"], signo=cfg.get("FR5_PAR_SIGNO_GRAVEDAD"))
@@ -267,23 +271,24 @@ def ejecutar(cfg):
     canal_simcam = Canal(CANAL_SIMCAM, capacidad=2 << 20, crear=True)
     canal_qpos = None                                   # se crea al conocer nq (tras cargar el modelo)
     con_mapa = bool(cfg.get("AUTONOMO_MAPA", True))
-    # pose del brazo + cápsulas de las piezas de la mano (11-nov): hasta ~280 piezas
+    # pose del brazo + cápsulas de las piezas de la mano: hasta ~280 piezas
     canal_qbrazo = Canal(CANAL_QBRAZO, capacidad=16 << 10, crear=True) if con_mapa else None
     canal_mapa = Canal(CANAL_MAPA, capacidad=16 + 12 * int(cfg.get("AUTONOMO_MAPA_MAX_DIBUJO", 6000)),
                        crear=True) if con_mapa else None
     canal_visto = Canal(CANAL_VISTO, capacidad=2 << 20, crear=True) if con_mapa else None
     con_herr = bool(cfg.get("AUTONOMO_HERRAMIENTAS"))
-    canal_herr = Canal(CANAL_HERRAMIENTAS, capacidad=64 << 10, crear=True) if con_herr else None
-    canal_congelar = Canal(CANAL_CONGELAR, capacidad=16 << 10, crear=True) if con_mapa else None   # (23-nov) + escaneo
-    # (19-nov) cámara A: OAK-D fija mirando la mesa de cerca (pelotas y herramientas; sin mapa)
+    # (256 KB: las herramientas del YOLO llevan unos pocos puntos suyos para juntar las dos cámaras)
+    canal_herr = Canal(CANAL_HERRAMIENTAS, capacidad=256 << 10, crear=True) if con_herr else None
+    canal_congelar = Canal(CANAL_CONGELAR, capacidad=16 << 10, crear=True) if con_mapa else None   # + escaneo
+    # cámara A: OAK-D fija mirando la mesa de cerca (pelotas y herramientas; sin mapa)
     con_cam_a = bool(cfg.get("AUTONOMO_CAM_A", False)) and bool(cfg.get("AUTONOMO_CAM_A_MXID"))
     if cfg.get("AUTONOMO_CAM_A", False) and not con_cam_a:
         print("⚠️  AUTONOMO_CAM_A = True pero sin AUTONOMO_CAM_A_MXID: no se abre la cámara A.")
     canal_img_a = Canal(CANAL_IMG_A, capacidad=2 << 20, crear=True) if con_cam_a else None
     canal_info_a = Canal(CANAL_INFO_A, capacidad=64 << 10, crear=True) if con_cam_a else None
-    canal_herr_a = Canal(CANAL_HERR_A, capacidad=64 << 10, crear=True) if con_cam_a else None
+    canal_herr_a = Canal(CANAL_HERR_A, capacidad=256 << 10, crear=True) if con_cam_a else None
     ruta_calib_a = cfg.get("AUTONOMO_CAM_A_CALIB_ARCHIVO", "calibraciones/datos/camara_a_robot.json")
-    # (20-nov) la profundidad de la A también va al mapa de la cabeza (la misma TSDF)
+    # la profundidad de la A también va al mapa de la cabeza (la misma TSDF)
     con_prof_a = con_cam_a and con_mapa and bool(cfg.get("AUTONOMO_CAM_A_AL_MAPA", True))
     canal_prof_a = Canal(CANAL_PROF_A, capacidad=1 << 20, crear=True) if con_prof_a else None
 
@@ -313,7 +318,7 @@ def ejecutar(cfg):
                "--canal-sim", CANAL_SIM, "--canal-simcam", CANAL_SIMCAM, "--padre", pid] \
         + (["--canal-herramientas", CANAL_HERRAMIENTAS] if con_herr else []) \
         + (["--canal-img-a", CANAL_IMG_A, "--canal-info-a", CANAL_INFO_A] if con_cam_a else [])
-    # (18-nov) cada proceso, con su señal de vida: si se cae o se cuelga, el vigilante lo reinicia solo
+    # cada proceso, con su señal de vida: si se cae o se cuelga, el vigilante lo reinicia solo
     from skill_shield.autonomo.vigilante import Vigilado, Vigilante, comprobar_http
     vig_kw = dict(gracia_s=float(cfg.get("AUTONOMO_VIGILAR_GRACIA_S", 25.0)),
                   sin_datos_s=float(cfg.get("AUTONOMO_VIGILAR_SIN_DATOS_S", 6.0)),
@@ -332,7 +337,7 @@ def ejecutar(cfg):
     vig_web = Vigilado("web", cmd_web, raiz, senal=canal_mando.tiempo, env=env_web,
                        extra=comprobar_http(f"http://127.0.0.1:{puerto_web}/api/estado"), **vig_kw)
     vigilados = [vig_cam, vig_web]
-    if con_cam_a:                                       # (19-nov) cámara A: el mismo programa, con --rol a
+    if con_cam_a:                                       # cámara A: el mismo programa, con --rol a
         cmd_cam_a = [py_vision, "-m", "skill_shield.autonomo.camara", "--rol", "a",
                      "--mxid", str(cfg["AUTONOMO_CAM_A_MXID"]), "--calibracion", str(ruta_calib_a),
                      "--canal-img", CANAL_IMG_A, "--canal-info", CANAL_INFO_A,
@@ -365,7 +370,7 @@ def ejecutar(cfg):
     tarea = None
     if cfg.get("AUTONOMO_TAREA", True):
         from skill_shield.autonomo.tarea import Tarea
-        tarea = Tarea(cfg, raiz, fr5, simulacro, mano, tactil=lambda: estado_tactil(tactil))
+        tarea = Tarea(cfg, raiz, fr5, simulacro, mano, tactil=lambda: estado_tactil(tactil), carga=est_carga)
 
     control = Control(latido_s=float(cfg.get("AUTONOMO_PEDAL_LATIDO_S", 0.35)))
     visor = None
@@ -387,7 +392,7 @@ def ejecutar(cfg):
             ctrl_idx = list(range(6))
         EntornoTaller(modelo, datos)                    # se cargan escondidos (paso 6: herramientas)
         EntornoTaladro(modelo, datos)
-        # (23-nov) sin FR5, la tarea parte de aquí: una postura sin choques (la de reposo de la
+        # sin FR5, la tarea parte de aquí: una postura sin choques (la de reposo de la
         # teleoperación deja la mano pegada al soporte y el planificador no saldría de ella)
         rep_deg = cfg.get("AUTONOMO_GEMELO_REPOSO_DEG")
         reposo = (np.radians(rep_deg).tolist() if rep_deg is not None
@@ -398,7 +403,7 @@ def ejecutar(cfg):
             if off + i < modelo.nu:
                 datos.ctrl[off + i] = float(v)
         mujoco.mj_forward(modelo, datos)
-        # Muñeca de la Orca y dedos (11-nov): joint del MJCF de cada articulación de orca_core,
+        # Muñeca de la Orca y dedos: joint del MJCF de cada articulación de orca_core,
         # por el mismo actuador que usa la teleoperación (OFFSET_MANO + JOINT_A_CTRL).
         from skill_shield.hardware.orca_hardware import OrcaHardwareWrapper
         from skill_shield.autonomo.mapa import PiezasMano, empaquetar_pose
@@ -439,13 +444,13 @@ def ejecutar(cfg):
         t_mapa = 0.0
         from skill_shield.autonomo.mapa import desempaquetar, dibujar_voxeles
         from skill_shield.autonomo.herramientas import dibujar_herramientas
-        from skill_shield.autonomo import escena_fija as EF                # (17-nov) cajas fijas en azul
+        from skill_shield.autonomo import escena_fija as EF                # cajas fijas en azul
         escena_ver = EF.EscenaFija(cfg) if cfg.get("AUTONOMO_ESCENA_FIJA_VER", True) else None
         print("✅ Modo autónomo en marcha. " + ("Cierra la ventana de MuJoCo o pulsa" if con_ventana else "Pulsa")
               + " Ctrl+C para salir.")
         q_tarea_sim, t_ant = None, time.monotonic()
         t_congelar = 0.0
-        # (2-dic) ¿la cámara A pone las cosas donde la cabeza? (si se mueve la peana, la mesa o la A, deja de valer)
+        # ¿la cámara A pone las cosas donde la cabeza? (si se mueve la peana, la mesa o la A, deja de valer)
         alin_a, t_alin, t_aviso_alin, estado_alin_antes, alin_error = None, 0.0, 0.0, None, None
         if con_cam_a and cfg.get("AUTONOMO_CAM_A_VIGILAR_ALINEACION", True):
             from skill_shield.autonomo.camara_a import AlineacionA, leer_canal as _leer_a
@@ -498,13 +503,13 @@ def ejecutar(cfg):
                 b_h, t_h = canal_herr.leer() if canal_herr is not None else (None, None)
                 with visor.lock():
                     visor.user_scn.ngeom = 0
-                    if ver and b_m and t_m and time.time() - t_m < 3.0:
+                    if ver and b_m and t_m and time.monotonic() - t_m < 3.0:
                         res_m, cen_m = desempaquetar(b_m)
                         dibujar_voxeles(visor.user_scn, cen_m, res_m)
                     if ver and escena_ver is not None:
                         escena_ver.actualizar()
                         EF.dibujar(visor.user_scn, escena_ver.cajas)
-                    if b_h and t_h and time.time() - t_h < 3.0:
+                    if b_h and t_h and time.monotonic() - t_h < 3.0:
                         try:
                             d_h = json.loads(b_h)
                             dibujar_herramientas(visor.user_scn, d_h.get("lista", []), d_h.get("objetivo"))
@@ -527,7 +532,7 @@ def ejecutar(cfg):
                 t_alin = t0
                 try:
                     b_h, t_h = canal_herr.leer() if canal_herr is not None else (None, None)
-                    lista_c = json.loads(b_h).get("lista", []) if b_h and t_h and time.time() - t_h < 2.0 else []
+                    lista_c = json.loads(b_h).get("lista", []) if b_h and t_h and time.monotonic() - t_h < 2.0 else []
                     alin_a.actualizar(lista_c, _leer_a(canal_herr_a)[0])
                     ea = alin_a.estado()
                     if ea["estado"] != estado_alin_antes or (ea["estado"] == "desalineada" and t0 - t_aviso_alin >= 30.0):
@@ -546,15 +551,15 @@ def ejecutar(cfg):
                 def _contexto():
                     b_h, t_h = canal_herr.leer() if canal_herr is not None else (None, None)
                     lista, T_mundo_cam = [], None
-                    if b_h and t_h and time.time() - t_h < 2.0:
+                    if b_h and t_h and time.monotonic() - t_h < 2.0:
                         try:
                             d_h = json.loads(b_h)
                             lista = d_h.get("lista", [])
-                            T_mundo_cam = d_h.get("T_mundo_cam")    # (18-nov) con la autocorrección de ahora
+                            T_mundo_cam = d_h.get("T_mundo_cam")    # con la autocorrección de ahora
                         except ValueError:
                             pass
                     b_mp, t_mp = canal_mapa.leer() if canal_mapa is not None else (None, None)
-                    mp = desempaquetar(b_mp) if b_mp and t_mp and time.time() - t_mp < 3.0 else None
+                    mp = desempaquetar(b_mp) if b_mp and t_mp and time.monotonic() - t_mp < 3.0 else None
                     if mp is not None and len(mp[1]) >= int(cfg.get("AUTONOMO_MAPA_MAX_DIBUJO", 6000)):
                         print("⚠️  Tarea: el mapa tiene más cubos de los que se publican "
                               "(AUTONOMO_MAPA_MAX_DIBUJO): se planifica con una muestra.")
@@ -562,11 +567,11 @@ def ejecutar(cfg):
                     if canal_visto is not None:
                         from skill_shield.autonomo.mapa import desempaquetar_visto
                         b_v, t_v = canal_visto.leer()
-                        visto = desempaquetar_visto(b_v) if b_v and t_v and time.time() - t_v < 3.0 else None
-                    # (19-nov) lo que ve la cámara A (pelotas, con su calibración): la tarea lo usa si ve la misma
+                        visto = desempaquetar_visto(b_v) if b_v and t_v and time.monotonic() - t_v < 3.0 else None
+                    # lo que ve la cámara A (pelotas, con su calibración): la tarea lo usa si ve la misma
                     from skill_shield.autonomo.camara_a import leer_canal
                     lista_a, T_a = leer_canal(canal_herr_a)
-                    q_gem = np.array([datos.qpos[a] for a in qpos_idx], float)   # (23-nov) sin FR5
+                    q_gem = np.array([datos.qpos[a] for a in qpos_idx], float)   # sin FR5
                     return dict(q_real=q, q_gemelo=q_gem, herramientas=lista,
                                 objetivo_id=(mando or {}).get("objetivo_id"), mapa=mp, visto=visto,
                                 T_mundo_cam=T_mundo_cam, herramientas_a=lista_a, T_mundo_cam_a=T_a,
@@ -574,17 +579,19 @@ def ejecutar(cfg):
                 tarea.orden(mando, _contexto)
                 q_tarea_sim = tarea.paso(dt_vuelta, q, control.permiso_tarea(), _contexto)
             if canal_congelar is not None and t0 - t_congelar >= 0.2:
-                t_congelar = t0                         # (18-nov) con tarea en marcha: autocorrección congelada
+                t_congelar = t0                         # con tarea en marcha: autocorrección congelada
                 pe = getattr(tarea, "peticion_escaneo", None) if tarea is not None else None
                 ea_m = alin_a.estado() if alin_a is not None else None
                 canal_congelar.escribir(json.dumps(dict(
                     congelar=bool(tarea is not None and getattr(tarea, "congelar_autocalib", False)),
-                    # (2-dic) la A desalineada no se funde en el mapa (dejaría una mesa «fantasma» desplazada)
+                    # la A desalineada no se funde en el mapa (dejaría una mesa «fantasma» desplazada)
                     a_desalineada=ea_m["dif_m"] if ea_m and ea_m["estado"] == "desalineada" else None,
-                    # (23-nov) la tarea pide escanear la escena fija (sin escena el plan no salió)
+                    # la tarea pide escanear la escena fija (sin escena el plan no salió)
                     **({"fijo_escanear_id": pe["id"], "fijo_t": pe["t"], "fijo_excluir": pe["excluir"]}
-                       if pe else {}))).encode())
-            # (23-nov) sin FR5 la tarea va al gemelo: también puede «moverse» (solo en el gemelo)
+                       if pe else {}),
+                    # un intento ha fallado: que las cámaras guarden su caja negra en la misma carpeta
+                    caja_negra=getattr(getattr(tarea, "caja_negra", None), "peticion", None))).encode())
+            # sin FR5 la tarea va al gemelo: también puede «moverse» (solo en el gemelo)
             en_gemelo = tarea is not None and tarea.solo_gemelo()
             robot_listo = (fr5 is not None and fr5.conectado) or en_gemelo
             permitido = control.movimiento_permitido(robot_listo)
@@ -608,9 +615,12 @@ def ejecutar(cfg):
                     gemelo="copiando la pose real" if sincronizado else "sin pose real",
                     control=control.estado(robot_listo, mueve=tarea is not None and not en_gemelo, gemelo=en_gemelo),
                     calibracion=_calib_con_a(calib_estado, alin_a.estado() if alin_a is not None else None),
-                    calibracion_a=calib_a_estado,                 # (19-nov) None = sin cámara A
+                    calibracion_a=calib_a_estado,                 # None = sin cámara A
                     tarea=tarea.estado_web() if tarea is not None else None,
-                    procesos=vigilante.estado(),            # (18-nov) cámara, web y gemelo: vivos / reinicios
+                    # la palma (con la pose real, o la del gemelo): la web da la distancia palma ↔ agarre
+                    palma_mundo=tarea.palma_mundo(q if q is not None else [datos.qpos[a] for a in qpos_idx])
+                    if tarea is not None else None,
+                    procesos=vigilante.estado(),            # cámara, web y gemelo: vivos / reinicios
                 )).encode())
                 if t0 - t_calib >= 2.0:                 # por si se recalibra con el modo en marcha
                     t_calib, calib_estado = t0, estado_calibracion(raiz, cfg)
@@ -623,7 +633,7 @@ def ejecutar(cfg):
         print("\n⏹  Ctrl+C")
     finally:
         print("🧹 Cerrando el modo autónomo…")
-        vigilante.parar()                               # (18-nov) web, gemelo y cámara
+        vigilante.parar()                               # web, gemelo y cámara
         if tactil is not None:
             tactil.cerrar()
         if tarea is not None:

@@ -1,5 +1,5 @@
 """
-(2-dic, tarde) La cámara A descalibrada: lo que pasaba en la sala el 2-dic, sin robot ni cámaras:
+La cámara A descalibrada: lo que pasaba en la sala el 2-dic, sin robot ni cámaras:
 
     python -m pytest tests/test_camara_a_desalineada.py -q
 
@@ -127,8 +127,8 @@ def _orden(ctx, g=GA):
     t = TA.Tarea(g, ".", None, simulacro=True, fabrica_planificador=_PlanFalso)
     q = np.array([2.37365, -0.98611, 1.45735, -0.04362, 1.68424, 0.86394])      # la postura del 2-dic
     t.orden({"tarea": dict(accion="planificar", id="p1")}, lambda: dict(ctx, q_real=q))
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 10:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 10:
         time.sleep(0.02)
         t.paso(0.0, q, False)
     return t
@@ -191,7 +191,7 @@ class _CanalFijo:
 
     def leer(self, solo_nuevo=False):
         self.lecturas.append(solo_nuevo)
-        return self.datos, time.time()
+        return self.datos, time.monotonic()
 
 
 def test_el_mapa_no_funde_la_a_desalineada():

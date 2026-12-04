@@ -1,5 +1,5 @@
 """
-Vigilante de los procesos del modo autónomo (18-nov): cámara de cabeza, web y gemelo de MuJoCo para la web.
+Vigilante de los procesos del modo autónomo: cámara de cabeza, web y gemelo de MuJoCo para la web.
 
 Si uno se cae (termina) o se cuelga (sigue vivo pero deja de dar señales), se reinicia solo, sin tocar el
 resto: el gemelo, la tarea y el FR5 siguen en el proceso principal como si nada.
@@ -25,7 +25,7 @@ import urllib.request
 
 class Vigilado:
     """Un proceso hijo: cómo lanzarlo y cómo saber si está vivo.
-    senal(): time.time() de su última señal de vida o None. extra(): None si bien, o texto del problema."""
+    senal(): time.monotonic() de su última señal de vida o None. extra(): None si bien, o texto del problema."""
 
     def __init__(self, nombre, cmd, cwd, senal=None, extra=None, env=None, gracia_s=25.0, sin_datos_s=6.0,
                  espera_ini_s=2.0, espera_max_s=30.0, estable_s=60.0):
@@ -73,7 +73,7 @@ class Vigilado:
     def problema(self, ahora_mono=None, ahora=None):
         """None si va bien; si no, por qué (texto). Solo mira, no toca nada."""
         ahora_mono = time.monotonic() if ahora_mono is None else ahora_mono
-        ahora = time.time() if ahora is None else ahora
+        ahora = ahora_mono if ahora is None else ahora    # las señales (Canal.tiempo) también son monotonic
         if self.proc is None:
             return "no está en marcha"
         rc = self.proc.poll()

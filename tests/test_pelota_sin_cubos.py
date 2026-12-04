@@ -1,5 +1,5 @@
 """
-(18-nov, tarde) La pelota NO pone cubos de colisión, ni en el mapa ni en el planificador, aunque su
+La pelota NO pone cubos de colisión, ni en el mapa ni en el planificador, aunque su
 centro estimado se desvíe a lo largo del rayo de la cámara tanto como el ruido del estéreo a esa
 distancia (AUTONOMO_TAREA_RUIDO_PROF_K · d²); y lo que hay al lado de la pelota SIGUE contando.
 
@@ -81,7 +81,7 @@ def _detector(T, desvio):
     det.T_mundo_cam = T
     e = dict(nombre="Pelota roja", color_gemelo=(1, 0, 0))
     det.ultimas = [(e, p, 2 * R, (u, v, rp))]
-    det.pistas[100] = _Pista(100, e, p, 2 * R, time.time())
+    det.pistas[100] = _Pista(100, e, p, 2 * R, time.monotonic())
     return det, (T @ np.r_[p, 1.0])[:3]
 
 

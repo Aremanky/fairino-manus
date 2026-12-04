@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-EPISODIO por poses (9-nov): el BRAZO va de pose en pose con Enter y la MANO se teleopera con
+EPISODIO por poses: el BRAZO va de pose en pose con Enter y la MANO se teleopera con
 el guante MANUS como siempre (OrcaHand Touch real + háptica de sus sensores).
 
     ./venv_nivel6/bin/python utilidades/episodio_poses.py utilidades/episodio_poses.txt

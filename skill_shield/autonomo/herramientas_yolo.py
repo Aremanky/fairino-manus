@@ -1,5 +1,5 @@
 """
-Herramientas SIN marcadores con el YOLO de segmentación (30-nov) — paso 12 de la hoja de ruta.
+Herramientas SIN marcadores con el YOLO de segmentación — paso 12 de la hoja de ruta.
 
 El modelo (yolo_herramientas/modelos/*.pt, entrenado con yolo_herramientas/) da en cada imagen de la cámara una
 máscara por herramienta (martillo, alicates, destornillador, taladro…) y otra por MANGO. Aquí, por cada herramienta:
@@ -16,7 +16,7 @@ herramienta (del mango hacia la cabeza). Los puntos de uso y de dejada siguen si
 
 La inferencia va en su propio hilo (dar() no espera): el vídeo de la web no se frena aunque YOLO tarde.
 
-(30-nov, tarde)
+
   · Imagen HD: YOLO puede recibir la imagen del ISP (1352x1014, mismo campo de visión que la de 640x480): es la
     que se usó para entrenar y probar (probar_oak.py). K, la profundidad y el dibujo siguen siendo los de la
     imagen pequeña: las máscaras se pasan a su tamaño.
@@ -25,14 +25,13 @@ La inferencia va en su propio hilo (dar() no espera): el vídeo de la web no se 
   · El propio robot: las detecciones que caen sobre el brazo o la mano (poses reales recientes, las mismas con las
     que se quita el robot del mapa) se descartan (AUTONOMO_YOLO_QUITAR_ROBOT).
 
-(2-dic) También en la CÁMARA A (AUTONOMO_YOLO_ROLES): sus ids van desde 700 y cada herramienta dice de qué cámara
+También en la CÁMARA A (AUTONOMO_YOLO_ROLES): sus ids van desde 700 y cada herramienta dice de qué cámara
 es («camara»). La A no tiene mapa ni sabe dónde está el robot: la tarea usa lo que ve la A solo para MEDIR MEJOR la
 herramienta que ya ve la cabeza (misma clase y sitio; camara_a.herramienta_de_a, AUTONOMO_CAM_A_PARA_HERRAMIENTAS).
 
 Prueba en vivo, sin robot (cierra antes el modo autónomo):
     python -m skill_shield.autonomo.herramientas_yolo
 """
-import math
 import os
 import threading
 import time
@@ -76,7 +75,7 @@ def puntos_mascara(mascara, prof_mm, K, dist=None, erosion_px=2, max_puntos=4000
     if prof_mm is None:
         return None
     if m.shape != prof_mm.shape[:2]:
-        # (30-nov, tarde) por área y no al más cercano: al reducir la HD a la mitad, los mangos finos no se pierden
+        # por área y no al más cercano: al reducir la HD a la mitad, los mangos finos no se pierden
         m = cv2.resize(m.astype(np.float32), (prof_mm.shape[1], prof_mm.shape[0]), interpolation=cv2.INTER_AREA) >= 0.5
     if erosion_px and m.sum() > 400:                    # las finas (un destornillador lejos) no se erosionan
         k = np.ones((2 * erosion_px + 1, 2 * erosion_px + 1), np.uint8)
@@ -127,7 +126,7 @@ def mangos_de(herramientas, mangos, min_solape=0.3, dilatar_px=4):
             if f >= min_solape:
                 pares.append((f, i, j))
     out, usados = {}, set()
-    for f, i, j in sorted(pares, reverse=True):          # cada herramienta, un mango; cada mango, una herramienta
+    for _f, i, j in sorted(pares, reverse=True):          # cada herramienta, un mango; cada mango, una herramienta
         if i in out or j in usados:
             continue
         out[i] = j
@@ -135,12 +134,61 @@ def mangos_de(herramientas, mangos, min_solape=0.3, dilatar_px=4):
     return out
 
 
-def geometria(P_herr, P_mango, R_mundo_cam=None):
+def mango_eje_radio(Pc, eje_def):
+    """Del conjunto de puntos (cámara) del mango: (eje, radio, largo, propio, punto_eje). El eje es SU componente
+    principal en 3D si el mango es alargado (propio=True: largo ≳ 2 veces el ancho); si no, eje_def (el de la
+    herramienta). En el corte perpendicular al eje: el radio sale del ancho de lado (perpendicular a la línea de vista:
+    la cámara ve la silueta entera, así que ese ancho es el diámetro aunque la profundidad solo tenga la cara de
+    delante) y punto_eje, un punto del eje: lo más cercano a la cámara (la cara que mira a ella) más el radio."""
+    Pc = np.asarray(Pc, float)
+    c = Pc.mean(0)
+    X = Pc - c
+    w, V = np.linalg.eigh(X.T @ X)
+    propio = bool(w[2] >= 4.0 * max(w[1], 1e-12))
+    eje_def = _unit(eje_def)
+    e = _unit(V[:, 2]) if propio else eje_def
+    if e @ eje_def < 0:
+        e = -e
+    v = _unit(c)
+    v = v - (v @ e) * e                                  # la línea de vista, en el corte perpendicular al eje
+    if np.linalg.norm(v) < 1e-6:                         # mango justo a lo largo de la línea de vista
+        v = V[:, 1] - (V[:, 1] @ e) * e
+    v = _unit(v)
+    lado = _unit(np.cross(e, v))
+    s = X @ lado
+    lo, hi = np.percentile(s, 5), np.percentile(s, 95)
+    radio = float(np.clip((hi - lo) / 2.0, 0.004, 0.04))
+    frente = float(np.percentile(X @ v, 5))
+    punto_eje = c + (hi + lo) / 2.0 * lado + (frente + radio) * v
+    t = X @ e
+    return e, radio, float(np.percentile(t, 98) - np.percentile(t, 2)), propio, punto_eje
+
+
+def circulo_mango(P, eje):
+    """Con puntos de TODO alrededor del mango (las dos cámaras juntas): (punto del eje, radio) ajustando una
+    circunferencia al corte perpendicular al eje (mínimos cuadrados). Con una sola cámara vale más la silueta
+    (mango_eje_radio): la cara de delante sola y el ruido de la profundidad tuercen el ajuste."""
+    P = np.asarray(P, float)
+    e = _unit(eje)
+    u = _unit(np.cross(e, [0.0, 0.0, 1.0] if abs(e[2]) < 0.9 else [1.0, 0.0, 0.0]))
+    w = np.cross(e, u)
+    c = P.mean(0)
+    a, b = (P - c) @ u, (P - c) @ w
+    sol, *_ = np.linalg.lstsq(np.c_[2 * a, 2 * b, np.ones(len(a))], a * a + b * b, rcond=None)
+    r = float(np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 0.0)))
+    return c + sol[0] * u + sol[1] * w, float(np.clip(r, 0.004, 0.04))
+
+
+def geometria(P_herr, P_mango, R_mundo_cam=None, de_pie_deg=35.0):
     """Del conjunto de puntos (cámara) de la herramienta y de su mango (o None): dict(agarre, centro, eje, arriba,
-    semi, con_mango, off) en el marco de la cámara. Con R_mundo_cam, el eje largo se busca EN PLANTA (horizontal
-    del mundo) y semi es (a lo largo, de lado, alto); sin calibración, en 3D y semi = (a lo largo, de lado, fondo).
-    off (30-nov, tarde): dónde está el agarre (el mango) respecto al centro de la caja, en los ejes de la caja
-    (None sin mango); con él, la pista sabe dónde está el mango en las imágenes en que no se ve."""
+    semi, con_mango, off, eje_mango, radio, largo_mango, de_pie) en el marco de la cámara. Con R_mundo_cam, el eje
+    largo se busca EN PLANTA (horizontal del mundo) y semi es (a lo largo, de lado, alto); sin calibración, en 3D y
+    semi = (a lo largo, de lado, fondo).
+    off: dónde está el agarre (el mango) respecto al centro de la caja, en los ejes de la caja
+    (None sin mango); con él, la pista sabe dónde está el mango en las imágenes en que no se ve.
+    El mango: su propio eje (en 3D; el de la herramienta si no es alargado) y su radio. El agarre se pone en el EJE del
+    mango (la profundidad da su cara de delante: se mete el radio a lo largo de la línea de vista). de_pie: el eje del
+    mango a menos de de_pie_deg de la vertical (solo con R_mundo_cam)."""
     P = np.asarray(P_herr, float)
     con_mango = P_mango is not None and len(P_mango) >= 15
     agarre = np.median(np.asarray(P_mango, float), 0) if con_mango else np.median(P, 0)
@@ -162,6 +210,9 @@ def geometria(P_herr, P_mango, R_mundo_cam=None):
     if con_mango:                                        # x: del mango hacia la cabeza
         if (c - R @ agarre) @ e1 < 0:
             e1 = -e1
+    eje_m, radio, largo_m, _propio, p_eje = mango_eje_radio(np.asarray(P_mango, float) if con_mango else P, R.T @ e1)
+    agarre = p_eje + float((agarre - p_eje) @ eje_m) * eje_m   # en el eje del mango (no en su cara de delante)
+    de_pie = bool(R_mundo_cam is not None and abs(float((R @ eje_m)[2])) >= np.cos(np.radians(de_pie_deg)))
     e2 = np.cross(e3, e1)
     B = np.column_stack([e1, e2, e3])                    # marco de la caja, en el mundo
     L = (Q - c) @ B
@@ -170,13 +221,22 @@ def geometria(P_herr, P_mango, R_mundo_cam=None):
     centro_w = c + B @ ((hi + lo) / 2.0)
     off = B.T @ (R @ agarre - centro_w) if con_mango else None
     return dict(agarre=agarre, centro=R.T @ centro_w, eje=R.T @ e1, arriba=R.T @ e3, semi=semi,
-                con_mango=con_mango, off=off)
+                con_mango=con_mango, off=off, eje_mango=eje_m, radio=radio, largo_mango=largo_m, de_pie=de_pie)
+
+
+def _muestra_mundo(P_cam, T, n):
+    """Hasta n puntos (cámara) pasados al mundo, en mm enteros (para publicarlos sin que pesen)."""
+    P = np.asarray(P_cam, float)
+    if len(P) > n:
+        P = P[np.linspace(0, len(P) - 1, n).astype(int)]
+    T = np.asarray(T, float)
+    return np.round((P @ T[:3, :3].T + T[:3, 3]) * 1000.0).astype(int).tolist()
 
 
 class _Pista:
     """Una herramienta seguida: posiciones con media exponencial (en la cámara) y eje con su sentido.
 
-    (30-nov, tarde) Antes, el agarre de cada imagen era el centro del mango si se veía y el de la herramienta si no,
+    Antes, el agarre de cada imagen era el centro del mango si se veía y el de la herramienta si no,
     y la media mezclaba los dos: con el mango visto en la mitad de las imágenes, el agarre de un destornillador de
     20 cm acababa 2 cm hacia la hoja (y seguía saliendo «con mango»). Y el sentido del eje se copiaba siempre de la
     imagen anterior: si la primera no veía el mango, quedaba al revés para siempre. Ahora:
@@ -188,6 +248,12 @@ class _Pista:
 
     def __init__(self, id_, clase, g, conf, ahora):
         self.id, self.clase = id_, clase
+        self.votos = {clase: float(conf)}               # la clase la decide la mayoría (con su confianza)
+        self.eje_mango = np.asarray(g.get("eje_mango", g["eje"]), float).copy()
+        self.radio = float(g.get("radio") or 0.0) or None
+        self.largo_mango = g.get("largo_mango")
+        self.de_pie = 1.0 if g.get("de_pie") else 0.0   # media: > 0,5 = de pie
+        self.puntos, self.puntos_mango = g.get("puntos"), g.get("puntos_mango")
         self.agarre, self.centro = np.asarray(g["agarre"], float).copy(), np.asarray(g["centro"], float).copy()
         self.eje = np.asarray(g["eje"], float).copy()
         self.semi = np.asarray(g["semi"], float).copy()
@@ -200,10 +266,27 @@ class _Pista:
         self.n, self.t = 1, ahora
         self.hist = [self.agarre.copy()]
 
+    def votar(self, clase, conf):
+        """Suma el voto de una imagen (con olvido) y devuelve la clase que gana."""
+        for k in self.votos:
+            self.votos[k] *= 0.9
+        self.votos[clase] = self.votos.get(clase, 0.0) + float(conf)
+        self.clase = max(self.votos, key=self.votos.get)
+        return self.clase
+
     def nueva(self, g, conf, ahora, alfa=0.4):
         a = float(alfa)
         if ahora - self.t > 1.0:
             a = 1.0
+        em = np.asarray(g.get("eje_mango", g["eje"]), float)
+        self.eje_mango = _unit((1 - a) * self.eje_mango + a * (em if em @ self.eje_mango >= 0 else -em))
+        if g.get("radio"):
+            self.radio = float(g["radio"]) if self.radio is None else (1 - a) * self.radio + a * float(g["radio"])
+        if g.get("largo_mango") is not None:
+            self.largo_mango = g["largo_mango"]
+        self.de_pie = (1 - a) * self.de_pie + a * (1.0 if g.get("de_pie") else 0.0)
+        if g.get("puntos") is not None:
+            self.puntos, self.puntos_mango = g["puntos"], g.get("puntos_mango")
         eje_g = np.asarray(g["eje"], float)
         arriba_g = np.asarray(g["arriba"] if g.get("arriba") is not None else self.arriba, float)
         off_g = None if g.get("off") is None else np.asarray(g["off"], float)
@@ -253,7 +336,7 @@ class DetectorYOLO(ConCorreccion):
     """Herramientas sin marcadores. dar(img, K, dist, prof) por imagen (no espera); lista(), dibujar(img),
     caja_mundo(id) como DetectorHerramientas. modelo: para las pruebas, algo con inferir(img) → [(clase, conf,
     máscara)]; None = el .pt de AUTONOMO_YOLO_MODELO, cargado en el hilo (la cámara arranca sin esperarlo).
-    robot (30-nov, tarde): función P_mundo (N x 3), margen → máscara de los puntos que caen sobre el robot, o None si
+    robot: función P_mundo (N x 3), margen → máscara de los puntos que caen sobre el robot, o None si
     no se sabe dónde está (la pone camara.py: mapa.ConstructorMapa.puntos_robot)."""
 
     def __init__(self, cfg, raiz, modelo=None, hilo=True, rol="cabeza"):
@@ -274,8 +357,10 @@ class DetectorYOLO(ConCorreccion):
         self.n_estable = int(g.get("AUTONOMO_YOLO_N_ESTABLE", 5))
         self.olvido_s = float(g.get("AUTONOMO_YOLO_OLVIDO_S", 1.5))
         self.salto_m = float(g.get("AUTONOMO_YOLO_SALTO_M", 0.10))
+        self.de_pie_deg = float(g.get("AUTONOMO_YOLO_DE_PIE_DEG", 35.0))
+        self.n_puntos = int(g.get("AUTONOMO_YOLO_PUNTOS_PUBLICAR", 200))   # para juntar las dos cámaras (0 = no)
         self.dispositivo = g.get("AUTONOMO_YOLO_DISPOSITIVO")
-        # (30-nov, tarde) detecciones sobre el propio robot
+        # detecciones sobre el propio robot
         self.quitar_robot = bool(g.get("AUTONOMO_YOLO_QUITAR_ROBOT", True))
         self.robot_margen = float(g.get("AUTONOMO_YOLO_ROBOT_MARGEN", 0.015))
         self.robot_frac = float(g.get("AUTONOMO_YOLO_ROBOT_FRAC", 0.5))
@@ -286,7 +371,7 @@ class DetectorYOLO(ConCorreccion):
         self.error = None                                # por qué no funciona (para la terminal y la web)
         self.ms = None                                   # lo que tarda cada imagen (inferencia + 3D)
         self.pistas = {}
-        self.rol = rol                                   # (2-dic) "cabeza" o "a": de qué cámara es
+        self.rol = rol                                   # "cabeza" o "a": de qué cámara es
         self._sig = ID_BASE_A if rol == "a" else ID_BASE
         self.T_mundo_cam, self._mtime, self._t_calib = None, None, 0.0
         self.ultimas = []                                # lo de la última imagen (para dibujar)
@@ -321,7 +406,7 @@ class DetectorYOLO(ConCorreccion):
         try:
             yolo = YOLO(self.ruta_modelo)
             half = disp != "cpu"
-            # (30-nov) precisión: «quantize» (16 = FP16 en la GPU); «half» está obsoleto en ultralytics 8.4.2xx y avisaba
+            # precisión: «quantize» (16 = FP16 en la GPU); «half» está obsoleto en ultralytics 8.4.2xx y avisaba
             # en cada imagen
             yolo.predict(np.zeros((480, 640, 3), np.uint8), imgsz=self.imgsz, device=disp,
                          quantize=16 if half else None, verbose=False)    # calentar
@@ -337,7 +422,7 @@ class DetectorYOLO(ConCorreccion):
 
     # ── hilo ──
     def quiere(self, ahora=None):
-        """(30-nov, tarde) ¿Toca darle una imagen? Así la cámara solo convierte la imagen HD cuando hace falta."""
+        """¿Toca darle una imagen? Así la cámara solo convierte la imagen HD cuando hace falta."""
         ahora = time.monotonic() if ahora is None else ahora
         return self.vivo and ahora - self._t_dado >= self.periodo
 
@@ -415,9 +500,9 @@ class DetectorYOLO(ConCorreccion):
 
     # ── una imagen ──
     def paso(self, img_bgr, prof_mm, K, dist=None, ahora=None, tam_ref=None):
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         self._recargar(time.monotonic())
-        # (30-nov, tarde) la imagen de YOLO puede ser la HD: las cuentas en píxeles, en los de la imagen pequeña
+        # la imagen de YOLO puede ser la HD: las cuentas en píxeles, en los de la imagen pequeña
         h_i, w_i = img_bgr.shape[:2]
         h_r, w_r = tam_ref if tam_ref is not None else (prof_mm.shape[:2] if prof_mm is not None else (h_i, w_i))
         sx, sy = w_r / float(w_i), h_r / float(h_i)
@@ -450,18 +535,25 @@ class DetectorYOLO(ConCorreccion):
                 self.n_robot += 1
                 continue
             Pm = puntos_mascara(mg, prof_mm, K, dist, erosion_px=1, z_max=self.dist_max) if mg is not None else None
-            geo = geometria(P, Pm, R)
+            geo = geometria(P, Pm, R, self.de_pie_deg)
+            if self.n_puntos > 0 and T is not None:      # los puntos en el mundo (pocos), para juntar las 2 cámaras
+                geo["puntos"] = _muestra_mundo(P, T, self.n_puntos)
+                geo["puntos_mango"] = None if Pm is None or len(Pm) < 15 else _muestra_mundo(Pm, T, self.n_puntos)
             vistas.append((c, conf, geo, d))
             a = geo["agarre"]
             d["agarre_px"] = (int(round(K[0][0] * a[0] / a[2] + K[0][2])), int(round(K[1][1] * a[1] / a[2] + K[1][2])))
         with self._lock:
             usadas = set()
             for c, conf, geo, d in sorted(vistas, key=lambda v: -v[1]):
-                libres = [s for i, s in self.pistas.items() if s.clase == c and i not in usadas
-                          and ahora - s.t <= self.olvido_s]
-                s = min(libres, key=lambda s: np.linalg.norm(s.centro - geo["centro"]), default=None)
-                if s is not None and np.linalg.norm(s.centro - geo["centro"]) <= self.salto_m:
+                # la pista más cercana, sea de la clase que sea (YOLO a veces duda entre dos clases en imágenes
+                # seguidas: antes eso hacía otra herramienta); a igual distancia, la de la misma clase
+                libres = [s for i, s in self.pistas.items() if i not in usadas and ahora - s.t <= self.olvido_s
+                          and np.linalg.norm(s.centro - geo["centro"]) <= self.salto_m]
+                s = min(libres, key=lambda s: float(np.linalg.norm(s.centro - geo["centro"]))
+                        + (0.0 if s.clase == c else 0.5 * self.salto_m), default=None)
+                if s is not None:
                     s.nueva(geo, conf, ahora)
+                    d["clase"] = s.votar(c, conf)
                 else:
                     s = _Pista(self._sig, c, geo, conf, ahora)
                     self.pistas[self._sig] = s
@@ -495,7 +587,7 @@ class DetectorYOLO(ConCorreccion):
         return np.linalg.inv(T) @ Tw, Tw, Tcaja
 
     def lista(self, ahora=None):
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         T = self.T_mundo_cam
         with self._lock:
             vivas = sorted((s for s in self.pistas.values() if ahora - s.t <= self.olvido_s), key=lambda s: s.id)
@@ -510,8 +602,14 @@ class DetectorYOLO(ConCorreccion):
                     nombre = f"{nombre} {vistos[s.clase]}"
                 Tc, Tw, Tcaja = self._marcos(s, T)
                 tb = s.temblor_mm()
+                em = s.eje_mango if T is None else np.asarray(T, float)[:3, :3] @ s.eje_mango
                 out.append(dict(id=s.id, nombre=nombre, tipo="herramienta", fuente="yolo", camara=self.rol,
                                 clase=s.clase,
+                                radio_mango_m=None if s.radio is None else round(float(s.radio), 4),
+                                largo_mango_m=None if s.largo_mango is None else round(float(s.largo_mango), 3),
+                                eje_mango=[round(float(v), 4) for v in em], eje_mango_mundo=T is not None,
+                                de_pie=bool(T is not None and s.de_pie > 0.5),
+                                puntos=s.puntos, puntos_mango=s.puntos_mango,
                                 confianza=round(s.conf, 2), con_mango=s.con_mango,
                                 mango_edad_s=None if s.t_mango is None else round(ahora - s.t_mango, 2),
                                 estable=s.n >= self.n_estable, edad_s=round(ahora - s.t, 2), n=s.n, estereo=True,
@@ -529,7 +627,7 @@ class DetectorYOLO(ConCorreccion):
         T = self.T_mundo_cam
         with self._lock:
             s = self.pistas.get(id_) if id_ is not None else None
-            if s is None or T is None or time.time() - s.t > self.olvido_s:
+            if s is None or T is None or time.monotonic() - s.t > self.olvido_s:
                 return None
             _, _, Tcaja = self._marcos(s, T)
             semi = np.asarray(s.semi, float)
@@ -600,7 +698,7 @@ class _ModeloUltralytics:
 
 def probar(cfg):
     """Cámara de cabeza en vivo con el YOLO (sin robot): contornos, mango y posición de cada herramienta.
-    (30-nov, tarde) Como en el modo autónomo: YOLO con la imagen HD del ISP (AUTONOMO_YOLO_HD) y el dibujo en la
+    Como en el modo autónomo: YOLO con la imagen HD del ISP (AUTONOMO_YOLO_HD) y el dibujo en la
     de 640x480."""
     from config import ANCHO_CAM, ALTO_CAM
     from skill_shield.vision.camara_oak import crear_pipeline_oak

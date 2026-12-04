@@ -1,5 +1,5 @@
 """
-(18-nov) diagnosticos/medir_pelota.py con escenas SINTÉTICAS: la hoja ChArUco en la mesa y la pelota encima de
+herramientas_diagnostico/medir_pelota.py con escenas SINTÉTICAS: la hoja ChArUco en la mesa y la pelota encima de
 una esquina, renderizadas con los intrínsecos y la distorsión REALES de la OAK de cabeza (camara_robot.json).
 Comprueba que la herramienta da error ~0 cuando todo cuadra y que separa bien cada tipo de fallo:
   · la profundidad corrida de lado respecto al color (alineación) → lo dice la profundidad sola, no el robot;
@@ -18,7 +18,7 @@ import pytest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
-sys.path.insert(0, os.path.join(RAIZ, "diagnosticos"))
+sys.path.insert(0, os.path.join(RAIZ, "herramientas_diagnostico"))
 
 import medir_pelota as MP                                                    # noqa: E402
 from skill_shield.autonomo.pelotas import catalogo                           # noqa: E402
@@ -169,7 +169,7 @@ def test_hoja_y_analisis_guardado(tmp_path):
     assert ids is not None and len(ids) == 24                                # se lee entera
 
 
-# (19-nov) La hoja vista DE CANTO (como en la caja, ~60-70° respecto a su normal). solvePnPRansac (núcleo EPnP con
+# La hoja vista DE CANTO (como en la caja, ~60-70° respecto a su normal). solvePnPRansac (núcleo EPnP con
 # 5 puntos) se degeneraba con un tablero plano tan inclinado: se quedaba con UNA fila de esquinas alineadas
 # («8/24 esquinas; detectadas 24» en la ventana) y daba una pose falsa, a >10 cm, con «OK».
 def _esquinas_proyectadas(T, ruido_px=0.2, seed=0):

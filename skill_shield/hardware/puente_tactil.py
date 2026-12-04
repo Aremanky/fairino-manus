@@ -11,9 +11,8 @@ funciona; la versión nueva (la de los táctiles) ha cambiado funciones internas
 orca_hardware.py y renombrado los modelos. Aquí la nueva se carga SOLO en este proceso y
 SOLO para el puerto USB de los sensores: nunca abre el bus de motores.
 
-Instalación (una vez), en la raíz del proyecto:
-    git clone https://github.com/orcahand/orca_core.git orca_core_touch
-(dependencias: pyserial, pyyaml, numpy ≥ 2.2 y dynamixel-sdk: las mismas que ya usas)
+SDK: el orca_core del repo (orca_core-main/, el mismo de los motores), que ya trae los táctiles. Antes era un
+submódulo aparte (orca_core_touch): ya no hace falta.
 
 Uso normal: NO hace falta lanzarlo a mano. GuanteManus lo arranca solo
 (config.ORCA_TACTIL_ACTIVO = True) y lo cierra al salir. A mano, para probar:
@@ -37,7 +36,7 @@ import sys
 import threading
 import time
 
-# Raíz del repo (config.py, orca_core_touch/): este archivo está en skill_shield/hardware/
+# Raíz del repo (config.py, orca_core-main/): este archivo está en skill_shield/hardware/
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 # Para la tabla de --ver: qué sensor lleva cada dedo FÍSICO (igual que en manus_guante.py;
@@ -61,8 +60,8 @@ def _cfg(nombre, defecto):
 
 def argumentos():
     p = argparse.ArgumentParser(description="Sensores táctiles de la OrcaHand Touch → UDP")
-    p.add_argument("--core", default=_cfg("ORCA_TACTIL_CORE_RUTA", os.path.join(RAIZ, "orca_core_touch")),
-                   help="carpeta del orca_core NUEVO (git clone ... orca_core_touch)")
+    p.add_argument("--core", default=_cfg("ORCA_TACTIL_CORE_RUTA", os.path.join(RAIZ, "orca_core-main")),
+                   help="carpeta del orca_core (la que contiene orca_core/)")
     p.add_argument("--puerto", default=_cfg("ORCA_TACTIL_PUERTO", "auto"),
                    help="'auto' o el puerto de los sensores (p. ej. /dev/ttyACM0)")
     p.add_argument("--baudios", default="auto")
@@ -84,8 +83,7 @@ def argumentos():
 def importar_core(ruta):
     if not os.path.isdir(os.path.join(ruta, "orca_core")):
         raise FileNotFoundError(
-            f"no encuentro el orca_core nuevo en {ruta}. En la raíz del proyecto:\n"
-            f"    git clone https://github.com/orcahand/orca_core.git orca_core_touch")
+            f"no encuentro el orca_core en {ruta} (tiene que contener orca_core/: el del repo es orca_core-main)")
     sys.path.insert(0, ruta)
     import orca_core
     from orca_core.hardware.hand_serial_link import HandSerialLink

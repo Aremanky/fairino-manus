@@ -1,5 +1,5 @@
 """
-(2-dic) «La escena fija tapa los objetos»: la MESA DOBLE de dos cámaras que no coinciden en altura.
+«La escena fija tapa los objetos»: la MESA DOBLE de dos cámaras que no coinciden en altura.
 
 La cámara de cabeza y la A veían la mesa a 3,3 cm de altura distinta. Cada una pone su mesa (planos del mapa y, al
 escanear, cajas de la escena fija) y salen dos tapas, una encima de otra. La pelota se apoya en la de la cámara que la
@@ -22,7 +22,7 @@ import pytest
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 sys.path.insert(0, os.path.join(RAIZ, "tests"))
-sys.path.insert(0, os.path.join(RAIZ, "diagnosticos"))
+sys.path.insert(0, os.path.join(RAIZ, "herramientas_diagnostico"))
 
 import config                                                        # noqa: E402
 from skill_shield.autonomo import tarea as TA                        # noqa: E402

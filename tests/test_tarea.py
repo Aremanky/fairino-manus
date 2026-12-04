@@ -1,5 +1,5 @@
 """
-Pruebas de la tarea coger → usar → dejar (11-nov, paso 10), sin robot, sin mano y sin MuJoCo:
+Pruebas de la tarea coger → usar → dejar (paso 10), sin robot, sin mano y sin MuJoCo:
 
     python -m pytest tests/test_tarea.py -q
 
@@ -27,7 +27,7 @@ from skill_shield.hardware.fr5_servo import ENVIANDO, ACERCANDO      # noqa: E40
 from skill_shield.teleop_fr5.cinematica import OFFSET_PALMA_ORCA, cargar_cadena   # noqa: E402
 
 G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
-G["AUTONOMO_CAM_A_OBLIGATORIA"] = False     # (23-nov) aquí, el camino de la cabeza; la A obligatoria, en test_camara_a.py
+G["AUTONOMO_CAM_A_OBLIGATORIA"] = False     # aquí, el camino de la cabeza; la A obligatoria, en test_camara_a.py
 Q0 = np.radians([93.0, -17.0, 53.0, 43.0, 105.0, 25.0])     # mano delante de la cámara (tests de calibración)
 POSTURAS = dict(abierta=TA.MANO_ABIERTA, agarre=TA.MANO_AGARRE)
 
@@ -274,8 +274,8 @@ def _orden(t, accion, n, fr5):
 
 
 def _esperar_plan(t, fr5):
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 5:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 5:
         time.sleep(0.01)
         t.paso(0.0, fr5.q, False)
 
@@ -349,8 +349,8 @@ def test_la_mano_solo_se_conecta_con_el_pedal():
     for _ in range(10):
         t.paso(1 / 60, fr5.q, False)
     assert not mon.cerrado and t.mano_activa is None
-    t0 = time.time()
-    while not mano.lista and time.time() - t0 < 2:
+    t0 = time.monotonic()
+    while not mano.lista and time.monotonic() - t0 < 2:
         t.paso(1 / 60, fr5.q, True)
         time.sleep(0.01)
     assert mon.cerrado and t.mano_activa is mano and fr5.hab == []   # el brazo esperó a la mano
@@ -383,7 +383,7 @@ def test_marcadores_cerca_mirando_a_la_camara_llega_de_lado(cadena, pl, pos):
             assert all(pl.motivo(q) is None for q in f.qs[::5])
 
 
-# ══════════════════════ pelotas y rodeos (11-nov) ══════════════════════
+# ══════════════════════ pelotas y rodeos ══════════════════════
 def _plano(p):
     T = np.eye(4)
     T[:3, 3] = p
@@ -491,7 +491,7 @@ def test_pelota_no_necesita_punto_de_uso_y_solo_excluye_la_pelota():
     marcador = [(c, r) for c, r in exc if np.linalg.norm(c) < 1e-9]
     roja = [(c, r) for c, r in exc if np.linalg.norm(c) >= 1e-9]
     assert len(marcador) == 1 and marcador[0][1] == pytest.approx(G["AUTONOMO_TAREA_EXCLUIR_RADIO"])
-    # (18-nov, tarde) la roja: su zona (pelotas.zona_propia) la cubre entera, y nada más que alrededor de ella
+    # la roja: su zona (pelotas.zona_propia) la cubre entera, y nada más que alrededor de ella
     assert roja and any(np.linalg.norm(c - (0.3, -0.5, 0.0)) + 0.04 <= r for c, r in roja)
     assert all(np.linalg.norm(c - (0.3, -0.5, 0.0)) < 0.05 for c, _ in roja)
     # la verde está a 9,75 cm de la roja (antes se ignoraba todo a 15 cm): sigue siendo obstáculo
@@ -510,13 +510,13 @@ def test_si_los_tactiles_la_notan_sigue():
     assert t.estado == "terminada"
 
 
-# ══════════════════════ pelota sobre una mesa (12-nov) ══════════════════════
+# ══════════════════════ pelota sobre una mesa ══════════════════════
 def test_nube_de_la_mano_sigue_la_postura():
     """Con los dedos a 0 el pulgar sobresale ~10 cm por el lado de la palma: así no se puede bajar
     sobre una pelota de una mesa. Con la postura de coger pelotas sobresale bastante menos."""
     from skill_shield.autonomo.choque_mano import nube_mano
     m = cargar_cadena(config.RUTA_XML, verbose=False).fk_marcos(np.zeros(6))
-    T_w_mm = np.linalg.inv(m[5]) @ m[6]          # (23-nov) mano_mount en la brida, del MJCF (antes, el montaje fijo)
+    T_w_mm = np.linalg.inv(m[5]) @ m[6]          # mano_mount en la brida, del MJCF (antes, el montaje fijo)
     Ti = np.linalg.inv(T_w_mm)
 
     def sale(post):
@@ -527,7 +527,7 @@ def test_nube_de_la_mano_sigue_la_postura():
 
 
 def test_pinza_con_el_punto_medido(cadena):
-    """(23-nov) Con AUTONOMO_TAREA_PINZA_PUNTO_BRIDA_M (medido con diagnosticos/medir_punto_pinza.py), el punto que
+    """Con AUTONOMO_TAREA_PINZA_PUNTO_BRIDA_M (medido con calibraciones/medir_punto_pinza.py), el punto que
     se lleva a la pelota es ese (marco de la brida), no el del modelo de la mano; el resto de la pinza, igual."""
     p_brida = np.array([-0.070, 0.026, 0.366])
     normal = TA.Planificador(cadena, G).pinza(0.07)
@@ -557,7 +557,7 @@ def test_pelota_encima_de_una_mesa_del_mapa(cadena, pl, bxy):
         nombres = [f.nombre for f in plan.fases]
         fb = plan.fases[nombres.index("Bajar a la pelota")]
         # la última postura (con la mano como la lleva el plan al subir: cerrada y con la pelota) sigue sin
-        # tocar la mesa, y TODA la mano (el pulgar también, 17-nov) le deja la holgura pedida
+        # tocar la mesa, y TODA la mano (el pulgar también) le deja la holgura pedida
         fs = plan.fases[nombres.index("Subir con la pelota")]
         with pl.con_mano(*fs.mano_chk):
             assert pl.motivo(fb.qs[-1]) is None
@@ -619,7 +619,7 @@ def test_avisa_si_la_pelota_esta_lejos(pl):
     assert pl._aviso_lejos(np.array([0.3, -0.45, -0.2])) == "" or "cámara" in pl._aviso_lejos(np.array([0.3, -0.45, -0.2]))
 
 
-# ── pinza (13-nov) ───────────────────────────────────────────────────────────────────────────
+# ── pinza ───────────────────────────────────────────────────────────────────────────
 def test_pinza_segun_el_tamano_de_la_pelota(pl):
     """Cuanto más pequeña, más cierra; el punto de agarre queda delante de la palma, entre las
     yemas; una pelota más grande que lo que abre la pinza no se intenta en pinza."""
@@ -648,7 +648,7 @@ def test_plan_pelota_en_pinza_la_coge_entre_las_yemas(cadena, pl):
     assert "pinza_cerrada" in ej.posturas
 
 
-# ── (17-nov) ir por arriba, apartarse para mirar y la mesa medida ─────────────────────────────
+# ── ir por arriba, apartarse para mirar y la mesa medida ─────────────────────────────
 def _cajonera(zt=-0.25, X=(0.10, 0.60), Y=(-0.75, -0.30), z0=-0.95, res=0.02):
     """Lo que ve la cámara de una cajonera maciza: su tapa y sus lados (por dentro, nada)."""
     xs, ys = np.arange(X[0], X[1], res) + res / 2, np.arange(Y[0], Y[1], res) + res / 2
@@ -790,7 +790,7 @@ def test_caso_real_17nov_el_pulgar_no_toca_la_mesa(cadena):
 
 
 def test_comprobacion_continua_ve_lo_que_hay_entre_dos_posturas(cadena):
-    """(17-nov) Un cubo justo donde pasa la mano ENTRE dos posturas válidas: la comprobación por
+    """Un cubo justo donde pasa la mano ENTRE dos posturas válidas: la comprobación por
     posturas sueltas no lo ve; la continua, sí."""
     pl = TA.Planificador(cadena, G)
     rng = np.random.default_rng(5)
@@ -829,7 +829,7 @@ def test_lo_no_visto_cuenta_como_coste(cadena, pl):
 
 
 def _en_mesa(pl, P):
-    """Dentro de una mesa: losas (mundo simple, 18-nov) o discos de suelo (mundo completo)."""
+    """Dentro de una mesa: losas (mundo simple) o discos de suelo (mundo completo)."""
     P = np.asarray(P, float)
     return bool(pl._mascara_losas(P, 0.0).any()) if pl.mundo_simple else pl._bajo_suelo(P, solo_discos=True)
 
@@ -845,7 +845,7 @@ def test_la_mesa_medida_es_suelo_en_toda_su_extension(pl):
 
 
 def test_mundo_simple_quita_la_capa_de_la_mesa_pero_no_lo_que_hay_encima(cadena):
-    """(18-nov) Con el mundo simple, lo que la cámara ve de la propia mesa (con su ruido de unos cm) no son
+    """Con el mundo simple, lo que la cámara ve de la propia mesa (con su ruido de unos cm) no son
     obstáculos (la losa ya es la mesa); una caja de 10 cm encima, sí."""
     pl = TA.Planificador(cadena, dict(G, AUTONOMO_TAREA_MUNDO="simple"))
     pl.grupo_min = 1
@@ -865,7 +865,7 @@ def test_mundo_simple_quita_la_capa_de_la_mesa_pero_no_lo_que_hay_encima(cadena)
 
 
 def test_las_mesas_del_mapa_son_suelo_y_no_estorban_si_el_robot_esta_debajo(cadena):
-    """(17-nov) Las mesas que encuentra el mapa (planos) son suelo para mano y brazo; pero si el robot
+    """Las mesas que encuentra el mapa (planos) son suelo para mano y brazo; pero si el robot
     está AHORA debajo de una (mal medida, o un estante), esa no se usa."""
     from skill_shield.autonomo.mapa import MapaOcupacion, desempaquetar_visto, empaquetar_visto
     pl = TA.Planificador(cadena, G)
@@ -889,7 +889,7 @@ def test_las_mesas_del_mapa_son_suelo_y_no_estorban_si_el_robot_esta_debajo(cade
 
 
 def test_correccion_fija_de_la_pelota_vista_desde_la_camara():
-    """(18-nov) AUTONOMO_TAREA_PELOTA_CORRECCION_M = (derecha, lejos, arriba) en la imagen de la cámara."""
+    """AUTONOMO_TAREA_PELOTA_CORRECCION_M = (derecha, lejos, arriba) en la imagen de la cámara."""
     t = TA.Tarea(dict(G, AUTONOMO_TAREA_PELOTA_CORRECCION_M=(-0.015, 0.02, 0.005), AUTONOMO_TAREA_PRECALENTAR=False),
                  ".", None, simulacro=True, fabrica_planificador=lambda: None)
     Tc = np.eye(4)
@@ -898,7 +898,7 @@ def test_correccion_fija_de_la_pelota_vista_desde_la_camara():
     assert np.allclose(T[:3, 3], (0.015, -0.02, 0.005))               # 1,5 cm a la izquierda de la imagen, 2 cm más lejos
 
 
-# ══════════════════════ (23-nov) sin FR5, mano con par caída, pedal desactivado ══════════════════════
+# ══════════════════════ sin FR5, mano con par caída, pedal desactivado ══════════════════════
 def test_sin_fr5_planifica_y_ejecuta_en_el_gemelo():
     """FR5 apagado (o AUTONOMO_CON_FR5 = False): la tarea sale de la pose del gemelo y se hace solo en
     el gemelo, aunque AUTONOMO_FR5_SIMULACRO sea False."""
@@ -911,8 +911,8 @@ def test_sin_fr5_planifica_y_ejecuta_en_el_gemelo():
         ctx = lambda: dict(q_real=None, q_gemelo=q_gem, herramientas=HERR, objetivo_id=20, mapa=None)
         assert t.solo_gemelo()
         t.orden({"tarea": dict(accion="planificar", id="g-1")}, ctx)
-        t0 = time.time()
-        while t.estado == "planificando" and time.time() - t0 < 5:
+        t0 = time.monotonic()
+        while t.estado == "planificando" and time.monotonic() - t0 < 5:
             time.sleep(0.01)
             t.paso(0.0, None, False, ctx)
         assert t.estado == "lista" and np.allclose(t.plan.q0, q_gem) and t.solo_gemelo()
@@ -935,8 +935,8 @@ def test_plan_del_gemelo_no_se_vuelve_con_el_fr5_real():
     q_gem = np.zeros(6)
     ctx_g = lambda: dict(q_real=None, q_gemelo=q_gem, herramientas=HERR, objetivo_id=20, mapa=None)
     t.orden({"tarea": dict(accion="planificar", id="v-1")}, ctx_g)
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 5:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 5:
         time.sleep(0.01)
         t.paso(0.0, None, False, ctx_g)
     assert t._q_inicio is not None and t._q_inicio_gemelo
@@ -970,17 +970,17 @@ def test_mano_activa_se_reconecta_sola_y_lo_dice():
     m = ManoActiva("/dev/falso", fabrica=lambda: creados.append(_WrapperFalso(len(creados))) or creados[-1],
                    reintento_s=0.2).iniciar()
     try:
-        t0 = time.time()
-        while not m.lista and time.time() - t0 < 2:
+        t0 = time.monotonic()
+        while not m.lista and time.monotonic() - t0 < 2:
             time.sleep(0.01)
         assert m.lista and m.estado()["estado"] == "ok"
         creados[0].conectado = False                            # se cae (cable / alimentación)
-        t0 = time.time()
-        while m.perdidas == 0 and time.time() - t0 < 2:
+        t0 = time.monotonic()
+        while m.perdidas == 0 and time.monotonic() - t0 < 2:
             time.sleep(0.01)
         assert m.perdidas == 1 and creados[0].desconectada
-        t0 = time.time()
-        while not m.lista and time.time() - t0 < 3:
+        t0 = time.monotonic()
+        while not m.lista and time.monotonic() - t0 < 3:
             time.sleep(0.01)
         assert m.lista and len(creados) == 2 and m.estado()["estado"] == "ok"
     finally:
@@ -993,8 +993,8 @@ def test_mano_caida_a_mitad_aborta_la_tarea():
     _orden(t, "planificar", 1, fr5)
     _esperar_plan(t, fr5)
     _orden(t, "ejecutar", 2, fr5)
-    t0 = time.time()
-    while not mano.lista and time.time() - t0 < 2:
+    t0 = time.monotonic()
+    while not mano.lista and time.monotonic() - t0 < 2:
         t.paso(1 / 60, fr5.q, True)
         time.sleep(0.01)
     for _ in range(20):

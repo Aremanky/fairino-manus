@@ -45,7 +45,7 @@ T_BRIDA_TABLERO_20 = np.array([[0.0, 0.0, 1.0, -0.03],
                                [0.0, 0.0, 0.0, 1.0]])
 # Postura de inicio con el tablero delante de la cámara y la muñeca casi recta (grados)
 Q0_DEG = [93.0, -17.0, 53.0, 43.0, 105.0, 25.0]
-# Al otro lado de la columna: girando J1 123° desde Q0_DEG el trayecto cruza la columna. (30-nov) Con J2 casi 40° más
+# Al otro lado de la columna: girando J1 123° desde Q0_DEG el trayecto cruza la columna. Con J2 casi 40° más
 # que antes: la de antes, (−26,1°, −27,7°, 56,4°, …), no era un destino bueno (el brazo, a 1 mm de la columna según las
 # mallas del gemelo; solo las cápsulas viejas, desplazadas del brazo, la daban por libre). Esta, a 9,4 cm del soporte
 # (mallas) y libre también con la cápsula recta de la mano con el tablero (CALIB_AUTO_RADIO_MANO).
@@ -959,7 +959,7 @@ def _guardar_verificacion(archivos, q0, giros):
 
 
 def test_verificar_sin_pedal_entra_por_la_ultima_postura_y_ataja(calib, cadena, reloj, archivos, capsys, monkeypatch):
-    """(19-nov) Rotura que caza: --verificar solo sabía empezar por la PRIMERA postura guardada (tras
+    """Rotura que caza: --verificar solo sabía empezar por la PRIMERA postura guardada (tras
     --auto el robot está en la última; si el trayecto no valía, la ventana se cerraba al poco) y
     recorría todas las posturas hasta la última medida. Con --sin, entra por la más cercana, ataja
     y mide sin que nadie pise nada."""
@@ -983,7 +983,7 @@ def test_verificar_sin_pedal_entra_por_la_ultima_postura_y_ataja(calib, cadena, 
 
 
 def test_verificar_sin_entrada_segura_no_mueve_y_lo_dice_en_la_ventana(calib, cadena, reloj, archivos, monkeypatch):
-    """(19-nov) Si desde donde está el robot no se puede ir a ninguna postura guardada: no se mueve,
+    """Si desde donde está el robot no se puede ir a ninguna postura guardada: no se mueve,
     el motivo se queda en la ventana (no se cierra sin más) y el programa acaba con ese mensaje."""
     crc_ = calib()
     monkeypatch.setattr(crc_, "SIN_PEDAL", True)
@@ -1015,7 +1015,7 @@ class FR5QueTiembla(FR5Simulado):
 
 def test_verificar_no_se_queda_pillado_si_el_robot_tiembla_al_llegar(calib, cadena, reloj, archivos, capsys,
                                                                     monkeypatch):
-    """(19-nov) Rotura que caza: «va a una pose y se queda pillado». ir_a solo daba por llegada la
+    """Rotura que caza: «va a una pose y se queda pillado». ir_a solo daba por llegada la
     postura con el robot por debajo de QUIETO_DEG (0,05°) y no tenía tiempo máximo: un brazo que
     tiembla un poco al llegar lo dejaba esperando para siempre. Ahora sigue y mide."""
     crc_ = calib()
@@ -1035,8 +1035,8 @@ def test_verificar_no_se_queda_pillado_si_el_robot_tiembla_al_llegar(calib, cade
 
 
 def test_capturar_no_espera_para_siempre_si_la_camara_no_manda_imagenes(calib, cadena, reloj):
-    """(19-nov) Sin imágenes nuevas, capturar esperaba para siempre: ahora lo deja y dice por qué."""
-    crc_ = calib()
+    """Sin imágenes nuevas, capturar esperaba para siempre: ahora lo deja y dice por qué."""
+    calib()
     q0 = np.radians(Q0_DEG)
     s = SesionSimulada(cadena, reloj, FR5Simulado(q0), T_BRIDA_TABLERO_20, TABLERO_20, tope_s=60.0)
 
@@ -1144,7 +1144,7 @@ def test_la_sesion_real_ve_el_tablero_captura_y_lleva_el_robot(calib, cadena, re
 
 
 def test_sin_pedal_lleva_el_robot_solo_y_la_P_lo_pausa(calib, cadena, reloj, monkeypatch):
-    """(17-nov) --sin: sin pedal el robot va solo a la postura; con la P pulsada (pausa) no se mueve."""
+    """--sin: sin pedal el robot va solo a la postura; con la P pulsada (pausa) no se mueve."""
     crc_ = calib(CALIB_ROBOT_TABLERO=dict(TABLERO_20, marcador=0.0125))
     q0 = np.radians(Q0_DEG)
     fr5 = FR5Simulado(q0)
@@ -1177,7 +1177,7 @@ def test_sin_pedal_lleva_el_robot_solo_y_la_P_lo_pausa(calib, cadena, reloj, mon
 
 
 def test_calibracion_gira_la_mano_180_alrededor_de_la_brida():
-    """(12-nov) En la calibración la mano va dada la vuelta: su modelo se gira CALIB_MANO_GIRO_DEG
+    """En la calibración la mano va dada la vuelta: su modelo se gira CALIB_MANO_GIRO_DEG
     alrededor del eje de la brida (z de wrist3) para las comprobaciones de choque."""
     import calibrar_camara_robot as CR
     from skill_shield.autonomo.choque_mano import desde_config
@@ -1192,7 +1192,7 @@ def test_calibracion_gira_la_mano_180_alrededor_de_la_brida():
 
 
 def test_girar_posturas_deja_el_tablero_donde_estaba():
-    """(12-nov) Mano montada girada 180° en la brida: con el J6 girado al revés, el tablero (girado
+    """Mano montada girada 180° en la brida: con el J6 girado al revés, el tablero (girado
     con la mano) queda en el mismo sitio del mundo; las que no caben en el J6 se quitan."""
     import calibrar_camara_robot as CR
     from skill_shield.teleop_fr5.cinematica import cargar_cadena
@@ -1214,7 +1214,7 @@ def test_girar_posturas_deja_el_tablero_donde_estaba():
 
 
 def test_la_mano_se_pone_recta_con_par_y_se_suelta_al_cerrar():
-    """(13-nov) Con CALIB_MANO_RECTA la mano se conecta con par, recibe la postura recta y, al
+    """Con CALIB_MANO_RECTA la mano se conecta con par, recibe la postura recta y, al
     cerrar, se desconecta; si no conecta, se sigue sin ella."""
     import calibrar_camara_robot as CR
     from skill_shield.autonomo.tarea import MANO_ABIERTA
@@ -1246,7 +1246,7 @@ def test_la_mano_se_pone_recta_con_par_y_se_suelta_al_cerrar():
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
-# 11. (20-nov) --manual --sliders: el robot va a lo que piden los sliders, pero solo por trayectos
+# 11. --manual --sliders: el robot va a lo que piden los sliders, pero solo por trayectos
 #     comprobados y con los sliders armados (más el pedal)
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 

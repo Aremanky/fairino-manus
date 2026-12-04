@@ -1,5 +1,5 @@
 """
-MJCF del proyecto → URDF para cuRobo (17-nov).
+MJCF del proyecto → URDF para cuRobo.
 
     python -m skill_shield.autonomo.curobo_fr5.urdf               # escribe curobo_fr5/fr5_orca.urdf
 

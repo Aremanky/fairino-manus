@@ -1,5 +1,5 @@
 """
-Pedal para ARMAR el brazo (5-nov).
+Pedal para ARMAR el brazo.
 
 Calibrar ([A] + T-pose) ya no mueve el robot: al acabar, el brazo queda "desarmado" (quieto)
 hasta que el operador pisa el pedal. Entonces entra despacio (TELEOP_FR5_V_ENTRADA) hacia tu
@@ -12,7 +12,7 @@ Dos formas de leerlo (config.TELEOP_FR5_PEDAL):
   · "evdev": el pedal se lee directamente de /dev/input (paquete `evdev`, el usuario en el grupo
     `input`). Con TELEOP_FR5_PEDAL_HOMBRE_MUERTO = True el brazo solo está armado MIENTRAS el
     pedal está pisado: al soltarlo se queda quieto. Si el pedal se desconecta → desarmado.
-  · "teclado" (9-nov): una tecla MANTENIDA hace de pedal de hombre muerto (por defecto la P).
+  · "teclado": una tecla MANTENIDA hace de pedal de hombre muerto (por defecto la P).
     Se arma cuando la ventana de la cámara recibe la tecla (tiene el foco) y la tecla está
     sujeta según evdev; en cuanto se suelta, desarmado. Necesita evdev y el grupo `input`.
   · None: sin pedal; el brazo se arma solo al acabar de calibrar (solo para el simulador).
@@ -47,7 +47,7 @@ class Pedal:
         self.armado = modo is None           # sin pedal: armado siempre (lo decide la calibración)
         self.pisado = False
         self._dev = None
-        # modo "teclado" (9-nov): tecla MANTENIDA como pedal de hombre muerto
+        # modo "teclado": tecla MANTENIDA como pedal de hombre muerto
         self.codigo_teclado = int(codigo_teclado)
         self._teclados = []                  # dispositivos evdev con esa tecla
         self._sujeta = {}                    # ruta → ¿tecla sujeta en ese teclado?
@@ -208,7 +208,7 @@ def _nombre_tecla(k):
     return chr(k) if 32 < k < 127 else str(k)
 
 
-# 9-nov: con TELEOP_FR5_PEDAL_EVDEV = None se busca un dispositivo con alguno de estos nombres
+# con TELEOP_FR5_PEDAL_EVDEV = None se busca un dispositivo con alguno de estos nombres
 _NOMBRES_PEDAL = ("pedal", "foot", "footswitch", "switch")
 
 
@@ -219,7 +219,7 @@ def _abrir_evdev(dispositivo, exclusivo=True):
         print("⚠ PEDAL: falta el paquete evdev (pip install evdev)")
         return None
     elegido = None
-    if not dispositivo:                                 # 9-nov: autodetección por el nombre
+    if not dispositivo:                                 # autodetección por el nombre
         candidatos = []
         for r in evdev.list_devices():
             try:
@@ -251,7 +251,7 @@ def _abrir_evdev(dispositivo, exclusivo=True):
         d = evdev.InputDevice(elegido)
         print(f"🦶 PEDAL: {d.path} ({d.name})")
         if exclusivo:
-            # 9-nov: acceso EXCLUSIVO → el pedal deja de escribir teclas en las ventanas
+            # acceso EXCLUSIVO → el pedal deja de escribir teclas en las ventanas
             # (si mandara p. ej. una "a" o una "s", activaría [A] o [S] sin querer)
             try:
                 d.grab()

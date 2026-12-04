@@ -1,4 +1,4 @@
-"""(30-nov) cuRobo con la mano contra el propio brazo como lo exige choque_mano (sin cuRobo ni GPU).
+"""cuRobo con la mano contra el propio brazo como lo exige choque_mano (sin cuRobo ni GPU).
 
 · ajustar_propias: quita la mano de las parejas ignoradas con wrist1_Link (el giro del J4) y le da holgura de
   autocolisión, en el diccionario de la configuración (curobo_fr5/fr5_orca.yml) antes de crear el planificador.

@@ -1,5 +1,5 @@
 """
-Escena FIJA (17-nov): separar lo que NO se mueve (mesas, cajonera, muebles) de lo que cambia
+Escena FIJA: separar lo que NO se mueve (mesas, cajonera, muebles) de lo que cambia
 (pelotas, herramientas, manos). Funciones puras (numpy + scipy), sin cámara ni robot.
 
 Por qué: con una sola cámara, la tapa de la mesa sale como una capa gruesa de 2-6 cm con ruido y,

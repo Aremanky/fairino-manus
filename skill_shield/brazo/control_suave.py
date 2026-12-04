@@ -3,7 +3,7 @@ Paso 7 — brazo preciso y sin saltos (generador suave, filtros, modo fino).
 
 (Extraído de Skill_Shield_Nivel_6.py — código sin cambios, solo reubicado.)
 
-7-oct — RETRASO: FiltroSaltos ya no congela el brazo durante los movimientos rápidos.
+RETRASO: FiltroSaltos ya no congela el brazo durante los movimientos rápidos.
 Antes, cualquier movimiento a más de SALTO_VEL_MAX (1 m/s, muy por debajo de lo que
 se mueve una mano normal) se tomaba como "error de medida" y el robot se quedaba
 quieto hasta que el umbral crecía lo bastante (~1 s en un movimiento amplio). Ahora un
@@ -14,7 +14,10 @@ import numpy as np
 import math
 
 import config as _cfg
-from config import *
+from config import (
+    ARM_Z_MINIMA, FINO_FACTOR_VEL, FINO_SALIDA_S, FUSION_DIR_MAX_DEG, FUSION_DIR_TRANSICION, HIBRIDO_ALCANCE_MAX,
+    SALTO_MARGEN, SALTO_VEL_MAX, SUAVE_INTERPOLAR
+)
 
 from skill_shield.brazo.ik_codo_muneca import _suavizado_01
 from skill_shield.brazo.angulos_humano import _unitario
@@ -125,7 +128,7 @@ class FiltroSaltos:
       · un MOVIMIENTO RÁPIDO real: al siguiente fotograma SIGUE lejos → se acepta.
     Coste: SALTO_CONFIRMAR fotogramas (~33 ms) de espera al iniciar un gesto rápido.
 
-    Antes (hasta 7-oct) el umbral solo crecía con el tiempo, y como una mano normal
+    Antes el umbral solo crecía con el tiempo, y como una mano normal
     se mueve a 2-5 m/s (bastante más que SALTO_VEL_MAX), el brazo se quedaba QUIETO
     hasta ~1 s en cada gesto amplio y luego saltaba: era la mitad del retraso.
     Va ANTES del One Euro: si no, el One Euro ve el pico, cree que te mueves rápido y

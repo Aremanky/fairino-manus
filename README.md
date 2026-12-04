@@ -23,7 +23,7 @@ Controladora del FR5: V4.0.0.x · SDK de FAIRINO en `fairino/Robot.py` (V4.0.0, 
 ./arrancar_nivel6.sh --instalar      # instala lo que falte, sin arrancar
 ./arrancar_nivel6.sh --probar        # además prueba cuRobo y TOPP-RA (sin mover el robot)
 ```
-El script se encarga de: el submódulo de los táctiles (`orca_core_touch`), el entorno `venv_nivel6`
+El script se encarga de: comprobar el SDK de la OrcaHand (`orca_core-main`), el entorno `venv_nivel6`
 (Python 3.12) con `requirements.txt` (lo vuelve a pasar si cambia), **cuRobo** (PyTorch con CUDA 13,
 cuRobo en `externos/curobo`) y **TOPP-RA**. cuRobo y TOPP-RA son opcionales: si no se pueden instalar,
 avisa y arranca igual.
@@ -32,7 +32,6 @@ A mano, si se prefiere:
 ```bash
 python3.12 -m venv venv_nivel6 && source venv_nivel6/bin/activate
 pip install -r requirements.txt
-git submodule update --init orca_core_touch
 python Skill_Shield_Nivel_6.py
 ```
 - Paquetes del sistema: `sudo apt install zenity python3.12-tk`.
@@ -193,7 +192,10 @@ Se lanzan desde la raíz del repo:
 | Escala de la profundidad | `python calibraciones/calibrar_escala_profundidad.py` | valor de `AUTONOMO_CAM_ESCALA_PROF` (se copia a `config.py`) |
 | Extrínseca entre cámaras | `python calibraciones/calibrar_extrinseca.py` (tablero ChArUco 7x5) | `camaras_extrinsecas*.json` |
 | Guante MANUS | `python calibraciones/calibrar_manus.py` | `manus_calibracion.json` |
-| Carga de la brida | `python diagnosticos/identificar_carga.py` (`--leer` = la de la controladora) | `FR5_CARGA_*` |
+| Carga de la brida | la mide el FR5 y la escribe el modo autónomo (`AUTONOMO_FR5_CARGA_DINAMICA`); para medirla en varias posturas: `python calibraciones/identificar_carga.py` (`--leer` = la de la controladora) | `FR5_CARGA_*` (None = la que mide el FR5) |
+| Gemelo = robot montado | `python calibraciones/ajustar_gemelo.py` (giro de la base, instalación) | valores para `config.py` |
+| Punto de pinza de la mano | `python calibraciones/medir_punto_pinza.py --mano --diametro 0.070` | `AUTONOMO_TAREA_PINZA_PUNTO_BRIDA_M` |
+| Centro de masas de la mano (solo con el modelo) | `python calibraciones/estimar_cdm_mano.py` (primera aproximación; la buena es la medida) | — |
 
 En la calibración, el robot solo se mueve con el pedal, a ≤ `CALIB_ROBOT_VEL_MAX_DEG_S`, y cada trayecto
 se comprueba antes (mano y tablero contra el brazo, el soporte, la cabeza, las cajas y el suelo; bloque
@@ -203,14 +205,18 @@ medir un cuadro con calibre). Marcadores de las herramientas: `python -m skill_s
 Las calibraciones que aún estén en la raíz (de antes de esta carpeta) las mueve solo `./arrancar_nivel6.sh`.
 
 ---
-## Diagnósticos (`diagnosticos/`)
+## Diagnósticos
 
-- `ajustar_gemelo.py` — que el gemelo coincida con el robot montado (giro de la base, instalación).
+`diagnosticos/` es solo lo que genera el programa (registro de intentos, planes guardados, caja negra, medidas):
+no se sube al repo. Los scripts que lo leen, miden o prueban están en `herramientas_diagnostico/`:
+
 - `medir_pelota.py --hoja` y luego `--diametro 0.070 --lado 0.035` — error real de la medida de la pelota.
 - `resumen_intentos.py [--desde AAAA-MM-DD]` — % de éxito de la tarea (cada intento se apunta en `diagnosticos/intentos.jsonl`).
 - `ver_estorbo.py [plan_fallido_….npz]` — qué cubos del mapa no dejan coger la pelota.
 - `banco_planes.py --guardar antes.json` / `--comparar antes.json` — comparar planes antes y después de un cambio.
-- `estimar_cdm_mano.py` — primera estimación del centro de masas de la mano.
+- `medir_herramienta.py --clase martillo --real X Y Z --radio-real R` — error del punto de agarre (y del radio del mango) que publica el YOLO; fotos de evaluación: `yolo_herramientas/LEEME.md` §6b.
+- `banco_agarres.py [-n 50 --ruido 0.01]` — agarres del taladro en el gemelo con física de verdad (sin asistencia) y la pose medida con error.
+- `ver_caja_negra.py [carpeta] [--video fallo.mp4]` — los últimos 10 s de un intento fallido (cámara, detecciones, robot y plan; `diagnosticos/caja_negra/`).
 - `probar_curobo.py [--n 50]` — cuRobo con el FR5 + OrcaHand en la GPU, sin mover el robot (lo lanza `./arrancar_nivel6.sh --probar`).
 - `probar_haptica_tactil.py [--dedos | --umbral | --mock]` — táctiles de la OrcaHand → vibración del guante, sin el programa principal.
 - `python -m skill_shield.autonomo.choque_mano [--mapa]` — huecos de la mano en posturas guardadas.
@@ -238,7 +244,7 @@ Las de cuRobo y algunas de la IA necesitan la GPU / torch y se saltan si no est�
 Skill_Shield_Nivel_6.py      programa principal: menú y bucle de teleoperación / grabación / IA
 config.py                    TODOS los ajustes
 arrancar_nivel6.sh           instala lo que falte y arranca
-calibraciones/               scripts de calibración (calibrar_*.py) + Leeme.txt
+calibraciones/               scripts de calibración y ajuste (sus resultados en datos/) + Leeme.txt
   datos/                     sus resultados: camara_robot.json, camaras_extrinsecas.json, manus_calibracion.json…
   tableros/                  tableros ChArUco para imprimir (5x4 de la palma, 7x5 de la extrínseca)
 skill_shield/
@@ -252,7 +258,8 @@ skill_shield/
   ia/                        grabación, ACT, política, agarre asistido, cámara de cabeza
   vision/ brazo/ mano/       cámaras OAK-D, MediaPipe, retargeting del brazo y de la mano
   simulacion/                entornos de MuJoCo (taller, taladro)
-diagnosticos/                herramientas de diagnóstico y pruebas con hardware (probar_*.py)
+diagnosticos/                lo que genera el programa: intentos, planes guardados, caja negra (no va al repo)
+herramientas_diagnostico/    scripts de diagnóstico y pruebas con hardware
 utilidades/                  episodio por poses (episodio_poses.py + .txt)
 yolo_herramientas/           YOLO de herramientas y mango: datasets, conversión, entrenamiento (LEEME.md)
 tests/                       pruebas sin hardware
@@ -260,7 +267,7 @@ fairino_description/         modelo MJCF del FR5 + soporte + OrcaHand (lo usa to
 orcahand_description-main/, taladro/   mallas de la OrcaHand y del taladro (las incluye el MJCF)
 curobo_fr5/                  URDF y configuración del robot para cuRobo (generados desde el MJCF)
 orca_mano/                   config.yaml + calibration.yaml de la OrcaHand (los lee orca_hardware)
-orca_core-main/, orca_core_touch/   SDK de la OrcaHand (viejo para los motores; nuevo, submódulo, para los táctiles)
+orca_core-main/              SDK de la OrcaHand (motores y táctiles)
 MANUS_Core_3.2.1_SDK_Linux/  SDK del guante
 fairino/                     SDK del FR5
 episodios/, modelos/         datos antiguos de la IA (los nuevos van a ~/skill_shield_datos)

@@ -309,7 +309,7 @@ def cargar(ruta):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# CALIBRACIÓN AUTOMÁTICA: el programa elige las posturas (10-nov)
+# CALIBRACIÓN AUTOMÁTICA: el programa elige las posturas
 # ══════════════════════════════════════════════════════════════════════════════
 # 1. EXPLORAR: desde una postura en la que la cámara ya ve el tablero, movimientos pequeños
 #    (sobre todo de la muñeca) → 6-10 muestras → calibración APROXIMADA.

@@ -40,7 +40,7 @@ from skill_shield.teleop_fr5.cinematica import (
 
 def _dist_segmentos(p1, q1, p2, q2):
     """Distancia mínima entre los segmentos p1-q1 y p2-q2 (Ericson, Real-Time Collision Detection).
-    Aritmética escalar (28-oct): se llama decenas de veces por fotograma y numpy sobre vectores
+    Aritmética escalar: se llama decenas de veces por fotograma y numpy sobre vectores
     de 3 elementos cuesta más en sobrecarga que en cálculo."""
     p1x, p1y, p1z = float(p1[0]), float(p1[1]), float(p1[2])
     p2x, p2y, p2z = float(p2[0]), float(p2[1]), float(p2[2])
@@ -79,12 +79,12 @@ class Capsula:
     a: np.ndarray
     b: np.ndarray
     r: float
-    k: int = None                 # (30-nov) último joint que la mueve (0..5; −1 = fija); None = el de su nombre
+    k: int = None                 # último joint que la mueve (0..5; −1 = fija); None = el de su nombre
 
 
 @dataclass
 class Caja:
-    """Obstáculo o zona prohibida con forma de caja (5-nov): centro y semi-lados en el MUNDO,
+    """Obstáculo o zona prohibida con forma de caja: centro y semi-lados en el MUNDO,
     R = orientación (columnas = ejes de la caja; None = alineada con el mundo)."""
     nombre: str
     centro: np.ndarray
@@ -141,7 +141,7 @@ def _lejos_caja(a, b, r, caja, umbral):
 @dataclass
 class Entorno:
     """Obstáculos fijos: suelo (z), cápsulas (columna del soporte...) y cajas (mesa, peana,
-    cámaras, zonas prohibidas — 5-nov, ver skill_shield/teleop_fr5/obstaculos.py)."""
+    cámaras, zonas prohibidas — ver skill_shield/teleop_fr5/obstaculos.py)."""
     z_suelo: float = None
     capsulas: list = field(default_factory=list)
     margen: float = 0.03
@@ -161,7 +161,7 @@ def entorno_soporte_hombros(z_suelo=-0.975):
 class ModeloColision:
     """Cápsulas del FR5 + OrcaHand a partir de la FK, y pares que se comprueban.
 
-    (30-nov) Por defecto, cápsulas AJUSTADAS A LAS MALLAS del gemelo (capsulas_mallas.py): una o varias por eslabón,
+    Por defecto, cápsulas AJUSTADAS A LAS MALLAS del gemelo (capsulas_mallas.py): una o varias por eslabón,
     fijas en su marco, que cubren todas sus mallas (la mano, en todas sus posturas: no se sabe cómo está) más
     MARGEN_MALLAS. Las de antes iban por la línea entre joints con radios puestos a mano: la del brazo quedaba
     ~14 cm desplazada del brazo de verdad y la de la mano no contaba con la muñeca de la Orca. Siguen para una
@@ -217,7 +217,7 @@ class ModeloColision:
         ]
 
     def capsula_mano_recta(self, q, marcos=None):
-        """(1-dic) La cápsula recta de la mano de antes (brida → punta de los dedos, radio R_MANO). Las
+        """La cápsula recta de la mano de antes (brida → punta de los dedos, radio R_MANO). Las
         ajustadas envuelven TODAS las posturas de la mano: valen para los choques (de más), no para lo que necesita la
         mano tal cual (qué tapa a la cámara, qué se quita del mapa, los dedos que rozan la mesa en GRABACIÓN). Lo
         que no tiene las piezas de la mano en su postura usa esta, como antes."""
@@ -286,7 +286,7 @@ class ModeloColision:
 
 
 def _lejos_esferas(ca, cb, umbral):
-    """Descarte rápido (30-nov): dos cápsulas cuyas esferas envolventes están a más de 'umbral'."""
+    """Descarte rápido: dos cápsulas cuyas esferas envolventes están a más de 'umbral'."""
     ax, ay, az = 0.5 * (float(ca.a[0]) + float(ca.b[0])), 0.5 * (float(ca.a[1]) + float(ca.b[1])), \
         0.5 * (float(ca.a[2]) + float(ca.b[2]))
     bx, by, bz = 0.5 * (float(cb.a[0]) + float(cb.b[0])), 0.5 * (float(cb.a[1]) + float(cb.b[1])), \
@@ -700,7 +700,6 @@ class ControlIKFR5:
         return q, self.info
 
     def _ik_num(self, q0, p_w, R, w_ori, eje_libre):
-        lo_guard, hi_guard = self.c.limites.copy(), None
         # IK numérica con los límites estrechados del controlador
         c = self.c
         lim_orig = c.limites

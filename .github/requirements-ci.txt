@@ -1,0 +1,8 @@
+# Lo mínimo para pasar tests/ sin hardware ni GPU en la integración continua (.github/workflows/pruebas.yml).
+# Mismas versiones que requirements.txt; OpenCV en su versión «headless» (el servidor no tiene pantalla).
+numpy<2
+scipy==1.17.1
+pyyaml==6.0.1
+opencv-contrib-python-headless==4.8.1.78
+pillow
+pytest==7.4.4

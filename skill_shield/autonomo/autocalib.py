@@ -1,5 +1,5 @@
 """
-Autocorrección de la calibración cámara→robot con el PROPIO BRAZO (12-nov).
+Autocorrección de la calibración cámara→robot con el PROPIO BRAZO.
 
 El robot es móvil y la calibración (camara_robot.json) se hace de vez en cuando; con el
 tiempo se desajusta unos centímetros (la cámara se mueve en su soporte, el tablero no era
@@ -77,7 +77,7 @@ class AutoCalib:
         return M, dedos
 
     def coincide(self, q, t, prof_mm, K, T_mundo_cam, paso=2, tol=0.03):
-        """Comprobación independiente del ICP (12-nov): el brazo del gemelo, movido con la
+        """Comprobación independiente del ICP: el brazo del gemelo, movido con la
         corrección, proyectado en la imagen de profundidad. En cada píxel donde el gemelo dice que
         se ve el brazo: «sí» si la cámara mide esa distancia (±tol), «no» si mide MÁS LEJOS (ve a
         través de donde debería estar el brazo); si mide más cerca, algo lo tapa y no cuenta.
@@ -186,7 +186,7 @@ class Correccion:
 
     def aplicar(self, medida, ahora=None):
         """Suma (con ganancia) una medida de AutoCalib.estimar. True si se ha usado."""
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         self.ultima = medida
         if medida is None or medida["residuo"] > self.residuo_max:
             return False
@@ -213,7 +213,7 @@ class Correccion:
         self._t_guardado_v = self.t.copy()
 
     def guardar(self, ahora=None):
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         try:
             with open(self.ruta, "w", encoding="utf-8") as f:
                 json.dump(dict(t=[round(float(v), 4) for v in self.t], calib_mtime=self.calib_mtime,

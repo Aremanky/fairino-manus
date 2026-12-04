@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ajustar el GEMELO DIGITAL al FR5 real (9-nov).
+Ajustar el GEMELO DIGITAL al FR5 real.
 
 Los ángulos del simulador ya son los del robot (las líneas [GEMELO] coinciden), pero el
 dibujo no: el brazo real apunta a otro sitio. Hay dos posibles causas y este script las
@@ -17,8 +17,8 @@ separa, SOLO LEYENDO el robot (no manda ningún movimiento):
      Con "g" se guarda en fairino_mjcf.xml (copia de seguridad en .bak_gemelo).
 
 Uso (con Skill_Shield_Nivel_6 CERRADO: un solo programa conectado al robot):
-    python diagnosticos/ajustar_gemelo.py                 # robot en 192.168.58.2
-    python diagnosticos/ajustar_gemelo.py --sin-robot 65.2 -60.8 69.8 -8.2 97.4 2.0
+    python calibraciones/ajustar_gemelo.py                 # robot en 192.168.58.2
+    python calibraciones/ajustar_gemelo.py --sin-robot 65.2 -60.8 69.8 -8.2 97.4 2.0
 """
 import argparse
 import itertools
@@ -169,7 +169,7 @@ def comprobar_cadena(gem, q_fr5, brida_mm):
 
 
 def carga_e_instalacion(gem, robot=None):
-    """9-nov: lo que la controladora necesita para no ver colisiones FALSAS: el peso de la mano
+    """lo que la controladora necesita para no ver colisiones FALSAS: el peso de la mano
     (y su centro de masas) y cómo está montada la base respecto a la gravedad."""
     m, d = gem.m, gem.d
     mujoco.mj_forward(m, d)

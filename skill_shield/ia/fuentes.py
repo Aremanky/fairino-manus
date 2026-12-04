@@ -1,5 +1,5 @@
 """
-Lo que hay en el MUNDO mientras se graba ([G]) o se reproduce ([I]) — fuentes del formato 3 (16-nov).
+Lo que hay en el MUNDO mientras se graba ([G]) o se reproduce ([I]) — fuentes del formato 3.
 
 Cada fuente puede faltar (sin FR5, sin mano, sin táctiles, sin cámara): entonces se graba NaN y la
 red lo sabe (bandera de los táctiles; el objeto es obligatorio o no según la receta). Ninguna fuente
@@ -147,7 +147,7 @@ class FuenteObjetosCamara:
         return cls(canal, proc)
 
     def __call__(self):
-        ahora = time.time()
+        ahora = time.monotonic()
         if ahora - self._t_leido < 0.03:              # publica a 10 Hz: no hace falta más
             return self._lista
         self._t_leido = ahora
@@ -268,7 +268,7 @@ class FuentesGrabacion:
                 + ["ev:frenado"])
 
     def fijar_objetivo(self, det):
-        """Agarre asistido (16-nov): el objetivo de los PRÓXIMOS episodios es esta detección (la
+        """Agarre asistido: el objetivo de los PRÓXIMOS episodios es esta detección (la
         misma a la que el planificador llevó la mano), no la más cercana. None = otra vez la más
         cercana. Si ya se está grabando, cambia también el de ahora."""
         self._fijo = None

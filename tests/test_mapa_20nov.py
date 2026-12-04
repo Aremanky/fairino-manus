@@ -1,5 +1,5 @@
 """
-(20-nov) Mejoras del mapa de obstáculos, sin cámaras ni robot:
+Mejoras del mapa de obstáculos, sin cámaras ni robot:
   A) modos del estéreo (800P, extendida, subpíxel) y la distancia mínima que le toca a cada uno;
   B) la profundidad de la cámara A preparada, empaquetada y fundida en la MISMA TSDF (cámara secundaria);
   C) la transformada de distancia exacta por ejes (la de la GPU) da lo mismo que scipy;

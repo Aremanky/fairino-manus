@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Resumen de los intentos del modo autónomo (18-nov): diagnosticos/intentos.jsonl lo escribe la Tarea sola, una
+Resumen de los intentos del modo autónomo: diagnosticos/intentos.jsonl lo escribe la Tarea sola, una
 línea por evento (plan, afinado, agarre, reintento, fin). Aquí: tasa de éxito con su intervalo (con pocas pruebas
 el número solo engaña), por qué falla, cuánto se equivocaba la cámara (lo que corrige el afinado encima de la
 pelota) y si depende de la distancia o de la zona de la imagen.
 
-    python diagnosticos/resumen_intentos.py                   # todo (sin los de simulacro)
-    python diagnosticos/resumen_intentos.py --desde 2026-11-19 # desde ese día (p. ej. tras un cambio)
-    python diagnosticos/resumen_intentos.py --simulacro        # también los de simulacro
+    python herramientas_diagnostico/resumen_intentos.py                   # todo (sin los de simulacro)
+    python herramientas_diagnostico/resumen_intentos.py --desde 2026-11-19 # desde ese día (p. ej. tras un cambio)
+    python herramientas_diagnostico/resumen_intentos.py --simulacro        # también los de simulacro
 
 Para comparar un cambio: 20 intentos antes y 20 después, con la pelota en los mismos sitios.
 """

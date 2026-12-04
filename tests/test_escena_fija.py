@@ -1,5 +1,5 @@
 """
-(17-nov) Escena FIJA: escanear lo que no se mueve (la cajonera de la escena sintética de test_mapa_tsdf.py,
+Escena FIJA: escanear lo que no se mueve (la cajonera de la escena sintética de test_mapa_tsdf.py,
 con la calibración real de la cámara de cabeza y ruido del estéreo), guardarlo como cajas y comprobar que:
   · el ajuste encuentra la cajonera con su tapa a la altura buena y su planta;
   · con la escena fija puesta, la cámara ya no pinta la tapa (ni su ruido) pero SÍ lo que se pone encima;
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config                                                        # noqa: E402
 import test_mapa_tsdf as TM                                          # noqa: E402
 from skill_shield.autonomo import escena_fija as EF                  # noqa: E402
-from skill_shield.autonomo.mapa import OCUPADO, MapaOcupacion        # noqa: E402
+from skill_shield.autonomo.mapa import MapaOcupacion        # noqa: E402
 
 G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
 (X0, X1), (Y0, Y1), _ = TM.CAJONERA
@@ -168,7 +168,7 @@ def test_planificador_usa_la_escena_fija(con_fija):
                     voxeles=[], res=0.02))
     pl = TA.Planificador(cadena, con_fija)
     pl.poner_mapa(None, 0.02)
-    if pl.mundo_simple:                                        # (18-nov) la caja es una LOSA (tapa maciza)
+    if pl.mundo_simple:                                        # la caja es una LOSA (tapa maciza)
         assert len(pl._losas) == 1 and abs(pl._losas[0].z - zt) < 2e-4
         assert "mesa" in str(pl.motivo(q0))
     else:

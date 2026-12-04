@@ -1,5 +1,5 @@
 """
-Pruebas del 12-nov (coger la pelota de verdad donde está), sin robot, sin cámara y sin MuJoCo:
+Pruebas (coger la pelota de verdad donde está), sin robot, sin cámara y sin MuJoCo:
 
     python -m pytest tests/test_afinar.py -q
 
@@ -31,7 +31,7 @@ from skill_shield.hardware.fr5_servo import ACERCANDO, ENVIANDO      # noqa: E40
 from skill_shield.teleop_fr5.cinematica import OFFSET_PALMA_ORCA, cargar_cadena   # noqa: E402
 
 G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
-G["AUTONOMO_CAM_A_OBLIGATORIA"] = False     # (23-nov) aquí se afina con la cabeza; la A obligatoria, en test_camara_a.py
+G["AUTONOMO_CAM_A_OBLIGATORIA"] = False     # aquí se afina con la cabeza; la A obligatoria, en test_camara_a.py
 Q0 = np.radians([93.0, -17.0, 53.0, 43.0, 105.0, 25.0])
 CAM = np.array([0.336, -0.049, 0.549])
 
@@ -114,7 +114,7 @@ def test_mapa_deja_libre_por_donde_pasa_el_robot():
 
 def test_cubos_pegados_al_robot_no_cuentan(cadena):
     pl = TA.Planificador(cadena, G)
-    pl.grupo_min = 1                       # (17-nov) aquí los cubos sueltos son a propósito: sin filtro de ruido
+    pl.grupo_min = 1                       # aquí los cubos sueltos son a propósito: sin filtro de ruido
     marcos = cadena.fk_marcos(Q0)
     codo = marcos[2][:3, 3]
     lejos = np.array([0.6, -0.9, 0.5])
@@ -161,9 +161,8 @@ def _hasta_afinar(cadena, mover):
                  fabrica_planificador=lambda: TA.Planificador(cadena, G))
     t.orden({"tarea": dict(accion="planificar", id="a1")},
             lambda: dict(q_real=fr5.q, herramientas=_lista(BOLA), objetivo_id=100, mapa=None))
-    import time
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 120:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 120:
         time.sleep(0.05)
         t.paso(0.0, fr5.q, False)
     assert t.estado == "lista", t.texto
@@ -176,7 +175,7 @@ def _hasta_afinar(cadena, mover):
         t.paso(1 / 60, fr5.q, True, ctx)
         if t.estado == "error" or t.ejec is None or t.ejec.i > i_b:
             break
-        if t.afinando:                                  # (18-nov) el afinado va en su hilo: el robot espera
+        if t.afinando:                                  # el afinado va en su hilo: el robot espera
             time.sleep(0.002)
     return t, i_b
 
@@ -203,13 +202,13 @@ def test_afinar_rehace_la_bajada_hacia_donde_esta(cadena):
 
 
 def test_afinar_replanifica_si_la_pelota_se_ha_ido(cadena):
-    """(23-nov) Antes paraba la tarea («Vuelve a planificar»); ahora vuelve a planificar sola (cuenta como reintento)."""
+    """Antes paraba la tarea («Vuelve a planificar»); ahora vuelve a planificar sola (cuenta como reintento)."""
     t, _ = _hasta_afinar(cadena, np.array([0.15, 0.0, 0.0]))
     assert t.estado == "planificando" and t._reintentos == 1 and "se ha movido" in t.texto, t.texto
 
 
 def test_fraccion_tapada_por_el_antebrazo(cadena):
-    """(18-nov) La pelota justo detrás del antebrazo (visto desde la cámara) está tapada entera; apartada, no."""
+    """La pelota justo detrás del antebrazo (visto desde la cámara) está tapada entera; apartada, no."""
     m = cadena.fk_marcos(Q0)
     medio = 0.5 * (m[2][:3, 3] + m[3][:3, 3])                       # mitad del antebrazo
     T = np.eye(4)
@@ -221,7 +220,7 @@ def test_fraccion_tapada_por_el_antebrazo(cadena):
 
 
 def test_afinar_no_se_fia_si_el_brazo_tapa_la_pelota(cadena, monkeypatch):
-    """(18-nov) Con la pelota tapada por el brazo, lo que mide la cámara no vale: aunque «la vea» a 15 cm,
+    """Con la pelota tapada por el brazo, lo que mide la cámara no vale: aunque «la vea» a 15 cm,
     no para (antes: «¿se ha movido?») y sigue con la bajada planificada."""
     monkeypatch.setattr(TA.Planificador, "fraccion_tapada", lambda self, q, c, r, n=9: 1.0)
     t, i_b = _hasta_afinar(cadena, np.array([0.15, 0.0, 0.0]))
@@ -231,7 +230,7 @@ def test_afinar_no_se_fia_si_el_brazo_tapa_la_pelota(cadena, monkeypatch):
 
 
 def test_afinar_sin_verla_recoloca_con_la_correccion_de_ahora(cadena, monkeypatch):
-    """(18-nov) Tapada por el brazo: no se mide, pero la pelota del plan se recoloca con la corrección de la
+    """Tapada por el brazo: no se mide, pero la pelota del plan se recoloca con la corrección de la
     cámara que hay ahora (hecha con el brazo junto a la pelota) y se rehace la bajada."""
     monkeypatch.setattr(TA.Planificador, "fraccion_tapada", lambda self, q, c, r, n=9: 1.0)
     T0 = np.eye(4)
@@ -241,9 +240,8 @@ def test_afinar_sin_verla_recoloca_con_la_correccion_de_ahora(cadena, monkeypatc
                  simulacro=False, fabrica_planificador=lambda: TA.Planificador(cadena, G))
     t.orden({"tarea": dict(accion="planificar", id="r1")},
             lambda: dict(q_real=fr5.q, herramientas=_lista(BOLA), objetivo_id=100, mapa=None, T_mundo_cam=T0))
-    import time
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 120:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 120:
         time.sleep(0.05)
         t.paso(0.0, fr5.q, False)
     assert t.estado == "lista", t.texto
@@ -254,7 +252,7 @@ def test_afinar_sin_verla_recoloca_con_la_correccion_de_ahora(cadena, monkeypatc
         t.paso(1 / 60, fr5.q, True, ctx)
         if t.estado == "error" or t.ejec is None or t.ejec.i > i_b:
             break
-        if t.afinando:                                  # (18-nov) el afinado va en su hilo: el robot espera
+        if t.afinando:                                  # el afinado va en su hilo: el robot espera
             time.sleep(0.002)
     assert t.estado != "error", t.texto
     assert np.allclose(t.plan.pelota["c"], BOLA + [0.02, -0.025, 0.01])  # recolocada (la roja lejana no cuenta)
@@ -264,14 +262,13 @@ def test_afinar_sin_verla_recoloca_con_la_correccion_de_ahora(cadena, monkeypatc
 # ── el constructor del mapa entero: brazo visto con la calibración desajustada ───────────────
 def test_constructor_corrige_la_calibracion_y_quita_el_brazo(tmp_path):
     import shutil
-    import time
     import cv2
     from skill_shield.autonomo.choque_mano import CUERPOS_BRAZO, MARCO_CADENA, nubes_mjcf
     from skill_shield.autonomo.mapa import ConstructorMapa, empaquetar_pose
 
     class Canal:
         def leer(self):
-            return empaquetar_pose(Q0, True, None), time.time()
+            return empaquetar_pose(Q0, True, None), time.monotonic()
     destino = tmp_path / G["CALIB_ROBOT_ARCHIVO"]          # la misma ruta relativa que en el repo
     destino.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(os.path.join(RAIZ, G["CALIB_ROBOT_ARCHIVO"]), destino)
@@ -338,12 +335,11 @@ def test_hoja_del_marcador_llega_mas_abajo_que_el_marcador():
     """La caja de la hoja: centrada en el marcador de lado a lado, y más larga hacia abajo si la
     hoja cuelga (clave «hoja» del catálogo)."""
     from skill_shield.autonomo.herramientas import DetectorHerramientas
-    import time
     d = DetectorHerramientas(dict(G, AUTONOMO_HERRAMIENTAS=[dict(id=20, nombre="X", lado=0.1, hoja=(1.0, 1.0, 3.0))]), ".")
     d.T_mundo_cam = np.eye(4)
     T = np.eye(4)
     T[:3, 3] = (0.0, 0.0, 1.0)
-    d.seg[20] = type("S", (), dict(T=T @ d.cat[20]["T_marcador_herramienta"], t=time.time()))()
+    d.seg[20] = type("S", (), dict(T=T @ d.cat[20]["T_marcador_herramienta"], t=time.monotonic()))()
     (c, semi, R), = d.cajas_hojas()
     assert np.allclose(R, np.eye(3))
     assert np.isclose(semi[0], 0.1 + 0.02) and np.isclose(semi[1], 0.2 + 0.02)
@@ -372,5 +368,5 @@ def test_debajo_de_la_pelota_siempre_hay_suelo(cadena):
     z_suelo = c[2] - r + pl.margen_suave
     assert pl._bajo_suelo(np.array([[c[0], c[1], z_suelo - 0.01]]))          # justo debajo: no
     assert not pl._bajo_suelo(np.array([[c[0], c[1], z_suelo + 0.01]]))      # encima: sí
-    # (17-nov) sin mesa vista alrededor, no se inventa: a 15 cm de la pelota no hay suelo
+    # sin mesa vista alrededor, no se inventa: a 15 cm de la pelota no hay suelo
     assert not pl._bajo_suelo(np.array([[c[0] + 0.15, c[1], z_suelo - 0.05]]))

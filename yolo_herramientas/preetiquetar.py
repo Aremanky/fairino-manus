@@ -62,7 +62,7 @@ def para_cvat(modelo, carpeta_img, conf, imgsz, nombres):
 
 def completar_mango(modelo, fuente, conf, imgsz, dentro_min, res=512):
     """A cada herramienta etiquetada que NO tiene mango se le pone el que el modelo ve dentro de ella.
-    (30-nov, tarde) Herramienta a herramienta: antes solo se completaban las imágenes sin NINGÚN mango y valía
+    Herramienta a herramienta: antes solo se completaban las imágenes sin NINGÚN mango y valía
     cualquier mango que cayera en cualquier herramienta. Ahora a cada herramienta sin mango (las de «sin_mango» de
     clases.yaml no lo llevan) se le pone UNO, el de más confianza que caiga dentro de ella, y al final se dice, por
     clase, cuántas siguen sin mango: esas imágenes las dejará fuera unir_datasets.py."""
@@ -86,7 +86,7 @@ def completar_mango(modelo, fuente, conf, imgsz, dentro_min, res=512):
             if faltan:
                 huecos = {i: poligono_a_mascara(inst[i][1], res, res).astype(bool) for i in faltan}
                 preds = sorted(((s, p) for c, s, p in predecir(modelo, img, conf, imgsz) if c == 0), reverse=True)
-                for s, p in preds:                       # de más a menos confianza
+                for _s, p in preds:                      # de más a menos confianza
                     if not huecos:
                         break
                     m = poligono_a_mascara(p, res, res).astype(bool)

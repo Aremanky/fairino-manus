@@ -6,10 +6,16 @@
 import numpy as np
 import math
 
-from config import *
+from config import (
+    ALTO_CAM, ANCHO_CAM, ARM_IMITACION, ARRIBA_REF, AZIMUT_ELEV_MIN, CALIB_HUESOS_FRAMES, CODO_ESTIRADO_MARGEN,
+    HOMBRO_PROF_HACIA_TORSO, IMITAR_LIMITES, LIMITES_CTRL_BRAZO, LM_INDICE_MCP, LM_MENIQUE_MCP, LONG_BRAZO_TOL,
+    POSE_VISIBILIDAD_MIN, PROF_DISPERSION_Z_MAX, PROF_MIN_PIXELES, PROF_PERCENTIL, PROF_RADIO_PX,
+    PROF_RELLENO_MEDIAPIPE, PROF_TOL_MEDIAPIPE, PROF_Z_MAX, PROF_Z_MIN, PS_CADERA_DER, PS_CADERA_IZQ, PS_CODO_DER,
+    PS_CODO_IZQ, PS_HOMBRO_DER, PS_HOMBRO_IZQ, PS_MUNECA_DER, PS_MUNECA_IZQ, T_POSE_HUMANA
+)
 
 from skill_shield.vision.profundidad_3d import pixel_a_3d
-from skill_shield.brazo import base_brazo   # 27-oct: base inclinada (soporte de hombros)
+from skill_shield.brazo import base_brazo   # base inclinada (soporte de hombros)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -563,7 +569,7 @@ def angulos_humano_a_q_brazo(azimut_rad: float, elevacion_rad: float, codo_rad: 
     IMITAR_LIMITES y a LIMITES_CTRL_BRAZO.
     """
     fuentes = {"azimut": azimut_rad, "elevacion": elevacion_rad, "codo": codo_rad}
-    # 27-oct: con la base INCLINADA (soporte de hombros) la tabla lineal no vale: mapeo
+    # con la base INCLINADA (soporte de hombros) la tabla lineal no vale: mapeo
     # exacto con la cinemática del FR5 (base_brazo.py). Con la base vertical, lo de siempre.
     q_inc = (base_brazo.q_desde_angulos(azimut_rad, elevacion_rad, codo_rad)
              if base_brazo.BASE_INCLINADA else None)
@@ -617,7 +623,7 @@ def angulos_humano_a_q_brazo_rel(az_deg, el_deg, co_deg, ref_deg, q_ref):
                "codo":      math.radians(co_deg - ref_deg[2])}
     dq_inc = None
     if base_brazo.BASE_INCLINADA:
-        # 27-oct: base inclinada → incremento con el mapeo exacto (tu postura − tu T-pose)
+        # base inclinada → incremento con el mapeo exacto (tu postura − tu T-pose)
         q_a = base_brazo.q_desde_angulos(*(math.radians(v) for v in (az_deg, el_deg, co_deg)))
         q_t = base_brazo.q_desde_angulos(*(math.radians(v) for v in ref_deg))
         dq_inc = q_a - q_t

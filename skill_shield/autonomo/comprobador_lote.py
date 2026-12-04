@@ -1,5 +1,5 @@
 """
-Comprobación del mapa EN LOTE (17-nov): mapa de distancias + GPU.
+Comprobación del mapa EN LOTE: mapa de distancias + GPU.
 
 El planificador comprobaba cada postura contra los cubos del mapa con un árbol de búsqueda: ~1800
 puntos (mano, lo que lleva, mallas del brazo, cápsulas) por postura y miles de posturas por plan. Era

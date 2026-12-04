@@ -1,5 +1,5 @@
 """
-Canal de memoria compartida entre procesos del modo autónomo (10-nov).
+Canal de memoria compartida entre procesos del modo autónomo.
 
 Un bloque con nombre (multiprocessing.shared_memory) que guarda el ÚLTIMO mensaje (bytes):
 la imagen JPEG de la cámara, el estado del robot en JSON, etc. Un solo escritor, varios
@@ -9,7 +9,7 @@ basta con conocer el nombre, así que la percepción puede ir en otro entorno vi
 Lectura sin cortes a medias ("seqlock"): el escritor pone la secuencia impar mientras
 escribe y par al terminar; el lector repite si la secuencia cambió o era impar.
 
-Cabecera: secuencia (uint64) · tiempo de escritura time.time() (double) · tamaño (uint32).
+Cabecera: secuencia (uint64) · tiempo de escritura time.monotonic() (double) · tamaño (uint32).
 """
 import struct
 import time
@@ -78,7 +78,7 @@ class Canal:
         seq = seq + 1 if seq % 2 == 0 else seq + 2     # impar = escribiendo
         struct.pack_into("<Q", buf, 0, seq)
         buf[_CABECERA.size:_CABECERA.size + n] = datos
-        _CABECERA.pack_into(buf, 0, seq + 1, time.time(), n)   # par = listo
+        _CABECERA.pack_into(buf, 0, seq + 1, time.monotonic(), n)   # par = listo
         self._seq_escrita = seq + 1
 
     # ── lectores ──
@@ -102,7 +102,7 @@ class Canal:
         return None, None
 
     def tiempo(self):
-        """time.time() del último mensaje (sin copiarlo) o None si aún no hay ninguno."""
+        """time.monotonic() del último mensaje (sin copiarlo) o None si aún no hay ninguno."""
         seq, t, _ = _CABECERA.unpack_from(self._shm.buf, 0)
         return t if seq else None
 

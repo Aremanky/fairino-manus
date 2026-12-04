@@ -1,5 +1,5 @@
 """
-Detección de herramientas con marcadores ArUco (paso 5 de la hoja de ruta v2, 10-nov).
+Detección de herramientas con marcadores ArUco (paso 5 de la hoja de ruta v2).
 
 Cada herramienta (y el punto de uso y el de dejada) lleva un marcador ArUco impreso. El
 catálogo está en config.py (AUTONOMO_HERRAMIENTAS): id del marcador, nombre, tamaño impreso,
@@ -246,7 +246,7 @@ class DetectorHerramientas(ConCorreccion):
 
     def paso(self, img_bgr, K, dist, ahora=None, prof_mm=None):
         """prof_mm: profundidad alineada con la imagen (mm). Si se da, corrige la distancia."""
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         self._recargar(time.monotonic())
         gris = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY) if img_bgr.ndim == 3 else img_bgr
         esquinas, ids, _ = self.det.detectMarkers(gris)
@@ -287,7 +287,7 @@ class DetectorHerramientas(ConCorreccion):
 
     def lista(self, ahora=None):
         """Lo que se publica: una entrada por elemento del catálogo visto recientemente."""
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         out = []
         for i, s in sorted(self.seg.items()):
             edad = ahora - s.t
@@ -313,20 +313,20 @@ class DetectorHerramientas(ConCorreccion):
         """Caja alineada con el mundo (centro, semi) que envuelve la herramienta, con 2 cm de
         margen: para quitarla del mapa de obstáculos cuando es la que se va a coger."""
         s, e = self.seg.get(int(id_)), self.cat.get(int(id_))
-        if s is None or e is None or self.T_mundo_cam is None or time.time() - s.t > self.olvido_s:
+        if s is None or e is None or self.T_mundo_cam is None or time.monotonic() - s.t > self.olvido_s:
             return None
         T = self.T_mundo_cam @ s.T
         semi = np.abs(T[:3, :3]) @ np.asarray(e["caja"], float) + 0.02
         return T[:3, 3].tolist(), semi.tolist()
 
     def cajas_hojas(self, ahora=None, margen=(0.02, 0.02, 0.035), hoja=(1.2, 1.3, 1.3)):
-        """(12-nov) Las hojas de los marcadores NO son obstáculos: una caja orientada por marcador
+        """Las hojas de los marcadores NO son obstáculos: una caja orientada por marcador
         visto (centro, semiejes, R en el mundo) del tamaño de la hoja y con un grosor que cubre el
         ruido de la profundidad. Lo que haya debajo (la mesa, una caja) sigue contando.
         hoja = (medio ancho, hasta arriba, hasta abajo) desde el centro del marcador, en lados del
         marcador; cada marcador del catálogo puede llevar la suya (clave «hoja»): p. ej. el del
         destornillador, con la hoja colgando de una pinza, llega más abajo."""
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         if self.T_mundo_cam is None:
             return []
         out = []
@@ -377,7 +377,7 @@ def dibujar_herramientas(scn, lista, objetivo=None):
                                 T[:3, 3], np.eye(3).flatten(), rgba)
         elif h["tipo"] == "herramienta":
             rgba = np.array([1.0, 0.45, 0.0, 0.85] if h["id"] == objetivo else [0.1, 0.8, 0.25, 0.75], np.float32)
-            # (30-nov) las del YOLO: T_mundo es el punto de agarre (el mango) y la caja va centrada en la herramienta
+            # las del YOLO: T_mundo es el punto de agarre (el mango) y la caja va centrada en la herramienta
             Tc = np.asarray(h["T_caja_mundo"], float) if h.get("T_caja_mundo") is not None else T
             mujoco.mjv_initGeom(scn.geoms[scn.ngeom], mujoco.mjtGeom.mjGEOM_BOX, np.asarray(h["caja"], float),
                                 Tc[:3, 3], Tc[:3, :3].flatten(), rgba)

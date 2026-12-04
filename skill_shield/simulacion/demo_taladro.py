@@ -7,7 +7,16 @@ import numpy as np
 import mujoco
 import math
 
-from config import *
+from config import (
+    ARM_JOINTS, JOINT5_FIJO, LIMITES_CTRL, LIMITES_CTRL_BRAZO, N_ACT, OFFSET_MANO, POSICION_STANDBY,
+    POSICION_STANDBY_BRAZO, TALADRO_DEMO_AGARRE_OFFSET, TALADRO_DEMO_AGUJERO_XY, TALADRO_DEMO_ALTURA_PASO,
+    TALADRO_DEMO_ALTURA_SEGURA, TALADRO_DEMO_APROX, TALADRO_DEMO_BAJO_TECHO, TALADRO_DEMO_BRAZO_CINEMATICO,
+    TALADRO_DEMO_CAMARA, TALADRO_DEMO_CONTACTOS_MIN, TALADRO_DEMO_KI, TALADRO_DEMO_MANO_ABIERTA,
+    TALADRO_DEMO_MANO_AGARRE, TALADRO_DEMO_MANO_GATILLO, TALADRO_DEMO_MARGEN_TECHO, TALADRO_DEMO_PROFUNDIDAD,
+    TALADRO_DEMO_RPM, TALADRO_DEMO_SEP_AGUJEROS, TALADRO_DEMO_SIN_AUTOCOLISION, TALADRO_DEMO_SOLDADURA_RIGIDEZ,
+    TALADRO_DEMO_TECHO_Z, TALADRO_DEMO_TIEMPOS, TALADRO_DEMO_TOL_AGARRE, TALADRO_DEMO_VELOCIDAD,
+    TALADRO_DEMO_VEL_MAX, TALADRO_DEMO_VIBRACION, TALADRO_POS_SOPORTE, TALADRO_TECHO_XY
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -498,7 +507,6 @@ class DemoTaladro:
         H = R_wd @ self.E                           # f, n, l que debe tener la mano
         R_g = H @ self.H_loc.T                      # rotación de mano_mount al agarrar
         P_g = p_wd + R_wd @ self.c_mango            # centro del mango
-        arriba = np.array([0.0, 0.0, 1.0])
         P_pre = P_g - H[:, 1] * TALADRO_DEMO_APROX  # al lado DERECHO del mango
         R_0, P_0 = self._pose_q(modelo, q_act)
         # Altura segura: el punto de agarre por encima de la cabeza del taladro

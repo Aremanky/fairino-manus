@@ -7,7 +7,7 @@ Junta las fuentes ya convertidas (<DATOS>/convertidos/*) en un dataset de YOLO l
     python unir_datasets.py --nombre herramientas_v1 --repetir propias_sala=5   # vuestras fotos pesan x5
     python unir_datasets.py --nombre eval_mango_humano --fuentes paco handal --solo-val   # para evaluar el mango
 
-(30-nov, tarde) MANGOS COMPLETOS, imagen a imagen: en una imagen en la que alguna herramienta NO tiene su mango
+MANGOS COMPLETOS, imagen a imagen: en una imagen en la que alguna herramienta NO tiene su mango
 marcado, ese mango sin marcar le enseñaría a YOLO que un mango es «fondo». Antes se miraba por fuente (las fuentes
 sin NINGÚN mango se dejaban fuera, salvo con --incluir-sin-mango, que es lo que hacía la fase 2 de publicos.sh) y
 entraban, por ejemplo, todas las amoladoras, palas o paletas del dataset de obra sin su mango. Ahora:
@@ -93,7 +93,14 @@ def main():
     sin_mango = ids_sin_mango(cfg)
     filtro = not a.sin_filtro_mango
     base = os.path.join(dir_datos(), "convertidos")
-    fuentes = a.fuentes or sorted(d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)))
+    # las fuentes «eval_*» (fotos de la sala para EVALUAR, LEEME §6) no se entrenan nunca: fuera de «todas» y, pedidas
+    # a mano, solo con --solo-val
+    fuentes = a.fuentes or sorted(d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d))
+                                  and not d.startswith("eval_"))
+    evals = [f for f in fuentes if f.startswith("eval_")]
+    if evals and not a.solo_val:
+        raise SystemExit(f"{', '.join(evals)}: son fotos para EVALUAR (eval_*) y no se pueden entrenar. Para "
+                         "evaluar con ellas: --solo-val (LEEME §6).")
     repetir = {k: int(v) for k, v in (x.split("=") for x in a.repetir)}
     maximo = {k: int(v) for k, v in (x.split("=") for x in a.max)}
     destino = os.path.join(dir_datos(), "yolo", a.nombre)

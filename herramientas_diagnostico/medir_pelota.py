@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-¿Dónde está DE VERDAD la pelota y dónde cree la cámara que está? (18-nov) — paso 1 de la revisión.
+¿Dónde está DE VERDAD la pelota y dónde cree la cámara que está? — paso 1 de la revisión.
 
 La referencia es una HOJA con un tablero ChArUco puesta plana en la mesa: su pose sale de la imagen en
 color (solvePnP, ~1 mm a 1 m con un tablero A4), así que NO depende ni del estéreo ni de la calibración
@@ -17,9 +17,9 @@ Cada error se separa en DERECHA/IZQUIERDA y ABAJO/ARRIBA (de lado, vistos en la 
 largo del rayo). El ruido del estéreo es a lo largo del rayo y a los dos lados; un error de LADO que se
 repite es un sesgo (detección, alineación color/profundidad o intrínsecos), no ruido.
 
-    python diagnosticos/medir_pelota.py --hoja                 # PNG para imprimir (A4 apaisado, al 100 %)
-    python diagnosticos/medir_pelota.py --diametro 0.070       # medir (cierra antes el modo autónomo)
-    python diagnosticos/medir_pelota.py --analizar diagnosticos/medidas_pelota/medida_….npz   # rehacer el análisis
+    python herramientas_diagnostico/medir_pelota.py --hoja                 # PNG para imprimir (A4 apaisado, al 100 %)
+    python herramientas_diagnostico/medir_pelota.py --diametro 0.070       # medir (cierra antes el modo autónomo)
+    python herramientas_diagnostico/medir_pelota.py --analizar diagnosticos/medidas_pelota/medida_….npz   # rehacer el análisis
 
 Al medir: la hoja plana en la mesa; la pelota encima de la esquina que marca la ventana (círculo amarillo),
 centrada a ojo mirando desde arriba (los 4 cuadros de alrededor iguales); ESPACIO para medir (~2 s quieta);
@@ -29,7 +29,6 @@ Mide antes con calibre el lado de un cuadro impreso (--lado) y el diámetro de l
 """
 import argparse
 import json
-import math
 import os
 import sys
 import time
@@ -64,7 +63,7 @@ def crear_tablero(h=HOJA):
         np.arange(h["id0"], h["id0"] + n)
     )
 
-    # (19-nov) Parámetros ajustados con imágenes REALES de la hoja en la caja (vídeos del 19-nov): muy de canto
+    # Parámetros ajustados con imágenes REALES de la hoja en la caja (vídeos del 19-nov): muy de canto
     # (~60°), cuadros grises en vez de negros y algo desenfocados → los bits del marcador salen borrosos.
     # Lo que más ayuda: leer los bits ignorando más borde de cada celda (IgnoredMargin 0,25 y 4 px por
     # celda), umbral adaptativo con constante baja (3) y aceptar marcadores con poco contraste (Otsu 2).
@@ -118,11 +117,11 @@ def generar_hoja(ruta, h=HOJA):
 
 
 
-ANCHO_DETECCION = 1920     # (19-nov) ancho (px) al que se escala la imagen para buscar la hoja
+ANCHO_DETECCION = 1920     # ancho (px) al que se escala la imagen para buscar la hoja
 
 
 def _esquina_de_verdad(gris, proyectar, c_obj, lado, min_contraste=15.0):
-    """(19-nov) ¿Hay de verdad una esquina de ajedrez en c_obj? Los dos cuadros de una diagonal tienen que
+    """¿Hay de verdad una esquina de ajedrez en c_obj? Los dos cuadros de una diagonal tienen que
     parecerse entre sí y diferenciarse de los de la otra (claro/oscuro en aspa)."""
     offs = ((+1, +1), (-1, -1), (+1, -1), (-1, +1))
     P = np.array([[c_obj[0] + sx * 0.3 * lado, c_obj[1] + sy * 0.3 * lado, 0.0] for sx, sy in offs])
@@ -139,7 +138,7 @@ def _esquina_de_verdad(gris, proyectar, c_obj, lado, min_contraste=15.0):
 
 
 def completar_esquinas(gris, board, K, dist, rvec, tvec, ids_det):
-    """(19-nov) Con la pose inicial se proyectan las esquinas que el detector no ha dado (muy de canto, el
+    """Con la pose inicial se proyectan las esquinas que el detector no ha dado (muy de canto, el
     ChArUco solo interpola una esquina si ve los marcadores de al lado) y se afinan con cornerSubPix. Se
     acepta una si se queda cerca de donde se esperaba y la imagen tiene ahí una esquina de ajedrez de
     verdad. Devuelve (ids, puntos) de las nuevas."""
@@ -179,7 +178,7 @@ _CRIT_SIN_DIST = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 100, 1e-12)
 
 
 def _bien_repartidas(obj, lado):
-    """(19-nov) Las esquinas tienen que cubrir un ÁREA de la hoja, no una fila: con una fila sola la inclinación
+    """Las esquinas tienen que cubrir un ÁREA de la hoja, no una fila: con una fila sola la inclinación
     de la hoja queda sin fijar y sale una pose cualquiera que «cuadra» con esos puntos."""
     xy = obj[:, :2] - obj[:, :2].mean(0)
     s = np.linalg.svd(xy, compute_uv=False) / np.sqrt(max(len(xy), 1))
@@ -192,7 +191,7 @@ def _residuos(obj, pts, rvec, tvec, K, dist):
 
 def _pose_robusta(obj, pts, K, dist, max_reproj_px, lado, umbral_px=2.0):
     """Pose de la hoja: (T 4x4, índices de las esquinas buenas, rvec, tvec, error rms px) o None.
-    (19-nov) Antes era solvePnPRansac, cuyo núcleo (EPnP con 5 puntos) se DEGENERA con un tablero plano visto
+    Antes era solvePnPRansac, cuyo núcleo (EPnP con 5 puntos) se DEGENERA con un tablero plano visto
     de canto (la hoja en la caja, a 60-70° de su normal): se quedaba con UNA fila de esquinas alineadas
     («8/24 esquinas; detectadas 24» en la ventana) y daba una pose falsa, a >10 cm, con «OK». Ahora: IPPE
     (el método para objetos PLANOS, sin punto de partida) con TODAS las esquinas, se quitan las que se alejan
@@ -241,7 +240,7 @@ def _pose_robusta(obj, pts, K, dist, max_reproj_px, lado, umbral_px=2.0):
 
 def pose_tablero(detector, board, img, K, dist, min_esquinas=8, max_reproj_px=1.5, completar=True, detalle=None):
     """Pose de la hoja (T cámara←tablero, nº de esquinas usadas) o (None, 0).
-    (19-nov) Mejor con la imagen grande del ISP (1352x1014; ver capturar). Se escala a ANCHO_DETECCION
+    Mejor con la imagen grande del ISP (1352x1014; ver capturar). Se escala a ANCHO_DETECCION
     (los parámetros del detector van en px), se prueba tal cual y, si faltan esquinas, con CLAHE. Después
     se COMPLETAN las esquinas que
     falten proyectándolas con la pose inicial y afinándolas (completar_esquinas). detalle: dict donde
@@ -250,7 +249,7 @@ def pose_tablero(detector, board, img, K, dist, min_esquinas=8, max_reproj_px=1.
     obj_completo = board.getChessboardCorners().astype(np.float64)
     total = len(obj_completo)
     lado = float(board.getSquareLength())
-    # (19-nov) los parámetros del detector (crear_tablero) son para ~ANCHO_DETECCION px de ancho: se escala
+    # los parámetros del detector (crear_tablero) son para ~ANCHO_DETECCION px de ancho: se escala
     # la imagen a eso (640 → x3, 1352 → x1,42); con los parámetros de antes, AMPLIAR quitaba marcadores
     e = max(1.0, ANCHO_DETECCION / float(gris.shape[1]))
     grande = gris if e == 1.0 else cv2.resize(gris, None, fx=e, fy=e, interpolation=cv2.INTER_CUBIC)
@@ -538,14 +537,14 @@ ORDEN_ESQUINAS = (8, 11, 14, 22, 19, 16, 9, 13, 21, 17)   # repartidas por la ho
 
 
 def _ascii(t):
-    """(19-nov) cv2.putText solo dibuja ASCII: «·», tildes y «ñ» salían como «??» en la ventana."""
+    """cv2.putText solo dibuja ASCII: «·», tildes y «ñ» salían como «??» en la ventana."""
     import unicodedata
     t = t.replace("·", "|").replace("→", "->").replace("±", "+-")
     return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
 
 
 class ParejaHD:
-    """(19-nov) Empareja cada imagen del preview (640x480, la de la profundidad y la pelota) con la imagen
+    """Empareja cada imagen del preview (640x480, la de la profundidad y la pelota) con la imagen
     GRANDE del ISP del mismo fotograma (mismo número de secuencia), donde se busca la hoja. La pose de la
     hoja sale en el marco de la cámara, que es el mismo para las dos imágenes (mismo sensor), así que no
     hay que convertir nada: solo usar la K de cada tamaño."""
@@ -600,12 +599,12 @@ def capturar(a, h):
     cat = catalogo(g)
     quitar_dist = bool(g.get("AUTONOMO_PELOTAS_QUITAR_DISTORSION", True))
     mxid = a.mxid or g.get("AUTONOMO_CAM_MXID")
-    rol = rol_de_mxid(cfg, mxid)                          # (20-nov) cabeza o A: su estéreo, su IR y su escala
+    rol = rol_de_mxid(cfg, mxid)                          # cabeza o A: su estéreo, su IR y su escala
     escala = float(g.get("AUTONOMO_CAM_A_ESCALA_PROF" if rol == "a" else "AUTONOMO_CAM_ESCALA_PROF", 1.0) or 1.0)
     esquinas = board.getChessboardCorners()
     # la MISMA profundidad que el modo autónomo (sin rellenar huecos ni filtro temporal), con su escala
-    # (19-nov) + la imagen grande del ISP para buscar la hoja (salida_hd); --sin-hd = como antes (640x480)
-    # (20-nov) + el MISMO modo del estéreo que usa el modo autónomo para esta cámara y la lente fija
+    # + la imagen grande del ISP para buscar la hoja (salida_hd); --sin-hd = como antes (640x480)
+    # + el MISMO modo del estéreo que usa el modo autónomo para esta cámara y la lente fija
     dev, modo, error = abrir_como_autonomo(
         cfg, rol, mxid, "cámara A" if rol == "a" else "cámara de cabeza",
         con_hd=False, rellenar_huecos=g.get("AUTONOMO_CAM_RELLENAR_HUECOS", 0),
@@ -694,7 +693,7 @@ def capturar(a, h):
                 break
             if tecla == ord("n"):
                 k_obj += 1
-            if tecla == ord("g"):                          # (19-nov) imágenes para ajustar el detector
+            if tecla == ord("g"):                          # imágenes para ajustar el detector
                 carpeta = os.path.join(RAIZ, "diagnosticos", "medidas_pelota")
                 os.makedirs(carpeta, exist_ok=True)
                 base = os.path.join(carpeta, time.strftime("hoja_%Y%m%d_%H%M%S"))
@@ -778,7 +777,6 @@ def analizar(ruta):
 
 
 def main():
-    import config as cfg
     ap = argparse.ArgumentParser(description="Error de la posición de la pelota (paso 1 de la revisión)")
     ap.add_argument("--hoja", action="store_true", help="genera el PNG para imprimir y sale")
     ap.add_argument("--diametro", type=float, default=None, help="diámetro de la pelota en m (con calibre)")
@@ -792,6 +790,7 @@ def main():
     a = ap.parse_args()
     h = dict(HOJA, lado=a.lado, marcador=a.lado * HOJA["marcador"] / HOJA["lado"])
     if a.hoja:
+        os.makedirs(os.path.join(RAIZ, "diagnosticos"), exist_ok=True)
         ruta = generar_hoja(os.path.join(RAIZ, "diagnosticos", "hoja_medir_pelota.png"), h)
         print(f"🖨️  {ruta}: imprímela al 100 % (sin «ajustar a la página») y mide un cuadro con calibre.")
         return

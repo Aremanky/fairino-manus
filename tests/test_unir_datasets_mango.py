@@ -1,4 +1,4 @@
-"""(30-nov, tarde) yolo_herramientas/unir_datasets.py: cada herramienta con su mango, imagen a imagen.
+"""yolo_herramientas/unir_datasets.py: cada herramienta con su mango, imagen a imagen.
 
 Una fuente sintética (sin imágenes de verdad: unir_datasets solo enlaza los archivos) con los casos que importan:
 herramienta con su mango (entra), herramienta sin mango (fuera, train y val), clase de «sin_mango» sin mango (entra)

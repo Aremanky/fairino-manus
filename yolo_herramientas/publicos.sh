@@ -16,10 +16,10 @@
 #   ./yolo_herramientas/publicos.sh fase1        # une PACO + HANDAL y entrena mango_v1
 #   ./yolo_herramientas/publicos.sh completar    # mango_v1 pone el mango a las demás fuentes
 #   ./yolo_herramientas/publicos.sh fase2        # une todo y entrena herramientas_obra
-#   ./yolo_herramientas/publicos.sh evaluar      # (30-nov) el mango medido solo con mangos marcados a mano
+#   ./yolo_herramientas/publicos.sh evaluar      # el mango medido solo con mangos marcados a mano
 #   ./yolo_herramientas/publicos.sh todo         # convertir → fase1 → completar → fase2 → evaluar (tras descargar)
 #
-#  (30-nov, tarde) unir_datasets.py deja fuera, imagen a imagen, las que tengan alguna herramienta sin su mango (salvo
+#  unir_datasets.py deja fuera, imagen a imagen, las que tengan alguna herramienta sin su mango (salvo
 #  las clases de «sin_mango» de clases.yaml), y completar pone el mango herramienta a herramienta.
 #
 #  Cada paso se puede repetir: lo ya bajado o convertido con SAM no se rehace.
@@ -146,7 +146,7 @@ completar() {
         n="$(basename "$f")"
         # PACO y HANDAL no: sus mangos los marcó una persona (con ellos se evalúa el mango)
         case "$n" in paco|handal|handal_*|*_mango) continue ;; esac
-        # (30-nov, tarde) herramienta a herramienta: también las fuentes que ya traen algún mango (solo se le pone a
+        # herramienta a herramienta: también las fuentes que ya traen algún mango (solo se le pone a
         # las herramientas que no lo tienen; si todas lo tienen, no se pasa el modelo)
         "$PY" "$YH/preetiquetar.py" --modelo "$MANGO_PT" --completar-mango "$n"
         "$PY" "$YH/revisar.py" "$D/convertidos/${n}_mango" --n 24 | tail -1
@@ -155,7 +155,7 @@ completar() {
 
 fase2() {
     titulo "FASE 2: unir todo"
-    # (30-nov, tarde) sin --incluir-sin-mango: unir_datasets.py ya decide imagen a imagen (las herramientas de una
+    # sin --incluir-sin-mango: unir_datasets.py ya decide imagen a imagen (las herramientas de una
     # imagen, todas con su mango, o la imagen fuera) y dice al final cuántas se pierden de cada clase
     "$PY" "$YH/unir_datasets.py" --nombre herramientas_obra --max handal="${MAX_HANDAL:-15000}" || exit 1
     titulo "FASE 2: entrenar herramientas_obra"
@@ -167,7 +167,7 @@ fase2() {
     MODELO="$m" EPOCAS="${EPOCAS2:-150}" BATCH="${BATCH2:-${BATCH:-$b}}" "$YH/entrenar.sh" herramientas_obra
 }
 
-evaluar() {   # (30-nov, tarde) la nota del mango con mangos marcados POR PERSONAS (HANDAL y PACO, parte de validación)
+evaluar() {   # la nota del mango con mangos marcados POR PERSONAS (HANDAL y PACO, parte de validación)
     local m="${MODELO_EVAL:-runs/segment/herramientas_obra/weights/best.pt}"
     [ -f "$m" ] || m="$YH/modelos/herramientas_obra_v1.pt"
     titulo "EVALUAR $m"

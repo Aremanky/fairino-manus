@@ -1,5 +1,5 @@
 """
-(2-dic) YOLO también en la cámara A (la de la mesa), sin robot, sin cámaras y sin MuJoCo:
+YOLO también en la cámara A (la de la mesa), sin robot, sin cámaras y sin MuJoCo:
 
     python -m pytest tests/test_yolo_camara_a.py -q
 
@@ -91,8 +91,8 @@ def _orden(ctx, g=GA):
     t = TA.Tarea(g, ".", None, simulacro=True, fabrica_planificador=_PlanFalso)
     q = np.radians([93.0, -17.0, 53.0, 43.0, 105.0, 25.0])
     t.orden({"tarea": dict(accion="planificar", id="p1")}, lambda: dict(ctx, q_real=q))
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 10:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 10:
         time.sleep(0.02)
         t.paso(0.0, q, False)
     return t

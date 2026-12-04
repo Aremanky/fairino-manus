@@ -124,7 +124,6 @@ _UMBRAL_COMBO2_OFF = {"indice": 0.050, "corazon": 0.055}
 _UMBRAL_COMBO3_ON  = {"anular": 0.040, "menique": 0.040}
 _UMBRAL_COMBO3_OFF = {"anular": 0.050, "menique": 0.050}
 
-PINZA_DIST_MAX = 0.120
 
 # ── DETECCIÓN DE LA MANO CON RECORTE (arregla las pinzas con el cuerpo en cuadro) ─
 # Con la cámara abierta a todo el cuerpo pasan dos cosas malas para MediaPipe Hands:
@@ -356,7 +355,7 @@ PROF_TOL_MEDIAPIPE = 0.12
 # "muneca":      el híbrido anterior (solo la muñeca, escalada por el alcance).
 # [H] sigue alternando entre el híbrido elegido aquí y "solo ángulos".
 HIBRIDO_MODO       = "codo_muneca"
-HIBRIDO_PESO_CODO  = 0.15           # (antes 0.4; 7-oct: el codo medido era poco fiable y tiraba de
+HIBRIDO_PESO_CODO  = 0.15           # (antes 0.4; el codo medido era poco fiable y tiraba de
                                     # la postura) importancia del codo frente a la muñeca (0 = solo muñeca)
 HIBRIDO_CODO_RECTO = (10.0, 30.0)   # grados de flexión: <10 el codo no cuenta, >30 cuenta entero
 ZONA_MUERTA_CODO   = (5.0, 25.0)    # grados: <5 se trata como brazo recto, hasta 25 se atenúa
@@ -382,12 +381,12 @@ IK_RESCATE_GIRADA = False   # (antes True) PASO 7: la solución "girada" gira la
                             # ~180° de golpe → con herramienta es un salto enorme.
                             # Vuelve a True solo si ves que la IK se atasca a menudo.
 
-# Correcciones del rescate (28-sep) — evitan las "vueltas" de la base:
+# Correcciones del rescate — evitan las "vueltas" de la base:
 IK_RESCATE_ESPERA  = 1.5    # s mínimos entre dos cambios de solución (sin ping-pong)
 IK_PENALIZA_BASE   = 0.04   # m de "coste" por cada rad que haya que girar la base
 IK_PENALIZA_GIRADA = 0.06   # m de "coste" extra por usar la configuración girada
 
-# ── CORRECCIONES 28-sep ─────────────────────────────────────────────────────
+# ── CORRECCIONES ─────────────────────────────────────────────────────
 # Fusión de direcciones: el brazo y el antebrazo usan la dirección del ESTÉREO
 # solo si se desvía menos de esto (grados) de la de MediaPipe; si no, MediaPipe.
 # Evita codos "doblados" falsos. 0 = desactivado (solo estéreo).
@@ -400,7 +399,7 @@ FUSION_DIR_MAX_DEG = 30.0
 PRONO_MODO     = "mundo"
 PRONO_Z_ESCALA = 1.6        # MediaPipe Hands "aplasta" la profundidad de la mano
 
-# ── OBJETIVO DE LA IK: PALMA DE LA ORCAHAND (28-sep) ─────────────────────────
+# ── OBJETIVO DE LA IK: PALMA DE LA ORCAHAND ─────────────────────────
 # "palma"  → la palma de la OrcaHand va donde va TU palma, teniendo en cuenta las
 #            proporciones (brazo + antebrazo + mano) tuyas y del ARCTOS + OrcaHand.
 # "muneca" → como antes: se persigue el muñón (mano_mount) y se ignora la mano.
@@ -408,7 +407,8 @@ HIBRIDO_OBJETIVO    = "palma"
 HUMANO_MUNECA_PALMA = 0.08   # m: de tu muñeca al centro de tu palma (aprox. adulto)
 
 # ── ESCENARIO TALADRO — TECLA [4] ───────────────────────────────────────────
-# Antes, una vez: python taladro/preparar_taladro.py  (+ include en arctos_mjcf.xml)
+# La escena (techo, peana y taladro) está en fairino_description/mjcf/escena_taladro.xml, incluida desde
+# fairino_mjcf.xml con <include file="escena_taladro.xml"/>.
 TALADRO_POS_SOPORTE   = (-0.45, -0.20, 0.25)  # m: centro de la cara SUPERIOR de la peana
 TALADRO_TECHO_XY      = (0.0, 0.0)            # m: centro del techo (encima del robot)
 TALADRO_TECHO_Z       = None    # m: altura del techo; None = automática (ver holgura)
@@ -525,7 +525,7 @@ IK_RESCATE_EN_FINO = False  # el rescate de la IK (cambiar de postura) nunca en 
 PALMA_CENTRO_REAL = True
 CODO_COMPATIBLE   = True
 # ══════════════════════════════════════════════════════════════════════════════
-# FLUIDEZ (30-sep) — MANO FÍSICA SIN TROMPICONES Y CÁMARA MÁS FLUIDA
+# FLUIDEZ — MANO FÍSICA SIN TROMPICONES Y CÁMARA MÁS FLUIDA
 # ══════════════════════════════════════════════════════════════════════════════
 # ── Mano física (skill_shield/hardware/orca_hardware.py) ──
 # La cámara da un objetivo nuevo solo ~10-15 veces por segundo. Antes se mandaba tal
@@ -542,7 +542,7 @@ ORCA_HW_LIMITES_JOINT = {      # excepciones por articulación: "joint": (vel. m
 }
 ORCA_HW_DEBUG_TIEMPOS = True   # imprime los envíos/s reales y lo que tarda el SDK en cada envío
 ORCA_HW_DEBUG_CADA_S  = 5.0
-# Sin tirones al conectar/desconectar (20-nov):
+# Sin tirones al conectar/desconectar:
 ORCA_HW_ARRANQUE_S    = 2.0    # s tras conectar en los que la mano va despacio al primer objetivo
 ORCA_HW_VEL_LENTA     = 1.5    # rad/s en el arranque y al volver a la neutra
 ORCA_HW_ACEL_LENTA    = 10.0   # rad/s²  "      "
@@ -571,7 +571,7 @@ PERFIL_BUCLE_CADA_S = 3.0
 # ═══════════════════════════════════════════════════════════════════════════
 MULTICAMARA_ACTIVA  = True   # True → abre la cámara B y fusiona el brazo (False = comportamiento de siempre)
 CAM_A_MXID          = "1944301001AAFA1700"    # MxId de la cámara principal (None = la primera libre). Fíjalos cuando ya funcione.
-CAM_C_MXID          = None                    # 16-nov: TERCERA OAK-D (modo GRABACION): con la A, las cámaras cruzadas de la
+CAM_C_MXID          = None                    # TERCERA OAK-D (modo GRABACION): con la A, las cámaras cruzadas de la
                                               # teleoperación; la B queda de cámara de cabeza. None = sin C (teleoperación con la A sola)
 CAM_B_MXID          = "1944301081B5FA4800"    # MxId de la cámara secundaria. Se ven con:  python -c "from skill_shield.vision.multicamara import listar_camaras as l; print(l())"
 EXTRINSECAS_ARCHIVO = "calibraciones/datos/camaras_extrinsecas.json"   # lo genera calibraciones/calibrar_extrinseca.py
@@ -637,7 +637,7 @@ Q2_MIN               = -0.5    # rad: el hombro del robot solo se pasa un poco d
 RETARGET_FIEL        = True
 
 # ═══════════════════════════════════════════════════════════════════════════
-# GUANTES MANUS (skill_shield/mano/manus_guante.py · calibraciones/calibrar_manus.py)  — v2, 8-oct
+# GUANTES MANUS (skill_shield/mano/manus_guante.py · calibraciones/calibrar_manus.py)  — v2
 # ═══════════════════════════════════════════════════════════════════════════
 # SUSTITUYE al bloque "GUANTES MANUS" actual de config.py (desde FUENTE_DEDOS hasta el
 # final de MANUS_GANANCIA_FLEXION). Lo que cambia respecto al anterior:
@@ -668,7 +668,7 @@ MANUS_GANANCIA = {
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# RECORRIDO COMPLETO DE LA MANO (8-oct, 2ª ronda) — pega este bloque AL FINAL de config.py
+# RECORRIDO COMPLETO DE LA MANO — pega este bloque AL FINAL de config.py
 # ═══════════════════════════════════════════════════════════════════════════
 # Al ir al final MANDA sobre los LIMITES_CTRL y MANUS_RANGO_ROBOT de más arriba (no hace
 # falta borrarlos). Qué arregla:
@@ -737,7 +737,7 @@ ORCA_HW_TRAMO_FIEL         = (0.25, 0.60)   # zona central sin estirar (fracció
 SUAVE_VEL_MUNECA_ARCTOS  = 1.5    # rad/s
 SUAVE_ACEL_MUNECA_ARCTOS = 15.0   # rad/s²
 # ══════════════════════════════════════════════════════════════════════════════
-# HÁPTICA REAL (15-oct): yemas de la OrcaHand Touch FÍSICA → vibración del MANUS
+# HÁPTICA REAL: yemas de la OrcaHand Touch FÍSICA → vibración del MANUS
 # Pega este bloque al FINAL de config.py (los valores del final mandan).
 # ══════════════════════════════════════════════════════════════════════════════
 # De dónde sale la vibración de cada dedo del guante:
@@ -746,9 +746,10 @@ SUAVE_ACEL_MUNECA_ARCTOS = 15.0   # rad/s²
 #   "auto" → real si llegan datos de los sensores; si no, la simulación
 MANUS_HAPTICA_FUENTE = "real"
 
-# Puente de los sensores (skill_shield/hardware/puente_tactil.py, proceso aparte con el orca_core NUEVO).
+# Puente de los sensores (skill_shield/hardware/puente_tactil.py, proceso aparte). Usa el mismo SDK de la mano que
+# los motores (orca_core-main/): ya trae los táctiles (hardware/tactile_client.py).
 ORCA_TACTIL_ACTIVO    = True                                     # GuanteManus lo lanza y lo cierra solo
-ORCA_TACTIL_CORE_RUTA = os.path.join(_BASE_DIR, "orca_core_touch")   # git clone ... orca_core_touch
+ORCA_TACTIL_CORE_RUTA = os.path.join(_BASE_DIR, "orca_core-main")
 ORCA_TACTIL_PUERTO    = "auto"            # o el puerto de los sensores, p. ej. "/dev/ttyACM0"
                                           # (NUNCA el de los motores: PUERTO_HARDWARE se excluye siempre)
 ORCA_TACTIL_UDP       = "127.0.0.1:47311" # puerto local por el que llegan las fuerzas
@@ -772,7 +773,7 @@ MANUS_TACTIL_F_ON   = 0.3                 # N: aquí empieza a vibrar
 MANUS_TACTIL_F_MAX  = 20.0                # N: aquí llega al máximo (y se queda); o por dedo físico:
 # MANUS_TACTIL_F_MAX = {"pulgar": 20.0, "indice": 20.0, "corazon": 20.0, "anular": 20.0, "menique": 20.0}
 MANUS_TACTIL_VIBRACION_MIN = 0.02         # vibración a 0.3 N: la MÍNIMA que notas. Búscala con
-                                          #   python diagnosticos/probar_haptica_tactil.py --umbral
+                                          #   python herramientas_diagnostico/probar_haptica_tactil.py --umbral
 MANUS_TACTIL_GAMMA  = 1.0                 # 1.0 = lineal
 MANUS_VIBRACION_MAX = 1.0
 MANUS_HAPTICA_TAU_SUBIDA = 0.02           # s: al apretar responde casi al instante
@@ -783,7 +784,7 @@ MANUS_HAPTICA_DEBUG = False               # True: imprime fuerza y vibración po
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# BRAZO FAIRINO FR5 (26-oct)
+# BRAZO FAIRINO FR5
 # ═══════════════════════════════════════════════════════════════════════════
 # (El ARCTOS ya no está en el repo: estos son los únicos valores del brazo.)
 ROBOT_BRAZO = "FR5"     # solo informativo (se guarda en los episodios)
@@ -831,11 +832,11 @@ POSE_BRAZO_ACTIVAR = None
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# SOPORTE DEL BRAZO: COLUMNA CON HOMBROS A 45° (27-oct)
+# SOPORTE DEL BRAZO: COLUMNA CON HOMBROS A 45°
 # ═══════════════════════════════════════════════════════════════════════════
 # El FR5 va en la placa del HOMBRO DERECHO del soporte nuevo, inclinado 45° hacia fuera y
 # hacia abajo (fairino_description/mjcf/decoracion/crear_soporte_hombros.py). Su HOMBRO
-# (eje de joint2) estaba en (0, 0, 0.155) con la peana (5-nov: con el d1 real, 152 mm, queda en
+# (eje de joint2) estaba en (0, 0, 0.155) con la peana (con el d1 real, 152 mm, queda en
 # (0.0021, 0, 0.1571): la base no se mueve y el hombro está 3 mm más cerca); el suelo baja a
 # z = -0.975 (hombro a 1.13 m del suelo, como el de una persona).
 #
@@ -867,7 +868,7 @@ if SOPORTE_HOMBROS:
 
     # Reposo: brazo a lo largo del eje de la base (hacia fuera y abajo, 45°, como en la
     # foto), antebrazo hacia delante y ~12° hacia abajo, muñeca recta. [S] y el final de [5].
-    # (30-nov) J1 +20° y el codo 5° más doblado: la de antes, (0, −90°, 77,3°, 0, 90°, 0), dejaba la mano
+    # J1 +20° y el codo 5° más doblado: la de antes, (0, −90°, 77,3°, 0, 90°, 0), dejaba la mano
     # PEGADA a la columna del soporte (1 mm según las mallas del gemelo; 9,5 cm dentro según las cápsulas) y
     # la teleoperación arrancaba «chocando». Esta: brazo y mano a 9,5 cm del soporte, la mano a 6,2 cm del
     # giro del J4, postura humana válida para la IK.
@@ -911,7 +912,7 @@ if SOPORTE_HOMBROS:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# TELEOPERACIÓN FR5 v2 (27-oct): muñeca + codo con las DOS cámaras → IK analítica de 6 ejes
+# TELEOPERACIÓN FR5 v2: muñeca + codo con las DOS cámaras → IK analítica de 6 ejes
 # (skill_shield/teleop_fr5). Pegado al FINAL de config.py: manda sobre lo de arriba.
 # ═══════════════════════════════════════════════════════════════════════════
 # True  → el brazo lo mueve el módulo nuevo (joint1..6 a la vez; el antiguo PASO 2-7 queda
@@ -939,7 +940,7 @@ TELEOP_FR5_V_MAX     = 3.0      # tope del propio módulo (lo que no llega, se q
 TELEOP_FR5_SUAVE_VEL = 2.5      # GeneradorSuave (hilo de física), por joint
 TELEOP_FR5_SUAVE_ACEL = 20.0
 
-# ── ARMADO CON PEDAL Y ENTRADA LENTA (5-nov) ───────────────────────────────────────────
+# ── ARMADO CON PEDAL Y ENTRADA LENTA ───────────────────────────────────────────
 # Antes, al acabar la T-pose el robot iba SOLO hacia tu postura a 1,2 rad/s (v_transicion de
 # la IK; TELEOP_FR5_V_MAX no limitaba ese arranque). Ahora:
 #   · [A] + T-pose solo CALIBRA: el robot no se mueve (tampoco va a la T-pose del simulador).
@@ -954,7 +955,7 @@ TELEOP_FR5_SUAVE_ACEL = 20.0
 # (solo para el simulador). Ver skill_shield/teleop_fr5/pedal.py.
 TELEOP_FR5_V_ENTRADA         = 0.15     # rad/s (≈ 8,6 °/s): pedido 0,1-0,2
 TELEOP_FR5_ENTRADA_FIN_RAD   = 0.05     # rad (≈ 3°) por joint: aquí acaba la entrada lenta
-# 9-nov: HOMBRE MUERTO → el brazo se mueve SOLO mientras se pisa / se mantiene la tecla.
+# HOMBRE MUERTO → el brazo se mueve SOLO mientras se pisa / se mantiene la tecla.
 #   "teclado": mantener la P en la ventana de la cámara (mientras no haya pedal físico)
 #   "evdev":   pedal USB físico (TELEOP_FR5_PEDAL_EVDEV)
 #   "tecla":   cada pulsación alterna (OpenCV no ve cuándo se suelta): solo como reserva
@@ -967,7 +968,7 @@ TELEOP_FR5_PEDAL_HOMBRE_MUERTO = True   # modo "evdev": armado solo MIENTRAS se 
 TELEOP_FR5_PEDAL_EXCLUSIVO   = True     # modo "evdev": tomarlo en exclusiva (no escribe teclas)
 TELEOP_FR5_PEDAL_TECLADO_CODIGO = 25    # modo "teclado": código evdev de la tecla (25 = KEY_P)
 
-# ── OBSTÁCULOS Y ZONAS PROHIBIDAS DE LA IK (5-nov) ─────────────────────────────────────
+# ── OBSTÁCULOS Y ZONAS PROHIBIDAS DE LA IK ─────────────────────────────────────
 # Antes la IK solo evitaba el suelo y el soporte de hombros. Ahora también estas CAJAS
 # (skill_shield/teleop_fr5/obstaculos.py): el robot se aparta de ellas a menos de 7 cm y no
 # acepta posturas que las atraviesen (margen 3 cm). Coordenadas en metros, en el MUNDO del
@@ -980,15 +981,13 @@ TELEOP_FR5_OBSTACULOS_VER = False
 # Antes salía de TALLER_POS_MESA, la mesa de la escena [3] del SIMULADOR: si movíais esa escena, se
 # movía el obstáculo «real». Mismos valores de momento: ⚠ MEDIDLA en el laboratorio.
 MESA_REAL_XYZ = (-0.45, -0.45, -0.40)      # (x, y del centro, z del tablero) en el mundo del MJCF
-_MESA = MESA_REAL_XYZ
-_PEANA = TALADRO_POS_SOPORTE               # peana del taladro de la escena [4] (desactivada abajo)
 TELEOP_FR5_OBSTACULOS = [
     # desde_suelo=True: del suelo hasta z_sup. Por defecto, donde están en el simulador ([3] y [4]).
-    dict(nombre="mesa",  xy=_MESA[:2],  semi_xy=(0.18, 0.28),     z_sup=_MESA[2],  desde_suelo=True),
+    dict(nombre="mesa",  xy=MESA_REAL_XYZ[:2],  semi_xy=(0.18, 0.28),     z_sup=MESA_REAL_XYZ[2],  desde_suelo=True),
     # La peana del simulador está DENTRO del espacio de trabajo (de ahí coge el robot el taladro):
     # activa en ese sitio bloquea media teleoperación (probado con el diagnóstico de la IK). Ponla
     # en su sitio REAL y actívala; si hay que coger cosas de encima, deja z_sup algo más baja.
-    dict(nombre="peana", xy=_PEANA[:2], semi_xy=(0.0825, 0.0825), z_sup=_PEANA[2], desde_suelo=True,
+    dict(nombre="peana", xy=TALADRO_POS_SOPORTE[:2], semi_xy=(0.0825, 0.0825), z_sup=TALADRO_POS_SOPORTE[2], desde_suelo=True,
          activo=False),
     # caja suelta: dict(nombre="armario", centro=(x, y, z), semi=(sx, sy, sz)),
 ]
@@ -1002,7 +1001,7 @@ TELEOP_FR5_ZONAS_PROHIBIDAS = [
     # dict(nombre="operador", centro=(x, y, z), semi=(sx, sy, sz)),
 ]
 
-# ── LÍMITES BLANDOS EN LA CONTROLADORA DEL FR5 (5-nov) ───────────────────────────────────
+# ── LÍMITES BLANDOS EN LA CONTROLADORA DEL FR5 ───────────────────────────────────
 # Tope de seguridad independiente del programa: fr5_servo los ESCRIBE en la controladora al
 # conectar (SetLimitPositive/Negative) y los comprueba leyéndolos (GetJointSoftLimitDeg).
 # Si un comando los supera, el FR5 se para solo aunque el programa falle. En FR5_SIMULACRO
@@ -1029,7 +1028,7 @@ TELEOP_FR5_HOLD_S      = 0.8    # s sin ver una articulación antes de darla por
 TELEOP_FR5_PRONO = "hands"
 TELEOP_FR5_ROLL_RANGO_DEG = 120.0   # pronosupinación máxima a cada lado del neutro de la calibración
 
-# ── POSTURA HUMANA DEL ROBOT (27-oct, 2ª ronda) ──────────────────────────────────────────
+# ── POSTURA HUMANA DEL ROBOT ──────────────────────────────────────────
 # De las 8 configuraciones con las que el FR5 llega a un mismo punto solo una se parece a un
 # brazo humano; las otras tienen la muñeca volteada (joint5 < 0, joint4 girado ~180°), el codo
 # al revés o el hombro dado la vuelta, y al pasar de una a otra el brazo "da vueltas". Con
@@ -1045,7 +1044,7 @@ TELEOP_FR5_MUNECA_DEG     = (80.0, 60.0)
 
 TELEOP_FR5_DEBUG = True          # imprime estado/rama/error cada DEBUG_ANGULOS_CADA_S
 
-# ── CORRECCIONES TRAS EL ANÁLISIS DEL VÍDEO (28-oct, 2ª parte) ─────────────────────────────
+# ── CORRECCIONES TRAS EL ANÁLISIS DEL VÍDEO ─────────────────────────────
 # Todo automático, sin medir nada a mano:
 #  · TELEOP_FR5_AUTO_EXTRINSECA: al pulsar [A] se comprueba que A y B coinciden con los puntos
 #    de tu cuerpo; si no (el registro del 28-oct dio 36-46 cm: alguna cámara se había movido),
@@ -1070,12 +1069,12 @@ TELEOP_FR5_ARRIBA_REF          = "calibrada"
 TELEOP_FR5_IK                  = "diferencial"
 TELEOP_FR5_ALCANCE_MAX         = 0.88       # fracción máx. del alcance del FR5 que se pide (antes 0,92)
 TELEOP_FR5_SIN_PIPELINE_ANTIGUO = True
-# Fluidez (28-oct, tarde): la fusión + IK de la v2 corren en un hilo aparte, solapadas con la
+# Fluidez: la fusión + IK de la v2 corren en un hilo aparte, solapadas con la
 # espera de la cámara y MediaPipe. El comando del brazo sale 1 fotograma más tarde (~35 ms).
 # False = en el propio bucle, como antes.
 TELEOP_FR5_EN_PARALELO = True
 
-# ── DIAGNÓSTICO: separar medida de IK (28-oct) ─────────────────────────────────────────
+# ── DIAGNÓSTICO: separar medida de IK ─────────────────────────────────────────
 # [R] con la imitación activa graba TELEOP_FR5_DIAG_S segundos quieto y saca el informe de la
 # medida (ruido, huesos, ángulos, A contra B, vertical) en terminal y en diagnosticos/*.npz.
 # La etiqueta va en el nombre del archivo: cámbiala para grabar otras poses ("colgando",
@@ -1085,12 +1084,12 @@ TELEOP_FR5_DIAG_S        = 10.0
 TELEOP_FR5_DIAG_ETIQUETA = "tpose"
 
 # ═══════════════════════════════════════════════════════════════════════════
-# FR5 REAL: proceso fr5_servo — ServoJ cada 8 ms (5-nov)
+# FR5 REAL: proceso fr5_servo — ServoJ cada 8 ms
 # ═══════════════════════════════════════════════════════════════════════════
 # skill_shield/hardware/fr5_servo.py. Durante la teleoperación, el comando del brazo del
 # simulador (ctrl de joint1..6, ya suavizado por el generador del PASO 7.1) se publica en cada
 # mj_step y un PROCESO aparte lo manda al FR5 con ServoJ a ritmo fijo.
-#   · El simulador NO es el estado real (5-nov): al arrancar, al entrar en teleoperación y en
+#   · El simulador NO es el estado real: al arrancar, al entrar en teleoperación y en
 #     cada vuelta mientras el brazo está DESARMADO, MuJoCo (y el generador suave) se copian de
 #     la postura LEÍDA del FR5; la IK sale de ahí.
 #   · Solo se manda ServoJ con el brazo ARMADO (pedal, ver TELEOP_FR5_PEDAL); al armar empieza
@@ -1107,7 +1106,7 @@ FR5_PERIODO_S   = 0.008          # 8 ms entre ServoJ (es también el cmdT)
 FR5_CMD_TYPE    = 0              # 0 = XML-RPC · 1 = UDP (si ServoJ por XML-RPC tarda > 8 ms)
 FR5_VEL_MAX_DEG_S    = 60.0      # tope por joint al imitar (subir cuando todo esté probado)
 FR5_ACEL_MAX_DEG_S2  = 300.0
-# (1-dic) Frenada en lo imprevisto: el programa deja de mandar objetivos (FR5_WATCHDOG_S) o el objetivo se para de
+# Frenada en lo imprevisto: el programa deja de mandar objetivos (FR5_WATCHDOG_S) o el objetivo se para de
 # golpe delante del robot. Antes se paraba en seco (de 60 °/s a 0 en 8 ms: 7500 °/s², lo que hace saltar la detección
 # de colisiones); ahora frena con esto. A 60 °/s recorre 2° hasta pararse (0,5° a 30 °/s). None = 3 × FR5_ACEL_MAX_DEG_S2
 FR5_ACEL_FRENADA_DEG_S2 = 900.0
@@ -1123,32 +1122,37 @@ FR5_SIGNO       = (1, 1, 1, 1, 1, 1)
 FR5_OFFSET_DEG  = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 FR5_PRIORIDAD_RT = 50            # SCHED_FIFO si hay permisos (si no, prioridad normal)
 FR5_CPU          = None          # núcleo fijo para el proceso (None = cualquiera)
-# ── COLISIONES FALSAS (9-nov) ──────────────────────────────────────────────────────────
+# ── COLISIONES FALSAS ──────────────────────────────────────────────────────────
 # La controladora detecta una colisión cuando el par que mide en un joint no cuadra con el que
 # espera según su modelo. Ese modelo necesita saber CUÁNTO PESA lo que cuelga de la brida y
 # CÓMO está montada la base respecto a la gravedad: si cree que el robot está en el suelo sin
 # carga y en realidad está inclinado 135° con la mano puesta, con el brazo estirado J2 da
-# "colisión" sin tocar nada. Valores en diagnosticos/ajustar_gemelo.py (apartado 3).
+# "colisión" sin tocar nada. Valores en calibraciones/ajustar_gemelo.py (apartado 3).
 # None = no tocar lo que ya tenga la controladora. Solo se escriben fuera de SIMULACRO.
 # Comprobación: en modo arrastre de la WebApp, al soltar el brazo debe quedarse QUIETO.
-FR5_CARGA_KG            = 1.3     # mano + adaptador (23-nov: 1,3 kg)
-FR5_CARGA_CDM_MM        = None    # centro de masas en la brida, mm (x, y, z). Sin medir: sacadlo con
-                                  # la identificación de carga de la WebApp y ponedlo aquí
-# (23-nov) carga MEDIDA en la brida (mano incluida) en la tarjeta «Robot FR5» de la web del modo
-# autónomo (siempre): sale del par real de los joints (skill_shield/hardware/carga_fr5.py), NO de FR5_CARGA_KG.
+# La carga NO se pone a mano: la MIDE el propio FR5 con el par de sus joints (skill_shield/hardware/carga_fr5.py) y el
+# modo autónomo la escribe en la controladora (AUTONOMO_FR5_CARGA_DINAMICA): la mano al empezar, mano + herramienta
+# al cogerla y otra vez la mano al soltarla. Poned un número aquí solo para forzarla al conectar.
+FR5_CARGA_KG            = None    # kg; None = no tocar la de la controladora (la escribe el modo autónomo)
+FR5_CARGA_CDM_MM        = None    # centro de masas en la brida, mm (x, y, z); None = igual
+# carga MEDIDA en la brida (mano incluida) en la tarjeta «Robot FR5» de la web del modo
+# autónomo (siempre): sale del par real de los joints (skill_shield/hardware/carga_fr5.py).
 FR5_PAR_SIGNO_GRAVEDAD  = None    # None = detectarlo solo · +1 / −1 si la detección se equivoca (sale masa negativa)
-# 10-nov: herramienta (TCP) = centro de la palma de la ORCA, sacado del modelo de MuJoCo
+# herramienta (TCP) = centro de la palma de la ORCA, sacado del modelo de MuJoCo
 # (mano_mount + OFFSET_LOCAL_PALMA_CENTRO pasado al marco de la brida): ~195 mm a lo largo del eje
 # de la brida. Comprobadlo con un metro (cara de la brida → centro de la palma) y corregid z.
 # None = no tocar el que tenga la controladora. Como la carga, solo se escribe fuera de SIMULACRO.
 FR5_TCP_MM              = (0.0, 2.9, 195.0, 0.0, 0.0, 0.0)   # (x, y, z) mm, (rx, ry, rz) °
 FR5_HERRAMIENTA_ID      = 1       # nº del sistema de herramienta en la controladora (1-14)
 FR5_ANGULO_INSTALACION  = None    # (inclinación, giro) en grados, p. ej. (135.0, 90.0)
-FR5_NIVEL_COLISION      = None    # 6 niveles 1-10, más alto = menos sensible, p. ej. (5, 7, 5, 4, 4, 4)
-FR5_ESTRATEGIA_COLISION = None    # 0 = pausa con error (lo normal) · 2 = para con error
+# Niveles y estrategia de colisión: None = no tocar los de la controladora. Los que tiene se imprimen al conectar y se
+# guardan en calibraciones/datos/fr5_controladora.json: copiadlos aquí para que no dependan de la WebApp.
+FR5_NIVEL_COLISION      = None    # 6 niveles 1-10 (J1..J6), más alto = menos sensible, p. ej. (5, 7, 5, 4, 4, 4)
+FR5_ESTRATEGIA_COLISION = None    # 0 = error y pausa (lo normal con FR5_PARAR_SI_COLISION) · 1 = seguir · 2 = error y
+                                  # parada · 3 = modo par de gravedad · 4 = oscilación · 5 = rebote
 FR5_PARAR_SI_COLISION   = True    # colisión/fallo con el ServoJ en marcha → dejar de enviar YA
 
-# ── MODO HARDWARE_REAL (9-nov): teleoperación con cámaras + FR5 FÍSICO ──────────────────────
+# ── MODO HARDWARE_REAL: teleoperación con cámaras + FR5 FÍSICO ──────────────────────
 # "Mano Física (USB) + Gemelo Digital" del menú. El FR5 se arranca en este modo aunque
 # FR5_REAL_ACTIVO sea False. Seguridad, igual que hasta ahora con el pedal:
 #   [A] + T-pose calibra (el robot NO se mueve) → PEDAL arma: entra despacio
@@ -1161,7 +1165,7 @@ TELEOP_REAL_FR5_SIMULACRO     = False   # True = conecta y lee, pero NO manda Se
 TELEOP_REAL_FR5_VEL_MAX_DEG_S = 30.0    # tope de fr5_servo en este modo (°/s, por joint);
                                         # subir hacia FR5_VEL_MAX_DEG_S cuando esté probado
 
-# ── GEMELO DIGITAL Y BRAZO FANTASMA (9-nov) ───────────────────────────────────────────────
+# ── GEMELO DIGITAL Y BRAZO FANTASMA ───────────────────────────────────────────────
 # Con el FR5 conectado, el brazo de MuJoCo enseña la pose REAL del robot (no el comando) y
 # un brazo FANTASMA translúcido enseña el OBJETIVO (IK de teleoperación o sliders), con la
 # punta objetivo en verde y la punta real en rojo. Sin FR5: brazo simulado + fantasma.
@@ -1170,19 +1174,19 @@ FANTASMA_ACTIVO       = True          # dibujar el brazo fantasma y las dos punt
 FANTASMA_CUERPO_PUNTA = "mano_mount"  # cuerpo del MJCF que se usa como punta del brazo
 GEMELO_DEBUG          = True          # cada 2 s: pose real vs simulador vs comando (terminal)
 
-# ── EPISODIO POR POSES (9-nov): utilidades/episodio_poses.py ────────────────────────────
+# ── EPISODIO POR POSES: utilidades/episodio_poses.py ────────────────────────────
 # Brazo de pose en pose con Enter (poses en utilidades/episodio_poses.txt) + mano con el guante MANUS.
 EPISODIO_FR5_VEL_MAX_DEG_S = 7.0   # °/s por joint (la 1ª ida a la inicial va a FR5_VEL_APROX_DEG_S)
 EPISODIO_FR5_SIMULACRO     = False  # True = conecta y lee, pero NO mueve el FR5
 
-# ── MODO GEMELO_SLIDERS (9-nov): mano con guante + BRAZO con una ventana de sliders ─────────
+# ── MODO GEMELO_SLIDERS: mano con guante + BRAZO con una ventana de sliders ─────────
 # Se elige en el menú de arranque. La mano funciona igual que en HARDWARE_REAL; el brazo NO
 # sale de las cámaras sino de skill_shield/interfaz/sliders_brazo.py. Los sliders van en
 # grados de la controladora (como la WebApp). Flujo: [A] activa la mano; ARMAR en la ventana
 # mueve el brazo; STOP / Esc / Espacio / cerrar la ventana → desarmado (FR5 quieto).
 # El FR5 se arranca en este modo aunque FR5_REAL_ACTIVO sea False (si SLIDERS_CON_FR5).
 SLIDERS_CON_FR5           = True    # arrancar fr5_servo en este modo
-SLIDERS_SIN_CAMARAS       = True    # 13-nov: NO abrir las OAK-D en este modo (no hacen falta: dedos con
+SLIDERS_SIN_CAMARAS       = True    # NO abrir las OAK-D en este modo (no hacen falta: dedos con
                                     # el guante MANUS, brazo con los sliders). False = abrirlas como antes
 SLIDERS_FR5_SIMULACRO     = False   # True = conecta y lee, pero NO manda ServoJ (prueba en seco)
 SLIDERS_FR5_VEL_MAX_DEG_S = 30.0    # tope de fr5_servo en este modo (°/s, por joint)
@@ -1191,20 +1195,20 @@ SLIDERS_SUAVE_ACEL        = 3.0     # rad/s²
 SLIDERS_VELOCIDAD_INICIAL = 0.3     # % de velocidad con el que abre la ventana (0.05-1.0)
 SLIDERS_MARGEN_DEG        = 5.0     # margen respecto a los topes del FR5 / límites blandos
 SLIDERS_LIMITES_DEG       = None    # ((min, max) × 6) en grados para fijarlos a mano; None = auto
-# 23-nov: límite del J4. La mano no puede acercarse al giro del J4 (rompería una pieza de la mano):
+# límite del J4. La mano no puede acercarse al giro del J4 (rompería una pieza de la mano):
 # se comprueba el hueco mano ↔ giro del J4 con las mallas del gemelo (skill_shield/interfaz/limite_j4.py).
 # Con 5 cm, la muñeca recta tiene ~6 cm y el tope queda en |J5| ≈ 120°.
 SLIDERS_LIMITE_J4         = True
 SLIDERS_J4_HOLGURA        = 0.05    # m: hueco mínimo mano ↔ giro del J4 (el mismo que en la tarea autónoma)
 
 # ═══════════════════════════════════════════════════════════════════════════
-# IA: GRABAR BRAZO + MANO, ENTRENAR Y REPRODUCIR (5-nov)
+# IA: GRABAR BRAZO + MANO, ENTRENAR Y REPRODUCIR
 # ═══════════════════════════════════════════════════════════════════════════
 # [G] graba un episodio de la SIMULACIÓN (6 joints del FR5 + 17 de la OrcaHand: posición y
 # comando) a ritmo fijo, desde el hilo de la física (skill_shield/ia/grabador.py). [E] entrena
 # en otro proceso (python -m skill_shield.ia.act <tarea>). [I] reproduce en la simulación y,
 # si están conectados y ARMADOS, en el FR5 y la mano reales.
-# 16-nov: la IA VE EL MUNDO (formato 3, skill_shield/ia/episodios.py): además se graban la postura
+# la IA VE EL MUNDO (formato 3, skill_shield/ia/episodios.py): además se graban la postura
 # REAL del FR5 y de la OrcaHand, los táctiles y el objeto más cercano a la palma (cámara de cabeza
 # o mesa del taller [3] en simulación), y la red aprende el gesto RESPECTO AL OBJETO. [M] marca el
 # último episodio como fallido (no se entrena con él). Los modelos antiguos (ciegos) siguen yendo.
@@ -1233,7 +1237,7 @@ IA_MAX_DIST_OBJETO_M = 0.35   # ídem: si la red lleva la palma más lejos que e
 IA_MAX_FRENADO      = 0.2     # al entrenar, fuera los episodios con el brazo frenado por obstáculos más de
                               # esta fracción del tiempo (modo GRABACION; --max-frenado 1 para usarlos)
 
-# ── MODO GRABACION (16-nov): teleoperación + lo que ve el modo autónomo, para grabar demos ──
+# ── MODO GRABACION: teleoperación + lo que ve el modo autónomo, para grabar demos ──
 # Menú «Grabación (teleoperación + objetos)»: la teleoperación de «Mano Física + Gemelo» (pedal, FR5
 # con TELEOP_REAL_*) con las cámaras A y C cruzadas + guante, y la cámara de CABEZA (B,
 # AUTONOMO_CAM_MXID) haciendo lo mismo que en el autónomo: herramientas (ArUco), pelotas y mapa de
@@ -1254,7 +1258,7 @@ GRABACION_MAPA_VER  = True    # dibujar objetos y obstáculos en la ventana de M
 GRABACION_MAPA_MAX_DIBUJO = 400   # cubos dibujados como mucho (los más cercanos a la palma)
 GRABACION_MAPA_RADIO_DIBUJO_M = 0.5
 GRABACION_CAM_VENTANA = False # además, la imagen de la cámara de cabeza en una ventana de OpenCV
-# Agarre asistido (16-nov, skill_shield/ia/agarre_asistido.py): [L] el planificador del autónomo lleva
+# Agarre asistido (skill_shield/ia/agarre_asistido.py): [L] el planificador del autónomo lleva
 # la mano a la postura de agarre del objetivo ([O] cambia de objeto) con el PEDAL pisado; al llegar,
 # pisar = modo RELATIVO (embrague: el robot copia tus desplazamientos, escalados) y EMPIEZA a grabarse
 # el episodio; soltar = se para y se guarda ([M] = salió mal). [B] bloquea el giro · [K] vuelve a la
@@ -1269,27 +1273,27 @@ GRABACION_AFINAR_S      = 1.0   # quieto al llegar, para que la cámara de cabez
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# FUNCIONAMIENTO AUTÓNOMO (10-nov) — última opción del menú (skill_shield/autonomo/)
+# FUNCIONAMIENTO AUTÓNOMO — última opción del menú (skill_shield/autonomo/)
 # ═══════════════════════════════════════════════════════════════════════════
 # Cámara de cabeza (+ cámara A) + gemelo en MuJoCo + web + tarea. La tarea mueve el FR5 REAL solo
 # con AUTONOMO_FR5_SIMULACRO = False (más abajo, bloque de la tarea) y con el pedal de la web.
-# (23-nov) Sin FR5 (apagado, sin conexión o AUTONOMO_CON_FR5 = False) la tarea se hace solo en el gemelo.
+# Sin FR5 (apagado, sin conexión o AUTONOMO_CON_FR5 = False) la tarea se hace solo en el gemelo.
 AUTONOMO_CON_FR5      = True             # arrancar fr5_servo (pose real para el gemelo; la tarea lo mueve)
-# (23-nov) Postura del gemelo al arrancar sin FR5 (de ella parte la primera tarea en el gemelo). Sin choques:
+# Postura del gemelo al arrancar sin FR5 (de ella parte la primera tarea en el gemelo). Sin choques:
 # POSICION_STANDBY_BRAZO deja la mano pegada al soporte. Esta es la 1ª postura de calib_posturas.json.
 AUTONOMO_GEMELO_REPOSO_DEG = (79.0, -29.0, 76.5, 22.5, 105.5, 46.0)
-AUTONOMO_FR5_RECONECTAR = True           # 13-nov: si el FR5 se apaga y se vuelve a encender (o no estaba
+AUTONOMO_FR5_RECONECTAR = True           # si el FR5 se apaga y se vuelve a encender (o no estaba
                                          # encendido al arrancar), se reconecta solo, sin reiniciar el
                                          # programa (como la OrcaHand y los táctiles). Hay que volver a armar.
 AUTONOMO_CAM_MXID     = CAM_B_MXID       # cámara de CABEZA = la antigua cámara B
 AUTONOMO_CAM_VENTANA  = False            # True = además de la web, ventana de OpenCV con la imagen
 AUTONOMO_CAM_IR_MA    = 800              # proyector IR de puntos (mejor profundidad en la mesa lisa)
-# (20-nov) Enfoque de la cámara de color en el modo autónomo (cabeza y A), como CALIB_CAM_ENFOQUE: "calibrado" =
+# Enfoque de la cámara de color en el modo autónomo (cabeza y A), como CALIB_CAM_ENFOQUE: "calibrado" =
 # lente fija donde se midieron en fábrica los intrínsecos y la alineación profundidad→color (la calibración
 # cámara→robot se hace así) · 0-255 = esa posición · None = autoenfoque (lo de antes del 20-nov)
 AUTONOMO_CAM_ENFOQUE  = "calibrado"
 AUTONOMO_JPEG_CALIDAD = 80               # calidad del vídeo de la web (más alto = más ancho de banda)
-# (2-dic) Vídeo de la web en HD en las dos cámaras: la imagen del ISP (la del YOLO) con lo pintado encima. Mapa,
+# Vídeo de la web en HD en las dos cámaras: la imagen del ISP (la del YOLO) con lo pintado encima. Mapa,
 # detecciones y medidas siguen a ANCHO_CAM x ALTO_CAM (no cambia ninguna calibración). Pide la salida HD a la OAK:
 # con USB2 puede quitar fotogramas (entonces False). Necesita CAM_FOV_COMPLETO = True.
 AUTONOMO_WEB_HD = True
@@ -1301,7 +1305,7 @@ AUTONOMO_HZ           = 60.0             # refresco del gemelo
 AUTONOMO_PYTHON_PERCEPCION = None        # intérprete de OTRO venv para la cámara/percepción
                                          # (p. ej. si YOLO choca con numpy<2); None = el mismo
 AUTONOMO_CON_MANO     = True             # vigilar la OrcaHand (SOLO LECTURA: no activa el par)
-AUTONOMO_MANO_REINTENTO_S = 2.0          # (23-nov) mano con par de la tarea caída → reintento cada estos s
+AUTONOMO_MANO_REINTENTO_S = 2.0          # mano con par de la tarea caída → reintento cada estos s
 AUTONOMO_MANO_POSTURA_PERIODO_S = 0.1   # leer la postura de la mano (muñeca + dedos) para el gemelo y
                                          # el mapa cada estos s (solo lectura); None = no leerla
 AUTONOMO_CON_TACTIL   = True             # lanzar el puente de los táctiles (si ORCA_TACTIL_ACTIVO)
@@ -1324,7 +1328,7 @@ AUTONOMO_WEB_CLAVE    = _clave_web()
 AUTONOMO_PEDAL_OBLIGATORIO = True        # cómo arranca la opción «Pedal obligatorio» de la web
 AUTONOMO_PERMITIR_SIN_PEDAL = True       # False = la web NO puede desactivar el pedal
 AUTONOMO_PEDAL_LATIDO_S = 0.35
-# (18-nov) Vigilante (skill_shield/autonomo/vigilante.py): si la cámara, la web o el gemelo de la web se caen o
+# Vigilante (skill_shield/autonomo/vigilante.py): si la cámara, la web o el gemelo de la web se caen o
 # se cuelgan (AUTONOMO_VIGILAR_SIN_DATOS_S sin señales, pasado el arranque), se reinician solos. Si vuelve a
 # caerse enseguida (p. ej. la cámara desenchufada), espera cada vez más entre intentos, hasta ESPERA_MAX_S.
 AUTONOMO_VIGILAR = True
@@ -1345,9 +1349,9 @@ AUTONOMO_SIM_VISTA    = None             # vista inicial; None = la del visor (a
 AUTONOMO_MAPA          = True
 AUTONOMO_MAPA_RES      = 0.02            # m: lado de cada cubo
 AUTONOMO_MAPA_LIMITES  = None            # ((xmin, xmax), (ymin, ymax), (zmin, zmax)) m; None = delante:
-                                         # x −1,0…0,6 · y −1,6…0,4 · z suelo…0,9 (17-nov: antes acababa en y −1,1 y
+                                         # x −1,0…0,6 · y −1,6…0,4 · z suelo…0,9 (antes acababa en y −1,1 y
                                          # z 0,6 y la cajonera y el panel de la dejada se salían del mapa)
-# (17-nov) Cómo se construye el mapa: "tsdf" (fusión de la distancia a la superficie: el ruido del estéreo
+# Cómo se construye el mapa: "tsdf" (fusión de la distancia a la superficie: el ruido del estéreo
 # se PROMEDIA y las superficies salen finas, como KinectFusion/nvblox) o "impactos" (contar puntos por cubo,
 # el de antes). La TSDF va en la GPU NVIDIA con PyTorch si hay CUDA; si no, en numpy (CPU).
 AUTONOMO_MAPA_METODO   = "tsdf"
@@ -1357,26 +1361,26 @@ AUTONOMO_MAPA_DIST_MAX = 1.7             # m de distancia REAL a la cámara: má
 AUTONOMO_MAPA_TSDF_K   = 0.02            # truncado = 2 cubos + K·distancia² (m): el ruido crece con la distancia²
 AUTONOMO_MAPA_TSDF_PESO_MAX = 20.0       # medidas que se promedian como mucho (más: más suave pero más lento en cambiar)
 # Mesas como PLANOS: se buscan planos horizontales (RANSAC) y se publican; el planificador las usa de suelo para
-# la mano y el brazo (losas). (18-nov, tarde) El mapa ya NO se toca con ellas: antes la tapa se rellenaba en toda
+# la mano y el brazo (losas). El mapa ya NO se toca con ellas: antes la tapa se rellenaba en toda
 # su envolvente y se borraba lo que hubiera hasta ~6 cm por encima (la pelota, una caja baja, una herramienta)
 AUTONOMO_MAPA_MESAS    = True
                                          # del robot: x -1.0…0.6, y -1.1…0.4, z suelo…0.6
 AUTONOMO_MAPA_HZ       = 4.0             # actualizaciones por segundo
-# Filtros contra obstáculos FALSOS (11-nov): la cámara de cabeza usa una profundidad «honrada» (sin
+# Filtros contra obstáculos FALSOS: la cámara de cabeza usa una profundidad «honrada» (sin
 # rellenar huecos ni filtro temporal, que se inventan superficies en paredes blancas y ventanas),
 # y el mapa descarta lo incoherente, lo saturado, lo demasiado cerca y los cubos sueltos.
 AUTONOMO_CAM_RELLENAR_HUECOS = 0     # radio de relleno de huecos del estéreo (la teleop usa STEREO_HOLE_FILLING)
 AUTONOMO_CAM_FILTRO_TEMPORAL = False
 AUTONOMO_CAM_CONFIANZA = 200         # confianza del estéreo (0-255, más bajo = más estricto)
-# (18-nov) Escala de la profundidad del estéreo (1.0 = tal cual). A ~0,9 m la OAK puede medir algún % de más y la
+# Escala de la profundidad del estéreo (1.0 = tal cual). A ~0,9 m la OAK puede medir algún % de más y la
 # mano baja unos cm más lejos (y más abajo) que la pelota. Medirla: un cartón plano en el centro de la imagen a
 # D mm (cinta, desde el frontal de la cámara); si el «centro:» del vídeo marca M mm, poner D / M (p. ej. 0.97)
-AUTONOMO_CAM_ESCALA_PROF = 1.0          # (18-nov) mejor que con cinta: python calibraciones/calibrar_escala_profundidad.py
+AUTONOMO_CAM_ESCALA_PROF = 1.0          # mejor que con cinta: python calibraciones/calibrar_escala_profundidad.py
 AUTONOMO_MAPA_Z_MIN    = 0.35        # m: más cerca la OAK-D no mide (lo que salga es ruido)
-# Rastro del brazo (12-nov): el robot se quita del mapa en todas sus poses de los últimos BARRIDO_S
+# Rastro del brazo: el robot se quita del mapa en todas sus poses de los últimos BARRIDO_S
 # (la profundidad llega con retraso) y los cubos por los que pasa quedan libres.
 AUTONOMO_MAPA_BARRIDO_S = 0.6
-# Autocorrección de la calibración con el propio brazo (12-nov, autocalib.py): con el brazo quieto
+# Autocorrección de la calibración con el propio brazo (autocalib.py): con el brazo quieto
 # y a la vista se compara la profundidad con sus mallas y se corrige la traslación de la cámara.
 AUTONOMO_AUTOCALIB = True
 AUTONOMO_AUTOCALIB_GANANCIA = 0.8            # fracción de cada medida que se aplica
@@ -1389,11 +1393,11 @@ AUTONOMO_MAPA_MIN_PUNTOS = 4         # puntos en un cubo en una misma imagen par
 AUTONOMO_MAPA_MIN_GRUPO  = 4         # cubos ocupados juntos como mínimo (los sueltos son ruido)
 AUTONOMO_MAPA_OLVIDO_S = 30.0            # lo que no se ve en este tiempo vuelve a «desconocido»
 AUTONOMO_MAPA_MARGEN_ROBOT = 0.03        # m extra alrededor de las cápsulas del robot (se quita del mapa)
-# (18-nov, tarde) quitado AUTONOMO_MAPA_DESCONOCIDO_OCUPADO (rellenar como obstáculo lo desconocido de debajo/detrás
+# quitado AUTONOMO_MAPA_DESCONOCIDO_OCUPADO (rellenar como obstáculo lo desconocido de debajo/detrás
 # de lo visto): no lo usaba nada. Los obstáculos son solo lo que mide la cámara.
 AUTONOMO_MAPA_VER_VISOR = True           # dibujar los obstáculos también en la ventana de MuJoCo
 AUTONOMO_MAPA_MAX_DIBUJO = 6000          # máx. de vóxeles que se dibujan (el mapa completo no tiene límite)
-# ── (17-nov) ESCENA FIJA: separar lo que NO se mueve de lo que cambia (skill_shield/autonomo/escena_fija.py) ──
+# ── ESCENA FIJA: separar lo que NO se mueve de lo que cambia (skill_shield/autonomo/escena_fija.py) ──
 # Botón «Escanear escena fija» de la web (vista del gemelo), con la mesa DESPEJADA (sin pelotas ni herramientas)
 # y el brazo apartado: se borra el mapa, la TSDF promedia unos segundos y las mesas y muebles se guardan como
 # CAJAS en escena_fija.json. Desde entonces la cámara no pone obstáculos dentro de ellas (solo lo que cambia) y
@@ -1401,7 +1405,7 @@ AUTONOMO_MAPA_MAX_DIBUJO = 6000          # máx. de vóxeles que se dibujan (el 
 #     python -m skill_shield.autonomo.escena_fija
 # Si se mueve una mesa, volver a escanear (o «Olvidar fija»). Se ven en el gemelo como cajas azules.
 AUTONOMO_ESCENA_FIJA          = True
-# (23-nov) AUTOMÁTICA: al arrancar el modo autónomo se aparta la escena fija que hubiera (queda como .bak), se
+# AUTOMÁTICA: al arrancar el modo autónomo se aparta la escena fija que hubiera (queda como .bak), se
 # planifica sin ella y, si un plan no sale, la tarea la escanea sola (~ESCANEO_S s, sin quitar la pelota: ella y los
 # marcadores se excluyen) y vuelve a planificar. False = como antes (se escanea a mano desde la web y se conserva)
 AUTONOMO_ESCENA_FIJA_AUTO     = True
@@ -1412,12 +1416,12 @@ AUTONOMO_ESCENA_FIJA_MARGEN   = 0.03     # m alrededor de las cajas en los que l
 AUTONOMO_ESCENA_FIJA_GRUPO_MIN = 20      # cubos mínimos de un grupo para ser un mueble (menos: ruido)
 AUTONOMO_ESCENA_FIJA_LLENADO_MIN = 0.45  # si un grupo llena menos de esto de su caja, se guardan sus cubos tal cual
 AUTONOMO_ESCENA_FIJA_APOYO_TOL = 0.05    # m: una pelota sobre una tapa fija se apoya a su altura (si cuadra)
-AUTONOMO_ESCENA_FIJA_APOYO_MARGEN_XY = 0.05   # (23-nov) m: también si la pelota cae hasta esto FUERA de la tapa escaneada
+AUTONOMO_ESCENA_FIJA_APOYO_MARGEN_XY = 0.05   # m: también si la pelota cae hasta esto FUERA de la tapa escaneada
                                          # (el escaneo saca las tapas más pequeñas que de verdad)
-# (23-nov) Pelota medida con la cámara A más BAJA que la tapa fija (escaneada con la de cabeza): manda la cámara A
+# Pelota medida con la cámara A más BAJA que la tapa fija (escaneada con la de cabeza): manda la cámara A
 # (más cerca y mejor calibrada) y la tapa se baja a su altura en ese plan. False = como antes (se sube a la tapa)
 AUTONOMO_TAREA_PELOTA_ALTURA_CAMARA_A = True
-# (2-dic) MESA DOBLE: si la cámara de cabeza y la A no coinciden en altura (el 2-dic, 3,3 cm), cada una pone SU mesa
+# MESA DOBLE: si la cámara de cabeza y la A no coinciden en altura (el 2-dic, 3,3 cm), cada una pone SU mesa
 # (en el mapa y al escanear la escena fija) y salen dos tapas, una encima de otra, a esa distancia. La pelota se apoya
 # en la de la cámara que la midió y la otra la ATRAVIESA: «bajar a la pelota: la mano tocaría la mesa». True: en ese
 # plan, la tapa que atraviesa la pelota baja hasta la parte de abajo de la pelota (si la atraviesa menos de MAX_M; más
@@ -1425,7 +1429,7 @@ AUTONOMO_TAREA_PELOTA_ALTURA_CAMARA_A = True
 # las dos cámaras coincidan. False = como antes
 AUTONOMO_TAREA_MESA_NO_ATRAVIESA = True
 AUTONOMO_TAREA_MESA_ATRAVIESA_MAX_M = 0.05
-# (2-dic) Escaneo AUTOMÁTICO: además del objetivo y los marcadores, se quita del escaneo TODO lo que ven las dos
+# Escaneo AUTOMÁTICO: además del objetivo y los marcadores, se quita del escaneo TODO lo que ven las dos
 # cámaras en ese momento (pelotas y herramientas). Antes, una herramienta al lado de la pelota (el taladro) podía
 # quedarse en la escena fija como un mueble: un obstáculo fijo hasta reiniciar, aunque se quitara. False = como antes
 AUTONOMO_ESCENA_FIJA_AUTO_EXCLUIR_TODO = True
@@ -1449,39 +1453,39 @@ AUTONOMO_HERRAMIENTAS = [
     dict(id=21, nombre="Punto de uso",    tipo="punto_uso",    lado=0.124),
     dict(id=22, nombre="Punto de dejada", tipo="punto_dejada", lado=0.124),
 ]
-# Las hojas de los marcadores no son obstáculos (12-nov): se quita del mapa una caja del tamaño de la
+# Las hojas de los marcadores no son obstáculos: se quita del mapa una caja del tamaño de la
 # hoja alrededor de cada marcador visto; lo de debajo cuenta. Tamaño, desde el centro del marcador y en
 # lados del marcador: (medio ancho, hasta arriba, hasta abajo). Cada marcador puede llevar la suya
 # (clave «hoja» en AUTONOMO_HERRAMIENTAS).
 AUTONOMO_MAPA_QUITAR_HOJAS = True
-# Halo de las pelotas (12-nov): en el borde de una pelota el estéreo mezcla pelota y fondo y salen
+# Halo de las pelotas: en el borde de una pelota el estéreo mezcla pelota y fondo y salen
 # puntos sueltos alrededor y detrás de ella que la «envolvían» de cubos. Esos píxeles no van al mapa
 # (lo de debajo de la pelota, la mesa, sí). Las pelotas tampoco cuentan como obstáculo.
 AUTONOMO_MAPA_SIN_HALO_PELOTAS = True
-# (18-nov) lo que se quita del mapa en cada marcador: SOLO el marcador (antes (1.2, 1.3, 1.3): toda la hoja y lo que
+# lo que se quita del mapa en cada marcador: SOLO el marcador (antes (1.2, 1.3, 1.3): toda la hoja y lo que
 # hubiera alrededor). En lados del marcador desde su centro (medio ancho, hasta arriba, hasta abajo) + margen (m)
 AUTONOMO_MAPA_HOJA = (0.6, 0.6, 0.6)
 AUTONOMO_MAPA_HOJA_MARGEN = (0.005, 0.005, 0.03)   # (x, y, grosor): el grosor cubre el ruido de la profundidad
-# (18-nov) alrededor de cada pelota se quita del mapa solo ELLA (antes: su círculo ×1,4 hasta 30 cm por detrás + 4 cm).
-# (18-nov, tarde) «Ella» es dónde pueden caer SUS cubos (pelotas.zona_propia): una cápsula a lo largo del rayo de la
+# alrededor de cada pelota se quita del mapa solo ELLA (antes: su círculo ×1,4 hasta 30 cm por detrás + 4 cm).
+# «Ella» es dónde pueden caer SUS cubos (pelotas.zona_propia): una cápsula a lo largo del rayo de la
 # cámara con radio r + medio cubo en diagonal (1,7 cm con cubos de 2 cm) y larga como el ruido de la profundidad a
 # esa distancia (RUIDO_PROF_K · d²) + lo que la TSDF engorda las superficies hacia la cámara. Con r + 1 cm, a ~1 m la
 # cara de la pelota que mira a la cámara salía como obstáculo y la mano no podía bajar a cogerla. Este margen se SUMA
 # a eso (0 = solo lo calculado).
-# (18-nov, noche) 1,5 cm DE LADO también: el estéreo «corre» el borde de la pelota hacia un lado (plan_fallido
+# 1,5 cm DE LADO también: el estéreo «corre» el borde de la pelota hacia un lado (plan_fallido
 # 20261118_134028: 6 cubos a la profundidad de la pelota y a su altura, todos a su IZQUIERDA vista desde la cámara,
 # entre 0,5 y 2,4 cm fuera de la cápsula, y nada al otro lado). Con 0 no había plan; con 1,5 cm, sí. Lo que esté a
 # más de ~1,5 cm del borde de la pelota sigue contando (la verde de test_tarea, a 9,75 cm, sigue siendo obstáculo)
 AUTONOMO_MAPA_MARGEN_PELOTA = 0.015
 # píxeles de la pelota que no van al mapa: su círculo × factor (+ extra_px) y de «delante» m delante de su cara a
 # «detras» m detrás de su fondo, más el ruido de la profundidad a esa distancia (se suma solo).
-# (18-nov, noche) factor 1,1 → 1,5: lo mismo que el margen de arriba, pero antes de que entre en el mapa (1,5 cm
+# factor 1,1 → 1,5: lo mismo que el margen de arriba, pero antes de que entre en el mapa (1,5 cm
 # fuera de una pelota de 5,8 cm ≈ ×1,5). Solo quita píxeles a la profundidad de la pelota y por encima de la mesa
 AUTONOMO_MAPA_HALO_PELOTA = dict(factor=1.5, extra_px=2, delante=0.02, detras=0.02)
 AUTONOMO_HERRAMIENTAS_N_ESTABLE = 5      # imágenes seguidas antes de darla por buena
 AUTONOMO_HERRAMIENTAS_OLVIDO_S  = 2.0    # sin verla este tiempo → deja de aparecer
 
-# ── HERRAMIENTAS SIN MARCADORES con YOLO (30-nov, paso 12) — skill_shield/autonomo/herramientas_yolo.py ──
+# ── HERRAMIENTAS SIN MARCADORES con YOLO (paso 12) — skill_shield/autonomo/herramientas_yolo.py ──
 # El YOLO de segmentación entrenado con yolo_herramientas/ (va en el repo: yolo_herramientas/modelos/) detecta cada
 # herramienta y su MANGO en la cámara; con la profundidad salen su punto de agarre (centro del mango), su eje largo y
 # su tamaño en el mundo. Aparecen en la lista de la web como cualquier herramienta (tipo «herramienta», ids desde 500)
@@ -1490,18 +1494,18 @@ AUTONOMO_HERRAMIENTAS_OLVIDO_S  = 2.0    # sin verla este tiempo → deja de apa
 # Probarlo solo, sin robot:  python -m skill_shield.autonomo.herramientas_yolo
 AUTONOMO_YOLO = True
 AUTONOMO_YOLO_MODELO = "yolo_herramientas/modelos/herramientas_obra_v1.pt"
-AUTONOMO_YOLO_ROLES = ("cabeza", "a")    # en qué cámaras: "cabeza" y/o "a" (la de la mesa). (2-dic) En la A: se ve
+AUTONOMO_YOLO_ROLES = ("cabeza", "a")    # en qué cámaras: "cabeza" y/o "a" (la de la mesa). En la A: se ve
                                          # en su imagen y la tarea mide con ella la herramienta que ya ve la cabeza
                                          # (AUTONOMO_CAM_A_PARA_HERRAMIENTAS). Dos modelos en la GPU: algo más de memoria
 AUTONOMO_YOLO_CONF = 0.5                 # confianza mínima de una herramienta
-# Por clase (también "mango"). (30-nov, tarde) Ya sin {"taladro": 0.8}: la mano salía como «taladro» a 0,73 y ahora
+# Por clase (también "mango"). Ya sin {"taladro": 0.8}: la mano salía como «taladro» a 0,73 y ahora
 # se descarta por caer sobre el robot (AUTONOMO_YOLO_QUITAR_ROBOT). Si vuelve a salir sin el FR5 conectado (sin pose
 # real no se sabe dónde está el robot), se puede volver a poner.
 AUTONOMO_YOLO_CONF_CLASE = {}
 AUTONOMO_YOLO_CLASES_IGNORAR = ()        # p. ej. ("cincel", "cuter"): las que casi no tenían fotos al entrenar
 AUTONOMO_YOLO_CLASE_MANGO = "mango"
 AUTONOMO_YOLO_IMGSZ = 960                # el tamaño con el que se entrenó
-# (30-nov, tarde) YOLO con la imagen HD del ISP (1352x1014, mismo campo de visión) en vez de la de 640x480 ampliada a
+# YOLO con la imagen HD del ISP (1352x1014, mismo campo de visión) en vez de la de 640x480 ampliada a
 # 960: es la imagen con la que se entrenó y se probó (probar_oak.py). La profundidad, el mapa y la web siguen a
 # 640x480. Saca un flujo más por el USB de la cámara de cabeza (~60 MB/s): con USB2, False.
 AUTONOMO_YOLO_HD = True
@@ -1511,7 +1515,7 @@ AUTONOMO_YOLO_HZ = 10.0                  # imágenes por segundo como mucho (en 
 AUTONOMO_YOLO_DIST_MAX = 1.6             # m: la profundidad más allá no se usa (y sin ella no hay herramienta)
 AUTONOMO_YOLO_MIN_PX = 150               # máscaras más pequeñas, fuera (en píxeles de la imagen de 640x480, aunque
                                          # YOLO vea la HD)
-# (30-nov, tarde) Lo que cae SOBRE el propio robot no es una herramienta: brazo y mano en sus poses reales recientes
+# Lo que cae SOBRE el propio robot no es una herramienta: brazo y mano en sus poses reales recientes
 # (las mismas con las que se quita del mapa). Si al menos AUTONOMO_YOLO_ROBOT_FRAC de los puntos de una detección
 # están a menos de AUTONOMO_YOLO_ROBOT_MARGEN del robot, se descarta (sale en gris en la imagen, «(robot)»). Necesita
 # la pose real del FR5 y la calibración cámara→robot; sin ellas no se descarta nada.
@@ -1520,10 +1524,17 @@ AUTONOMO_YOLO_ROBOT_MARGEN = 0.015       # m
 AUTONOMO_YOLO_ROBOT_FRAC = 0.5
 AUTONOMO_YOLO_N_ESTABLE = 5              # imágenes seguidas antes de darla por buena (los falsos positivos parpadean)
 AUTONOMO_YOLO_OLVIDO_S = 1.5             # sin verla este tiempo → deja de aparecer
-AUTONOMO_YOLO_SALTO_M = 0.10             # más que esto entre dos imágenes = otra herramienta
+AUTONOMO_YOLO_SALTO_M = 0.10             # más que esto entre dos imágenes = otra herramienta (sea de la clase que
+                                         # sea: si YOLO duda entre dos clases, la decide la mayoría de las imágenes)
+AUTONOMO_YOLO_DE_PIE_DEG = 35.0          # eje del mango a menos de esto de la vertical = herramienta DE PIE (se coge de lado)
+AUTONOMO_YOLO_PUNTOS_PUBLICAR = 200      # puntos de cada herramienta (y de su mango) que se publican para juntar las dos
+                                         # cámaras al medirla (0 = no se publican)
+# Color, profundidad y HD del MISMO instante para detectar (si no casan en SYNC_MS, lo último de cada una)
+AUTONOMO_CAMARA_SINCRONIZAR = True
+AUTONOMO_CAMARA_SYNC_MS = 25.0
 AUTONOMO_YOLO_DISPOSITIVO = None         # None = la GPU si la hay · "cpu" · 0
 
-# ── PELOTAS (11-nov): por color + profundidad, sin marcadores — skill_shield/autonomo/pelotas.py ──
+# ── PELOTAS: por color + profundidad, sin marcadores — skill_shield/autonomo/pelotas.py ──
 # Cada pelota: rangos HSV de OpenCV (H 0-179, S y V 0-255; el rojo necesita dos, da la vuelta) y,
 # si se sabe, su diámetro en m (descarta lo que tenga el mismo color pero otro tamaño; None = de 3 a
 # 20 cm). Colores sacados de la foto del 11-nov: ajustadlos con
@@ -1538,14 +1549,14 @@ AUTONOMO_PELOTAS = [
     dict(nombre="Pelota roja", colores=[((0, 120, 60), (7, 255, 255)), ((168, 120, 60), (179, 255, 255))],
          diametro=None, color_gemelo=(0.9, 0.1, 0.15)),
 ]
-# (18-nov) Parte del círculo que tiene que ser del color: el anillo rojo de las tapas de las articulaciones del
+# Parte del círculo que tiene que ser del color: el anillo rojo de las tapas de las articulaciones del
 # FR5 es redondo por fuera pero hueco por dentro y salía como «Pelota roja» flotando junto al brazo. 0 = no mirar
 AUTONOMO_PELOTAS_RELLENO_MIN = 0.7
 AUTONOMO_PELOTAS_N_ESTABLE = 5
 AUTONOMO_PELOTAS_OLVIDO_S  = 2.0
 
 # ═══════════════════════════════════════════════════════════════════════════
-# TAREA: COGER → USAR → DEJAR (11-nov, paso 10, 1ª versión) — skill_shield/autonomo/tarea.py
+# TAREA: COGER → USAR → DEJAR (paso 10, 1ª versión) — skill_shield/autonomo/tarea.py
 # ═══════════════════════════════════════════════════════════════════════════
 # Tarjeta «Tarea» de la web: Planificar → Ejecutar → el robot se mueve SOLO mientras se pisa el
 # pedal de la web. Sin herramienta real: la mano finge el agarre delante del marcador.
@@ -1554,7 +1565,7 @@ AUTONOMO_FR5_SIMULACRO    = False   # False = la tarea mueve el FR5 REAL (con pe
 AUTONOMO_FR5_VEL_MAX_DEG_S = 20.0   # tope de fr5_servo en este modo (°/s por joint; el FR5 llega a ~180)
 AUTONOMO_TAREA_VEL_DEG_S  = 15.0    # velocidad del plan (°/s del joint más rápido) ≈ 8 % del máximo
 AUTONOMO_TAREA_ACEL_DEG_S2 = 30.0
-# (18-nov) Si el robot real se separa de lo mandado (comparado con lo mandado en la última VENTANA_S, porque
+# Si el robot real se separa de lo mandado (comparado con lo mandado en la última VENTANA_S, porque
 # va algo por detrás) más de MAX_DEG en joints o MAX_M en la palma, durante más de TIEMPO_S → abortar.
 # Antes 8°: con el J1/J2 eso son >10 cm en la mano, y se planifica con 2-3 cm de margen.
 AUTONOMO_TAREA_DESVIO_MAX_DEG = 4.0
@@ -1585,11 +1596,11 @@ AUTONOMO_TAREA_DIRECCIONES = 8      # direcciones probadas en cada inclinación
 AUTONOMO_TAREA_OPCIONES    = 3      # formas de llegar a cada sitio que se guardan (por si el camino entre ellos choca)
 # Comprobaciones del plan
 AUTONOMO_TAREA_USAR_MAPA  = True     # esquivar (comprobar) también el mapa de obstáculos de la cámara
-AUTONOMO_TAREA_EXCLUIR_RADIO = 0.09   # (18-nov) m alrededor del centro de cada MARCADOR que no cuentan (antes 0.15):
+AUTONOMO_TAREA_EXCLUIR_RADIO = 0.09   # m alrededor del centro de cada MARCADOR que no cuentan (antes 0.15):
                                      # lo justo para sus esquinas (marcador de 12,4 cm); lo de alrededor cuenta
-AUTONOMO_TAREA_EXCLUIR_PELOTA_MARGEN = 0.015  # (18-nov, noche: 0 → 1,5 cm, ver AUTONOMO_MAPA_MARGEN_PELOTA) (18-nov, tarde) margen EXTRA sobre la zona de la pelota que no cuenta
+AUTONOMO_TAREA_EXCLUIR_PELOTA_MARGEN = 0.015  # (noche: 0 → 1,5 cm, ver AUTONOMO_MAPA_MARGEN_PELOTA) margen EXTRA sobre la zona de la pelota que no cuenta
                                      # como obstáculo (la misma que se quita del mapa: AUTONOMO_MAPA_MARGEN_PELOTA)
-# (18-nov) Corrección FIJA de dónde se coge la pelota, en m, vista en la imagen de la cámara de cabeza (la de la web):
+# Corrección FIJA de dónde se coge la pelota, en m, vista en la imagen de la cámara de cabeza (la de la web):
 # (derecha, lejos, arriba). La mano la cogía ~1,5 cm a la DERECHA → derecha = -0.015. Si empeora, pon +0.015.
 AUTONOMO_TAREA_PELOTA_CORRECCION_M = (0.0, 0.0, 0.0)
 AUTONOMO_TAREA_MARGEN_MAPA = 0.03   # m de margen de la MANO con los obstáculos del mapa
@@ -1603,7 +1614,7 @@ AUTONOMO_TAREA_MANO_AGARRE  = {0: 0.0, 2: 1.25, 3: 1.10, 5: 1.25, 6: 1.10, 8: 1.
                                11: 1.25, 12: 1.10, 13: 0.35, 14: 0.45, 15: 0.70, 16: 0.90}
 AUTONOMO_TAREA_T_ABRIR_S  = 1.0
 AUTONOMO_TAREA_T_CERRAR_S = 1.5
-# (1-dic) Herramientas de forma CONOCIDA (las del YOLO, con su caja; las de marcadores, con la «caja» del catálogo):
+# Herramientas de forma CONOCIDA (las del YOLO, con su caja; las de marcadores, con la «caja» del catálogo):
 #   · si es alargada, la mano CRUZA el mango (dedos perpendiculares a su eje, hasta GIRO_MAX de giro). Antes valía
 #     cualquier giro y la mano podía cerrarse a lo largo del mango;
 #   · al cerrar, con los táctiles cada dedo hasta que la nota y luego APRIETE (fracción del recorrido) más;
@@ -1611,31 +1622,68 @@ AUTONOMO_TAREA_T_CERRAR_S = 1.5
 #     y brazo, soporte y entorno con HOLGURA (m). Donde la coge y donde la deja puede tocar la mesa;
 #   · para usarla, su punta sale de cómo la ha cogido (las del YOLO: el extremo de la cabeza); las de marcadores
 #     siguen con el destornillador virtual (AUTONOMO_TAREA_PUNTA / _EJE).
-# DIST_PALMA: palma ↔ punto de agarre al cogerla (None = AUTONOMO_TAREA_DIST_AGARRE, 10 cm: la mano no llega a
-# rodear el mango, el agarre sigue siendo «de mentira»). Para cogerla de verdad hay que bajarlo y abrir la mano sin
-# que el pulgar cuelgue por debajo de la palma (con la AUTONOMO_TAREA_MANO_ABIERTA de ahora cuelga ~7 cm).
+# DIST_PALMA: palma ↔ punto de agarre al cogerla; None = la del agarre de verdad (abajo) o, sin él,
+# AUTONOMO_TAREA_DIST_AGARRE (10 cm: la mano no llega a rodear el mango).
 AUTONOMO_TAREA_HERRAMIENTA_CRUZAR = True
 AUTONOMO_TAREA_HERRAMIENTA_GIRO_MAX_DEG = 20.0
 AUTONOMO_TAREA_HERRAMIENTA_HOLGURA = 0.02
 AUTONOMO_TAREA_HERRAMIENTA_DIST_PALMA = None
 AUTONOMO_TAREA_HERRAMIENTA_APRIETE = 0.10
+# Agarre DE VERDAD: llega con la mano en PREAGARRE (pulgar por encima de la palma; con MANO_ABIERTA cuelga ~7 cm), con
+# la palma a radio del mango + PALMA_CARA (del centro de la palma a su cara) + HOLGURA_PALMA del EJE del mango; al
+# acercarse, si un dedo o la palma lo tocan, cierra ahí. Cómo coger cada clase: skill_shield/autonomo/herramientas_agarre.yaml
+AUTONOMO_TAREA_HERRAMIENTA_AGARRE_REAL = True
+AUTONOMO_TAREA_MANO_PREAGARRE = {0: 0.0, 13: -0.75, 14: 0.93, 15: -0.40, 16: 0.0}
+AUTONOMO_TAREA_PALMA_CARA_M = 0.022
+AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_PALMA = 0.015      # 1-2 cm (por clase en el catálogo: holgura_m)
+AUTONOMO_HERRAMIENTAS_CATALOGO_AGARRE = None          # None = skill_shield/autonomo/herramientas_agarre.yaml
+# herramienta DE PIE (eje del mango casi vertical, AUTONOMO_YOLO_DE_PIE_DEG): se coge DE LADO, en horizontal (hasta
+# INC_MAX de inclinación) y se levanta en vertical
+AUTONOMO_TAREA_HERRAMIENTA_DE_LADO = True
+AUTONOMO_TAREA_HERRAMIENTA_DE_LADO_INC_MAX_DEG = 20.0
+AUTONOMO_TAREA_PROBAR_AGARRE_SUBIR_M = 0.10           # «Probar agarre» (web): la coge, la sube esto y la deja
+# ¿la tiene? Táctiles (HERR_TACTIL_DEDOS dedos con más de AUTONOMO_TAREA_PELOTA_TACTIL_N), carga que mide el FR5 (lo
+# que sube, en la misma postura, desde antes de acercarse: AGARRE_CARGA_MIN_KG) y cámara (si la ve todavía donde
+# estaba, no la tiene). Si no la tiene: abre, sube y reintenta (AUTONOMO_TAREA_REINTENTOS).
+AUTONOMO_TAREA_HERR_TACTIL_DEDOS = 2
+AUTONOMO_TAREA_AGARRE_CARGA_MIN_KG = 0.10
+AUTONOMO_TAREA_CARGA_QUIETO_S = 1.2                   # quieto antes de acercarse y después de cogerla (el FR5 mide)
+AUTONOMO_TAREA_PESOS_HERRAMIENTAS = "calibraciones/datos/pesos_herramientas.json"   # lo que ha medido el FR5
+# Servos de la mano con una herramienta cogida: a esta temperatura (o con error de hardware) la deja donde la cogió,
+# la suelta y para la tarea
+AUTONOMO_TAREA_SERVO_TEMP_MAX_C = 60.0
+# Caja negra de los intentos fallidos (o reintentados): los últimos S segundos de la cámara de cabeza (color con lo
+# dibujado, profundidad y detecciones, a HZ) y del robot (pose real y mandada, fase) más el plan, en
+# diagnosticos/caja_negra/ (se quedan las últimas MAX). Verla: python herramientas_diagnostico/ver_caja_negra.py
+AUTONOMO_CAJA_NEGRA = True
+AUTONOMO_CAJA_NEGRA_S = 10.0
+AUTONOMO_CAJA_NEGRA_HZ = 5.0
+AUTONOMO_CAJA_NEGRA_MAX = 20
+# Carga de la brida MEDIDA por el FR5 (par de los joints) y escrita en la controladora con el brazo parado: la mano al
+# empezar cada plan, mano + herramienta al cogerla y la mano al soltarla. Nada de pesos puestos a mano.
+AUTONOMO_FR5_CARGA_DINAMICA = True
+AUTONOMO_FR5_CARGA_TOL_KG = 0.05          # si la controladora ya la tiene (± esto), no se reescribe
+AUTONOMO_FR5_CARGA_TOL_MM = 10.0
+AUTONOMO_FR5_CARGA_LIMITES_KG = (0.3, 5.0)   # fuera de esto la medida no es razonable: no se escribe
+AUTONOMO_FR5_CARGA_CDM_MAX_M = 0.30
+AUTONOMO_FR5_CARGA_ESPERA_S = 3.0          # lo que se espera a la controladora (o a una lectura quieta)
 # Rodear obstáculos (paso 8): si el camino directo entre dos sitios choca (y pasando por la postura
 # de inicio también), se busca un rodeo en el espacio de joints (RRT-Connect + atajos).
 AUTONOMO_TAREA_RODEAR       = True
 AUTONOMO_TAREA_RODEO_S      = 6.0   # s máx. buscando el rodeo de un tramo
 AUTONOMO_TAREA_RODEO_TOTAL_S = 25.0  # s máx. de rodeos en todo un plan
-# ── Pelotas (11-nov): «coger, apretar un poco y dejar». La mano llega DESDE ARRIBA, baja hasta
+# ── Pelotas: «coger, apretar un poco y dejar». La mano llega DESDE ARRIBA, baja hasta
 # rodearla, cierra, aprieta un poco, afloja, comprueba con los táctiles (si van) y la deja apoyada
 # sobre el marcador del punto de dejada. Lo que no cuenta como obstáculo: solo la pelota (+2 cm).
 AUTONOMO_TAREA_PELOTA_HOLGURA_PALMA = 0.03  # m entre la pelota y el centro de la palma (sobre ella)
 AUTONOMO_TAREA_PELOTA_SUBIDA = 0.12         # m que sube/baja en vertical para cogerla o dejarla
-# Zona de agarre (12-nov): alrededor de la pelota (y de donde se deja) y por debajo de su parte de
+# Zona de agarre: alrededor de la pelota (y de donde se deja) y por debajo de su parte de
 # arriba, los vóxeles del mapa no cuentan (es por donde tiene que pasar la mano y donde la profundidad
 # tiene más ruido); en su lugar la mano no puede bajar de la parte de abajo de la pelota.
 AUTONOMO_TAREA_PELOTA_ZONA_APOYO = 0.20     # m (+ el radio), en horizontal: lo que ocupa la mano abierta
 AUTONOMO_TAREA_MARGEN_APOYO = 0.005         # m por encima de la parte de abajo de la pelota
 AUTONOMO_TAREA_LEJOS_HOMBRO = 1.0           # m: más lejos, el plan avisa (límite del alcance)
-# Alcance del FR5 + OrcaHand medido con el modelo (12-nov), desde el hombro (eje del J2): brida 0,93 m,
+# Alcance del FR5 + OrcaHand medido con el modelo, desde el hombro (eje del J2): brida 0,93 m,
 # centro de la palma 1,14 m, puntas de los dedos 1,26 m (con todo estirado). Desde el plato de la base
 # (15 cm por debajo del hombro) se llega a 1,29 m, pero solo estirando el brazo en la línea del J1.
 # Para coger algo con la palma mirándolo, la IK encuentra posturas hasta ~1,1 m del hombro; cómodo
@@ -1643,15 +1691,15 @@ AUTONOMO_TAREA_LEJOS_HOMBRO = 1.0           # m: más lejos, el plan avisa (lím
 AUTONOMO_TAREA_ALCANCE_PALMA_M = 1.14
 AUTONOMO_TAREA_LEJOS_CAMARA = 1.0           # m: más lejos, el plan avisa (profundidad con ruido)
 AUTONOMO_TAREA_RUIDO_PROF_K = 0.02          # ruido de la profundidad ≈ k·d² (m): 1 cm a 0,7 m, 2,4 cm a 1,1 m
-# Formas de cogerla (12-nov): se prueban todas las inclinaciones a la vez, desde arriba hasta de lado,
+# Formas de cogerla: se prueban todas las inclinaciones a la vez, desde arriba hasta de lado,
 # y se queda la que menos mueve el brazo (con algo de preferencia por llegar derecho); primero
 # rodeándola con la palma y, si no se puede, con los dedos (la palma más lejos: deja más sitio).
 AUTONOMO_TAREA_PELOTA_INCLINACION_MAX_DEG = 90.0   # 90 = de lado (la palma en horizontal)
 AUTONOMO_TAREA_PELOTA_PREFERIR_DERECHO = 0.3      # coste extra por radián de inclinación
 AUTONOMO_TAREA_PELOTA_DEDOS_EXTRA = 0.035         # m más lejos la palma «con los dedos» (0 = no probarlo)
 AUTONOMO_TAREA_PELOTA_APOYO_GRUESO = 0.06         # m bajo la pelota que aún son «la mesa con ruido»
-# ── (17-nov) camino hasta el objeto: pensado para escalar a herramientas (el agarre, luego, entrenado) ──
-# (18-nov, tarde) quitado AUTONOMO_TAREA_MAPA_MACIZO (rellenar hasta el suelo lo que hay bajo cada cubo; apagado
+# ── camino hasta el objeto: pensado para escalar a herramientas (el agarre, luego, entrenado) ──
+# quitado AUTONOMO_TAREA_MAPA_MACIZO (rellenar hasta el suelo lo que hay bajo cada cubo; apagado
 # desde el 17-nov). Las MESAS detectadas como plano son losas para el planificador (no se dibujan en el gemelo):
 AUTONOMO_TAREA_MESA_HASTA_SUELO = True # True: la losa llega de su tapa al suelo (el brazo no se mete en una cajonera
                                        # vista solo por arriba) · False: losa de AUTONOMO_TAREA_PELOTA_GROSOR_SUELO_ZONA
@@ -1663,7 +1711,7 @@ AUTONOMO_TAREA_PELOTA_ZONA_MESA_EXTRA = 0.15  # m más allá de la zona donde se
 # TODA la mano (el pulgar también) al menos esto por encima de la mesa (antes 5 mm: el pulgar de la pinza
 # quedaba a ~1 cm de la mesa estimada y, con 1-2 cm de error de altura, la tocaba). Si aún roza: 0.03
 AUTONOMO_TAREA_HOLGURA_MESA_MANO = 0.02
-# (23-nov) en la dejada DE PIE (se suelta en el aire delante de la hoja) la «mesa» es la propia hoja: la mano solo
+# en la dejada DE PIE (se suelta en el aire delante de la hoja) la «mesa» es la propia hoja: la mano solo
 # tiene que no bajar de la pelota (+ esto). Con HOLGURA_MESA_MANO ahí, una pelota de 6,6 cm no se dejaba y una de 6,7 sí
 AUTONOMO_TAREA_HOLGURA_DEJADA_DE_PIE = 0.0
 # Comprobación continua entre dos posturas seguidas de cada tramo (mano, lo que lleva y brazo)
@@ -1692,18 +1740,18 @@ AUTONOMO_TAREA_POSTURA_MIRAR_DEG = None   # postura fija para mirar (J1..J6 en g
 # Altura de la mesa medida con un plano alrededor de la pelota: el centro de la pelota = mesa + radio
 AUTONOMO_PELOTAS_MEDIR_APOYO = True
 AUTONOMO_PELOTAS_MESA_RADIO = 0.35       # m alrededor de la pelota donde se mide hasta dónde llega la mesa
-# (23-nov) la mesa bajo la pelota se busca entre (por debajo, por encima) de su parte de abajo y casi horizontal: con
+# la mesa bajo la pelota se busca entre (por debajo, por encima) de su parte de abajo y casi horizontal: con
 # ±6 cm y 15° salía un plano inclinado entre una caja y la cajonera de debajo (3 cm por debajo de la tapa)
 AUTONOMO_PELOTAS_APOYO_BANDA_M = (0.03, 0.02)
 AUTONOMO_PELOTAS_APOYO_INCLINACION_MAX_DEG = 6.0
 AUTONOMO_TAREA_PELOTA_APOYO_TOL = 0.04   # m que puede corregir (si la mesa medida no cuadra más, no se usa)
 # Cada plan que sale bien se guarda en diagnosticos/plan_ok_*.npz (los N últimos) para poder revisarlo
-# ── (17-nov) cuRobo (NVIDIA, GPU) para ir de un sitio a otro ──
+# ── cuRobo (NVIDIA, GPU) para ir de un sitio a otro ──
 # "curobo": cuRobo PROPONE cada tramo en la GPU y el planificador de aquí lo VERIFICA con todas sus
 # comprobaciones (mano con su postura, lo que lleva, J4, mesas…); si no lo acepta, o si cuRobo no está
 # instalado o falla, se usa el camino propio. "propio": solo el de siempre. Lo instala ./arrancar_nivel6.sh si falta
 AUTONOMO_TAREA_PLANIFICADOR = "curobo"
-# (23-nov) cuRobo que no sirve (no falla, pero ningún tramo suyo vale): tras estos intentos sin ningún tramo bueno
+# cuRobo que no sirve (no falla, pero ningún tramo suyo vale): tras estos intentos sin ningún tramo bueno
 # el resto del plan va sin él, y tras estos planes seguidos así se apaga hasta reiniciar (la web lo dice)
 AUTONOMO_CUROBO_FALLOS_MAX_PLAN = 3
 AUTONOMO_CUROBO_PLANES_INUTILES_MAX = 2
@@ -1717,22 +1765,22 @@ AUTONOMO_CUROBO_ACTIVACION = None          # m: distancia a la que empieza el co
 AUTONOMO_CUROBO_CUDA_GRAPH = False         # True = algo más rápido, pero el mundo no puede crecer de tamaño
 AUTONOMO_TAREA_GUARDAR_PLANES = True
 AUTONOMO_TAREA_PLANES_GUARDADOS = 10
-# Afinar (12-nov): encima de la pelota se para AFINAR_S con el brazo quieto; la cámara corrige la
+# Afinar: encima de la pelota se para AFINAR_S con el brazo quieto; la cámara corrige la
 # calibración con el propio brazo y vuelve a medir la pelota; si se ha movido más de AFINAR_MIN_M
 # se rehace la bajada (si es más de AFINAR_MAX_M, se para: la pelota se ha movido de verdad).
 AUTONOMO_TAREA_PELOTA_AFINAR_S = 2.0
 AUTONOMO_TAREA_AFINAR_MIN_M = 0.005
 AUTONOMO_TAREA_AFINAR_MAX_M = 0.10
-# (18-nov) Si al afinar el propio robot tapa más de esta parte de la pelota a la cámara (con la cámara
+# Si al afinar el propio robot tapa más de esta parte de la pelota a la cámara (con la cámara
 # detrás del robot, el antebrazo suele quedar justo delante al pararse encima), no se mide: lo que asoma
 # lleva la profundidad del brazo mezclada y parece que la pelota «se ha movido». Se sigue con el plan.
 AUTONOMO_TAREA_AFINAR_TAPADA_MAX = 0.25
 AUTONOMO_TAREA_MARGEN_PROPIO = 0.05          # m: cubos pegados al robot al planificar = el propio robot
 AUTONOMO_TAREA_MARGEN_MAPA_MALLA = 0.02      # m entre las mallas del brazo y el mapa (el brazo va desplazado de sus cápsulas)
-# Formas de coger la pelota, en orden de preferencia (13-nov): "pinza" (pulgar contra índice y medio,
+# Formas de coger la pelota, en orden de preferencia: "pinza" (pulgar contra índice y medio,
 # con anular y meñique recogidos, como la cogería una persona), "rodeándola" (con toda la mano),
 # "con los dedos" (toda la mano, la palma algo más lejos). Se usa la primera que salga.
-AUTONOMO_TAREA_PELOTA_MODOS = ("pinza",)   # (17-nov) solo en pinza (antes: "pinza", "rodeándola", "con los dedos")
+AUTONOMO_TAREA_PELOTA_MODOS = ("pinza",)   # solo en pinza (antes: "pinza", "rodeándola", "con los dedos")
 AUTONOMO_TAREA_PINZA_DESDE_ARRIBA = True   # pinza desde arriba, pulgar e índice a los lados (a la altura del centro)
 AUTONOMO_TAREA_PINZA_INCLINACION_MAX_DEG = 60.0   # cuánto puede inclinarse la mano además (0 = solo vertical)
 # Pinza: abierta (yemas a ~13 cm) y cerrada (yema del pulgar contra la del índice); para cada pelota se
@@ -1743,8 +1791,8 @@ AUTONOMO_TAREA_MANO_PINZA_ABIERTA = {0: 0.0, 2: 1.4, 3: 1.3, 5: 1.4, 6: 1.3, 7: 
 AUTONOMO_TAREA_MANO_PINZA_CERRADA = {0: 0.0, 2: 1.4, 3: 1.3, 5: 1.4, 6: 1.3, 7: 0.0, 8: 0.98, 9: 0.733, 10: 0.0,
                                      11: 0.98, 12: 0.733, 13: 0.094, 14: 0.282, 15: 0.393, 16: 0.323}
 AUTONOMO_TAREA_PINZA_APRIETE = (0.30, 0.60)
-# (23-nov) Punto de pinza MEDIDO en la mano real (m, marco de la brida = wrist3), con
-# diagnosticos/medir_punto_pinza.py. None = el del modelo de la mano (punto medio de las yemas de pulgar e índice).
+# Punto de pinza MEDIDO en la mano real (m, marco de la brida = wrist3), con
+# calibraciones/medir_punto_pinza.py. None = el del modelo de la mano (punto medio de las yemas de pulgar e índice).
 # Ponedlo solo si, con el giro de mano_mount ya bien, el script dice que el modelo sigue a más de ~5 mm.
 AUTONOMO_TAREA_PINZA_PUNTO_BRIDA_M = None
 AUTONOMO_TAREA_PELOTA_TACTIL_N = 0.2        # N para que un dedo cuente como «la noto»
@@ -1760,7 +1808,7 @@ AUTONOMO_TAREA_MANO_PELOTA_APRETAR = {0: 0.0, 1: -0.15, 2: 1.00, 3: 0.90, 4: -0.
                                       7: 0.0, 8: 1.00, 9: 0.90, 10: 0.10, 11: 1.00, 12: 0.90,
                                       13: 0.25, 14: 0.9, 15: 0.70, 16: 0.80}
 
-# ── (18-nov) Revisión del modo autónomo ──────────────────────────────────────────────────────────
+# ── Revisión del modo autónomo ──────────────────────────────────────────────────────────
 # Mundo del planificador. "simple": mesas = LOSAS (escena fija, planos del mapa y la mesa medida junto al
 # objeto, macizas hasta el suelo); el resto = cubos del mapa SIN la capa de la propia mesa; tres márgenes
 # (mano↔cubos MARGEN_MAPA, brazo↔cubos MARGEN_BRAZO, mano/brazo↔mesa HOLGURA_MESA_*). Las zonas sin mesa
@@ -1792,7 +1840,7 @@ AUTONOMO_TAREA_CIERRE_TACTIL_N = 0.2
 AUTONOMO_TAREA_CIERRE_TACTIL_S = 2.5          # s para cerrar del todo (despacio: para notar el contacto a tiempo)
 AUTONOMO_TAREA_BAJADA_TACTIL_N = 0.5          # bajando a coger, si un dedo nota más que esto: ha tocado algo
 AUTONOMO_TAREA_REINTENTOS = 2                 # agarre fallido → abre, sube y vuelve a planificar (0 = parar)
-# (23-nov) también se vuelve a planificar sola (cuenta como reintento) si la pelota se ha movido desde el plan (al
+# también se vuelve a planificar sola (cuenta como reintento) si la pelota se ha movido desde el plan (al
 # pulsar «Ejecutar» o al afinar encima de ella) o si se cae al llevarla (ningún dedo la nota durante CAIDA_S s)
 AUTONOMO_TAREA_MOVIDA_REPLANIFICAR_M = 0.02
 AUTONOMO_TAREA_CAIDA_N = 0.1
@@ -1807,7 +1855,7 @@ AUTONOMO_TAREA_LOTE_IK = 512                  # soluciones de IK que se comprueb
 AUTONOMO_CUROBO_PELOTA_DIAMETRO = 0.07        # la pelota cogida, en las esferas de la mano de cuRobo
 # cuRobo elige en la GPU, de UNA vez, la mejor de varias formas de llegar a cada sitio y su camino (goalset)
 AUTONOMO_CUROBO_MAX_GOALSET = 16              # poses alternativas por llamada (cuRobo reserva memoria para ellas)
-# (30-nov) La mano contra el PROPIO brazo en cuRobo, como lo exige choque_mano (AUTONOMO_TAREA_MANO_HOLGURA = 5 cm
+# La mano contra el PROPIO brazo en cuRobo, como lo exige choque_mano (AUTONOMO_TAREA_MANO_HOLGURA = 5 cm
 # entre mallas, giro del J4 incluido). Antes cuRobo ni miraba la mano contra el J4 (wrist1_Link, ignorado en
 # fr5_orca.yml) y sin holgura: proponía caminos con la mano pegada al J4 y aquí se rechazaban. Es el hueco mínimo
 # entre las ESFERAS de cuRobo, que son ~1,7 cm más gordas que las mallas: con 3,3 cm, de las posturas con la mano a
@@ -1831,7 +1879,7 @@ AUTONOMO_PELOTAS_QUITAR_DISTORSION = True
 AUTONOMO_FR5_CMD_TYPE = 1
 
 # ═══════════════════════════════════════════════════════════════════════════
-# (19-nov) CÁMARA A del modo autónomo — OAK-D FIJA mirando la mesa de cerca (skill_shield/autonomo/camara_a.py)
+# CÁMARA A del modo autónomo — OAK-D FIJA mirando la mesa de cerca (skill_shield/autonomo/camara_a.py)
 # ═══════════════════════════════════════════════════════════════════════════
 # La de cabeza ve todo, pero la pelota le queda a ~0,9 m (el error del estéreo crece con la distancia²) y, al
 # pararse encima a afinar, el antebrazo se la tapa. La A va fija en la mesa (o en la peana), a ~0,4-0,5 m de la
@@ -1855,12 +1903,12 @@ AUTONOMO_CAM_A_IR_MA    = 800                 # proyector IR; si las dos OAK-D P
 AUTONOMO_CAM_A_ESCALA_PROF = 1.0              # como AUTONOMO_CAM_ESCALA_PROF, para la A
 AUTONOMO_CAM_A_PARA_PLANIFICAR = True         # medir la pelota con la A al planificar (si la ve)
 AUTONOMO_CAM_A_PARA_AFINAR = True             # afinar con la A al pararse encima (si la ve y el brazo no se la tapa)
-# (2-dic) herramientas del YOLO (con «a» en AUTONOMO_YOLO_ROLES): si la A ve la MISMA (misma clase, centro a menos de
+# herramientas del YOLO (con «a» en AUTONOMO_YOLO_ROLES): si la A ve la MISMA (misma clase, centro a menos de
 # AUTONOMO_CAM_A_HERR_MAX_DIF_M de donde la ve la cabeza, estable), se coge con la medida de la A (más cerca de la
 # mesa). Si la cabeza ve el mango y la A no, se queda la de la cabeza. Solo se usan las que ve también la cabeza: la
 # A no tiene mapa y no sabe dónde está el robot (su mano podría salir como una herramienta).
 AUTONOMO_CAM_A_PARA_HERRAMIENTAS = True
-# (2-dic) La A está FIJA EN LA MESA y la cabeza va en la peana (y se corrige sola con el brazo): si se mueve la peana,
+# La A está FIJA EN LA MESA y la cabeza va en la peana (y se corrige sola con el brazo): si se mueve la peana,
 # la mesa o la A, la calibración de la A deja de valer y TODO lo que mide sale desplazado (el 2-dic: 7 cm, la pelota
 # 6,6 cm por debajo de la mesa → «no encuentro cómo llegar a la pelota»). Dos comprobaciones:
 #   · la pelota de la A tiene que estar apoyada en la mesa que ve la cabeza (± AUTONOMO_CAM_A_MAX_DIF_Z_M);
@@ -1873,10 +1921,11 @@ AUTONOMO_CAM_A_VIGILAR_ALINEACION = True
 AUTONOMO_CAM_A_ALINEACION_MAX_M = 0.04
 AUTONOMO_CAM_A_ALINEACION_VENTANA_S = 20.0
 AUTONOMO_CAM_A_HERR_MAX_DIF_M = 0.10
+AUTONOMO_CAM_A_FUSIONAR_HERRAMIENTAS = True   # las dos ven la misma: sus puntos juntos para medirla
 AUTONOMO_CAM_A_MAX_DIF_M = 0.10               # m: más lejos de lo que ve la cabeza = no es la misma pelota (o
-                                              # alguna calibración está mal): no se usa la A. (23-nov) 0,06 → 0,10:
+                                              # alguna calibración está mal): no se usa la A. 0,06 → 0,10:
                                               # a ~0,9 m la cabeza puede equivocarse unos cm y se descartaba la A
-# (23-nov) La pelota se coge SOLO con la medida de la cámara A (a ~0,5 m). La cabeza (a ~0,9 m) se equivoca 1-2 cm a
+# La pelota se coge SOLO con la medida de la cámara A (a ~0,5 m). La cabeza (a ~0,9 m) se equivoca 1-2 cm a
 # lo largo del rayo, más de lo que aguanta la pinza. True: si la A no la ve al planificar, no se coge (se avisa);
 # y si no la ve al afinar, se sigue con lo que midió la A al planificar (la cabeza no la recoloca).
 AUTONOMO_CAM_A_OBLIGATORIA = False
@@ -1884,7 +1933,7 @@ AUTONOMO_CAM_A_EDAD_MAX_S = 0.5               # s: medida de la A más vieja = n
 AUTONOMO_CAM_A_PELOTA_CORRECCION_M = (0.0, 0.0, 0.0)   # como AUTONOMO_TAREA_PELOTA_CORRECCION_M, vista en la imagen de la A
 
 # ═══════════════════════════════════════════════════════════════════════════
-# (20-nov) MAPA DE OBSTÁCULOS: mejor profundidad, cámara A fusionada, ESDF en la GPU y la pelota
+# MAPA DE OBSTÁCULOS: mejor profundidad, cámara A fusionada, ESDF en la GPU y la pelota
 # ═══════════════════════════════════════════════════════════════════════════
 # A) PROFUNDIDAD MÁS FINA en las dos OAK-D Pro del modo autónomo (la teleoperación no cambia):
 #    · MONO_800P: las mono a 1280x800 (sensor entero) en vez de 640x400 agrupado: el doble de focal en píxeles →
@@ -1929,17 +1978,17 @@ AUTONOMO_CUROBO_PELOTA_OBSTACULO_MARGEN = 0.0
 AUTONOMO_CUROBO_PELOTA_OBSTACULO_TRAMOS = ("ir a la pelota",)
 
 # ═══════════════════════════════════════════════════════════════════════════
-# CALIBRACIÓN CÁMARA DE CABEZA → ROBOT (10-nov, paso 4) — calibraciones/calibrar_camara_robot.py
+# CALIBRACIÓN CÁMARA DE CABEZA → ROBOT (paso 4) — calibraciones/calibrar_camara_robot.py
 # ═══════════════════════════════════════════════════════════════════════════
 # Tablero ChArUco en la brida/mano: el de la calibración extrínseca (7x5, 4x4), medido el 10-nov:
 # cuadro 20 mm, marcador 12,5 mm. Sus marcadores son los ids 0-16 del diccionario 4x4: por eso las
 # herramientas usan ids a partir del 20, y el detector de herramientas ignora los del tablero.
 # Si se cambia de tablero, poned aquí sus medidas REALES (con regla o pie de rey).
-# (16-nov) Tablero PEQUEÑO, del tamaño de la palma: 5x4 cuadros de 25 mm (dibujo de 12,5 x 10 cm).
+# Tablero PEQUEÑO, del tamaño de la palma: 5x4 cuadros de 25 mm (dibujo de 12,5 x 10 cm).
 # Generarlo: python calibraciones/calibrar_camara_robot.py --generar-tablero → imprimir a 300 ppp al 100 % (sin
 # «ajustar a página»), medir un cuadro con calibre y poner aquí lo medido. Pegado PLANO en algo rígido.
 # El de antes (folio A4): dict(cuadros=(7, 5), lado=0.0375, marcador=0.0275, diccionario="DICT_4X4_50")
-CALIB_ROBOT_TABLERO = dict(cuadros=(5, 4), lado=0.023, marcador=0.0165, diccionario="DICT_4X4_50")   # medido en el impreso (16-nov)
+CALIB_ROBOT_TABLERO = dict(cuadros=(5, 4), lado=0.023, marcador=0.0165, diccionario="DICT_4X4_50")   # medido en el impreso
 CALIB_ROBOT_FOTOS     = 10                      # imágenes promediadas en cada postura (con el pequeño, más)
 # Cámara durante la calibración (calibraciones/calibrar_camara_robot.py):
 CALIB_CAM_ESCALA   = (1, 2)       # reducción del ISP: (1, 2) = 2028x1520 (los cuadros pequeños salen con 1,5x
@@ -1956,7 +2005,7 @@ CALIB_ROBOT_MIN_MUESTRAS = 15
 CALIB_ROBOT_ERROR_MAX_MM = 5.0                  # criterio de la hoja de ruta
 CALIB_ROBOT_VEL_MAX_DEG_S = 7.0                 # tope del FR5 al ir solo a las posturas (con pedal; más lento = tiembla menos)
 CALIB_ROBOT_ESPERA_S  = 2.0                     # espera en cada postura antes de capturar
-# (16-nov) Además, se captura solo con el tablero QUIETO EN LA IMAGEN: la mano y el tablero siguen
+# Además, se captura solo con el tablero QUIETO EN LA IMAGEN: la mano y el tablero siguen
 # oscilando un rato aunque los joints ya estén quietos. Si tras TEMBLOR_ESPERA_S sigue temblando, se
 # captura igual y se avisa (en el resultado sale «TEMBLABA» en esa muestra).
 CALIB_ROBOT_TEMBLOR_PX = 0.35                   # px que pueden moverse las esquinas de una imagen a la siguiente
@@ -1967,14 +2016,14 @@ CALIB_ROBOT_VERIFICAR_N = 4                     # posturas que usa --verificar
 # de colisión de la teleoperación (soporte, suelo y TELEOP_FR5_OBSTACULOS: ¡que la mesa esté bien!)
 CALIB_AUTO_POSTURAS   = 30                      # posturas de medida (además de las ~10 de explorar; 30 con el tablero pequeño)
 CALIB_AUTO_DIST_M     = (0.30, 1.00)            # el tablero entre estas distancias de la cámara (con el pequeño, no más lejos de 1 m)
-# (12-nov) Si en la calibración la OrcaHand fuera montada girada respecto al GEMELO, este ángulo
+# Si en la calibración la OrcaHand fuera montada girada respecto al GEMELO, este ángulo
 # (alrededor del eje de la brida) gira su modelo en las comprobaciones de choque de la calibración.
 # Con la mano ya bien montada (como el gemelo), 0. Las posturas guardadas cuando la mano estaba al
 # revés se adaptan una vez con:  python calibraciones/calibrar_camara_robot.py --girar-posturas 180
-# (23-nov) 0: el gemelo ya tiene la mano girada como la real (mano_mount en fairino_mjcf.xml). El 90 que había no era
+# 0: el gemelo ya tiene la mano girada como la real (mano_mount en fairino_mjcf.xml). El 90 que había no era
 # el giro real (las calibraciones dan ~-51°).
 CALIB_MANO_GIRO_DEG = 0.0
-# (13-nov) Durante la calibración la OrcaHand se conecta con par y se queda RECTA (muñeca a 0 y dedos
+# Durante la calibración la OrcaHand se conecta con par y se queda RECTA (muñeca a 0 y dedos
 # estirados), para que el tablero pegado a ella no se mueva. Usa el puerto PUERTO_HARDWARE: cierra
 # antes el modo autónomo y la teleoperación. Postura: {índice de ctrl 0..16: rad}; None = la mano
 # abierta de la tarea (la misma que las comprobaciones de choque).
@@ -1983,7 +2032,7 @@ CALIB_MANO_POSTURA = None
 CALIB_MANO_ESPERA_S = 3.0
 CALIB_AUTO_RADIO_MANO = 0.13                    # m: la mano + el tablero (14x10 cm), para las colisiones
 # Cuánto puede alejarse cada joint (J1…J6) de la postura de inicio. Los tres de la muñeca (J4, J5,
-# J6) van contenidos (10-nov): son los que estrujan lo que sale de la mano y retuercen sus cables.
+# J6) van contenidos: son los que estrujan lo que sale de la mano y retuercen sus cables.
 # En simulación la calibración sale igual de precisa que con (…, 45, 45, 70).
 CALIB_AUTO_AMPLITUD_DEG = (30, 20, 25, 35, 30, 40)
 CALIB_AUTO_RESET      = True                    # colisión → borrar error, disable, enable solo (luego, P otra vez)

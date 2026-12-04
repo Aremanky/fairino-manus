@@ -246,6 +246,33 @@ python yolo_herramientas/convertir_yolo_seg.py ~/Descargas/sesion_test --fuente 
 python yolo_herramientas/unir_datasets.py --nombre test_sala --fuentes test_sala
 yolo segment val model=runs/segment/herramientas_v1/weights/best.pt data=$HERRAMIENTAS_DATOS/yolo/test_sala/test_sala.yaml imgsz=960
 ```
+### 6b. Fotos de EVALUACIÓN de las 4 herramientas de la sala (nunca para entrenar)
+
+Para saber de verdad cómo va el modelo con NUESTRAS herramientas y nuestra cámara, una colección aparte que no se
+entrena nunca (si se entrena con ella, la nota sale buena aunque el modelo no lo sea):
+
+1. **50-100 fotos** en total de las 4 herramientas, con la cámara de cabeza y en la mesa del robot. Repartidas: cada
+   herramienta sola y juntas, tumbadas y **de pie**, giradas, cerca y lejos (0,4-1,2 m), con el mango tapado a
+   medias, con la mano del robot cerca y con luz de día y de tubos. Otro día que las de entrenar.
+   ```bash
+   ./venv_nivel6/bin/python yolo_herramientas/capturar_oak.py --sesion eval_sala_<fecha>
+   ```
+2. Etiquetar en CVAT como en el paso 3 (herramienta entera + `mango` aparte) y convertir con el nombre **`eval_…`**
+   y todas a validación:
+   ```bash
+   python yolo_herramientas/convertir_yolo_seg.py ~/Descargas/eval_sala_<fecha> --fuente eval_sala_<fecha> --repartir --frac-val 1
+   python yolo_herramientas/unir_datasets.py --nombre eval_sala_<fecha> --fuentes eval_sala_<fecha> --solo-val
+   yolo segment val model=<.pt> data=$HERRAMIENTAS_DATOS/yolo/eval_sala_<fecha>/eval_sala_<fecha>.yaml imgsz=960
+   ```
+   `unir_datasets.py` deja fuera las fuentes `eval_*` cuando se juntan todas y se niega a usarlas sin `--solo-val`.
+3. **Error del punto de agarre**, con el modo autónomo en marcha y cada herramienta en un sitio medido (con un metro,
+   o tocando el centro del mango con la palma del FR5 y leyendo su posición):
+   ```bash
+   python herramientas_diagnostico/medir_herramienta.py --clase martillo --real 0.45 -0.10 0.03 --radio-real 0.014
+   ```
+   Da el error del agarre (cm, en x/y/z del mundo), del radio del mango, del eje, si la ve de pie y cuánto tiembla, y
+   lo apunta en `diagnosticos/medidas_herramientas.jsonl` para comparar modelos y calibraciones.
+
 Y en vivo, con la cámara de cabeza (ESPACIO guarda las imágenes en las que falle):
 ```bash
 python yolo_herramientas/probar_oak.py --modelo runs/segment/herramientas_v1/weights/best.pt

@@ -1,5 +1,5 @@
 """
-(23-nov) Pelota sobre la caja blanca, medida con la CÁMARA A; la caja, escaneada con la de cabeza.
+Pelota sobre la caja blanca, medida con la CÁMARA A; la caja, escaneada con la de cabeza.
 
 Caso real (plan_fallido_20261123_115901 + la escena fija de ese momento): «no encuentro cómo llegar a la pelota
 (…) bajar a la pelota: la mano tocaría la mesa (holgura 2 cm)». Tres cosas:
@@ -21,7 +21,7 @@ import pytest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
-sys.path.insert(0, os.path.join(RAIZ, "diagnosticos"))
+sys.path.insert(0, os.path.join(RAIZ, "herramientas_diagnostico"))
 
 DATOS = os.path.join(RAIZ, "tests", "datos")
 CASO = os.path.join(DATOS, "caso_pelota_camara_a_23nov.npz")
@@ -71,7 +71,6 @@ def test_sin_camara_a_se_apoya_en_la_tapa_ampliada(planificador):
     TA, pl = planificador
     d, info = _caso()
     T = np.asarray(d["T"])[0]
-    r = info["diametro"] / 2
     pl._T_cam_medida = None
     pl.apoyar(T, info["diametro"], info["apoyo_z"])
     assert pl._z_fijo_usado == pytest.approx(0.1992, abs=1e-3)

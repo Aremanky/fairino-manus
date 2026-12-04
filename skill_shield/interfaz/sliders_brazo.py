@@ -1,5 +1,5 @@
 """
-Modo GEMELO_SLIDERS (9-nov): el BRAZO se mueve con una ventana de sliders, no con las cámaras.
+Modo GEMELO_SLIDERS: el BRAZO se mueve con una ventana de sliders, no con las cámaras.
 
 La mano (guante MANUS → OrcaHand real + simulada) funciona igual que en HARDWARE_REAL; solo
 cambia de dónde sale el objetivo del brazo. Los sliders NO hablan con el robot: publican un
@@ -67,7 +67,7 @@ class SlidersBrazo:
         self._armado = self._ctx.Value("i", 0)
         self._vel = self._ctx.Value("d", float(velocidad))
         self._fr5 = self._ctx.Value("i", SIN_FR5)
-        self._reset = self._ctx.Value("i", 0)      # 9-nov: botón RESET errores FR5
+        self._reset = self._ctx.Value("i", 0)      # botón RESET errores FR5
         self._msg = self._ctx.Array("c", _N_MSG)
         self._salir = self._ctx.Event()
         self._proc = None
@@ -324,14 +324,14 @@ class _VentanaSliders:
         self._aplicar_estado_widgets(False)
 
     def pedir_reset(self):
-        """9-nov: borra el error del FR5 (colisión, fallo) sin reiniciar nada. Queda DESARMADO."""
+        """borra el error del FR5 (colisión, fallo) sin reiniciar nada. Queda DESARMADO."""
         self.stop()
         if getattr(self, "reset_v", None) is not None:
             self.reset_v.value = 1
             self._aviso("RESET pedido: cuando desaparezca el error, vuelve a ARMAR.")
 
     def imprimir_pose(self):
-        """9-nov: escribe en la terminal la pose REAL como una línea de utilidades/episodio_poses.txt."""
+        """escribe en la terminal la pose REAL como una línea de utilidades/episodio_poses.txt."""
         q, de_fr5, t = self._pose_real()
         if not t:
             self._aviso("Aún no hay pose real que imprimir.")

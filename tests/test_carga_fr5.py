@@ -1,4 +1,4 @@
-"""(23-nov) EstimadorCarga: con pares sintéticos del propio modelo debe sacar la masa de la brida."""
+"""EstimadorCarga: con pares sintéticos del propio modelo debe sacar la masa de la brida."""
 import os
 import sys
 
@@ -61,3 +61,50 @@ def test_par_cero_sin_saber_si_esta_habilitado():
     for i in range(20):
         r = est.actualizar(Q, np.zeros(6), ahora=i * 0.1, habilitado=None, carga_ctrl=1.3)
     assert r["kg"] is None and "deshabilitado" in r["texto"]
+
+
+def _posturas(est, q, par_de_q, t0, n=12):
+    """n lecturas quietas en q (cada 0,1 s) desde t0; devuelve el último resultado."""
+    r = None
+    for i in range(n):
+        r = est.actualizar(q, par_de_q(q), ahora=t0 + i * 0.1, habilitado=True)
+    return r
+
+
+def test_medida_masa_y_centro_de_masas_con_dos_posturas():
+    """Quieto en dos posturas de muñeca distintas: sale la masa y el centro de masas ENTERO (en la brida)."""
+    est = EstimadorCarga(XML)
+    c_w3 = np.array([0.0, 0.03, 0.23])                    # en wrist3: en la brida, (0, 30, 130) mm
+    par = lambda q: _par(est, q, 1.6, c_brida=c_w3)       # noqa: E731
+    _posturas(est, Q, par, 0.0, n=30)
+    una = est.medida()
+    assert una is not None and abs(una["kg"] - 1.6) < 0.08 and not una["completo"]
+    Q2 = Q + np.radians([0, 0, 0, 20, 60, 90])
+    _posturas(est, Q2, par, 4.0)
+    r = est.medida()
+    assert r["completo"] and r["n"] == 2 and abs(r["kg"] - 1.6) < 0.05
+    assert np.allclose(r["cdm_brida_mm"], [0.0, 30.0, 130.0], atol=5.0)
+    assert est.mediana(0.5, ahora=5.1) is not None
+    est.reiniciar()
+    assert est.medida() is None and est.mediana(0.5, ahora=5.1) is None
+
+
+def test_medida_neto_con_la_carga_de_la_controladora():
+    """La controladora resta 1,3 kg con el centro de masas en la brida (0, 0, 0); la de verdad lo tiene en
+    (0, 30, 130) mm: la medida lo corrige (lo que se escribiría en la controladora)."""
+    est = EstimadorCarga(XML)
+    c_w3 = np.array([0.0, 0.03, 0.23])
+
+    def neto(q):
+        A, _k = est.sistema(q)
+        R5 = est.cadena.fk_marcos(q)[5][:3, :3]
+        x_real = np.r_[1.3, 1.3 * (R5 @ c_w3)]
+        x_ctrl = np.r_[1.3, 1.3 * (R5 @ np.array([0.0, 0.0, 0.1]))]
+        return -(A @ (x_real - x_ctrl)) + 0.01                      # signo habitual del modo neto (−1)
+    for qq, t0 in ((Q, 0.0), (Q + np.radians([0, 0, 0, 20, 60, 90]), 4.0)):
+        for i in range(25):
+            est.actualizar(qq, neto(qq), ahora=t0 + i * 0.1, habilitado=True, carga_ctrl=1.3,
+                           cdm_ctrl_mm=(0.0, 0.0, 0.0))
+    r = est.medida(cdm_previo_mm=(0.0, 0.0, 0.0))
+    assert est.modo == "neto" and r["completo"] and abs(r["kg"] - 1.3) < 0.05
+    assert np.allclose(r["cdm_brida_mm"], [0.0, 30.0, 130.0], atol=5.0)

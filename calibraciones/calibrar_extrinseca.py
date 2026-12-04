@@ -53,7 +53,7 @@ def crear_tablero(cuadros=(7, 5), lado=0.04, marcador=0.03, diccionario="DICT_4X
     dp.perspectiveRemovePixelPerCell = 8
     dp.polygonalApproxAccuracyRate = 0.05
     cp = cv2.aruco.CharucoParameters()
-    # (16-nov) Con la disposición del tablero se buscan otra vez los marcadores que no salieron a la
+    # Con la disposición del tablero se buscan otra vez los marcadores que no salieron a la
     # primera (refineDetectedMarkers): con marcadores pequeños o de canto recupera bastantes y, con
     # ellos, más esquinas. (OpenCV ≥ 4.8; en versiones anteriores no existe y no pasa nada.)
     if hasattr(cp, "tryRefineMarkers"):
@@ -70,7 +70,7 @@ def angulo_vision(T):
 
 
 def filtrar_marcadores(m_corners, m_ids, board, holgura=2.0):
-    """(17-nov) Quita los FALSOS POSITIVOS antes de buscar las esquinas ChArUco.
+    """Quita los FALSOS POSITIVOS antes de buscar las esquinas ChArUco.
 
     Con marcadores pequeños (minMarkerPerimeterRate bajo) y DICT_4X4 (pocos bits), en una escena
     con cajoneras, listones, pantallas... salen 1-3 «marcadores» falsos por imagen, con un ID al azar
@@ -324,7 +324,7 @@ def _pipeline_charuco_hd(fps=15, escala=None, control=False):
     camara_oak.py → mismo sistema de coordenadas de cámara, así que la extrínseca vale
     igual para el preview de 640x480 que usa Skill_Shield_Nivel_6.py.
     Sin estéreo ni profundidad (no hacen falta aquí) para dejar el USB a la imagen HD.
-    escala (16-nov, solo con CAM_FOV_COMPLETO): reducción del ISP, (1, 3) por defecto → 1352x1014;
+    escala (solo con CAM_FOV_COMPLETO): reducción del ISP, (1, 3) por defecto → 1352x1014;
     (1, 2) → 2028x1520: tablero pequeño más lejos (necesita USB3; con fps bajos sobra).
     control: añade la entrada "control_hd" (enfoque, exposición… con dai.CameraControl).
     """

@@ -7,7 +7,10 @@ import numpy as np
 import mujoco
 import math
 
-from config import *
+from config import (
+    TALADRO_ASISTENCIA_AGARRE, TALADRO_CONTACTOS_AGARRE, TALADRO_POS_SOPORTE, TALADRO_TECHO_HOLGURA,
+    TALADRO_TECHO_XY, TALADRO_TECHO_Z
+)
 
 from skill_shield.simulacion.objetos import OBJ_OCULTO
 from skill_shield.simulacion.entorno_taller import TALLER_IMPRATIO, TALLER_NOSLIP_ITER
@@ -18,8 +21,8 @@ from skill_shield.brazo.ik import OFFSET_LOCAL_PALMA
 # ESCENARIO TALADRO — TECLA [4]
 # ══════════════════════════════════════════════════════════════════════════════
 # Un taladro de pie sobre una peana y un techo encima del robot. Está definido
-# en escena_taladro.xml (lo GENERA taladro/preparar_taladro.py a partir de
-# taladro/drill.obj) y se incluye desde arctos_mjcf.xml con:
+# en fairino_description/mjcf/escena_taladro.xml (con las piezas de taladro/piezas/) y se incluye desde
+# fairino_mjcf.xml con:
 #     <include file="escena_taladro.xml"/>
 # Paso 1: aparecer / desaparecer con [4], poder coger el taladro y llevarlo al
 # techo. (Paso 2: que la broca gire y deje el agujero al tocar el techo.)
@@ -41,8 +44,8 @@ class EntornoTaladro:
         self.g_bateria = _id(G, "taladro_col_bateria")
         if min(self.b_techo, self.b_soporte, self.b_taladro, self.j_libre, self.j_giro,
                self.g_bateria) < 0:
-            print("⚠ Escenario taladro [4] NO disponible: ejecuta taladro/preparar_taladro.py "
-                  "y añade <include file=\"escena_taladro.xml\"/> en arctos_mjcf.xml.")
+            print("⚠ Escenario taladro [4] NO disponible: fairino_mjcf.xml tiene que incluir "
+                  "escena_taladro.xml (<include file=\"escena_taladro.xml\"/>).")
             return
 
         self.m_techo   = modelo.body_mocapid[self.b_techo]

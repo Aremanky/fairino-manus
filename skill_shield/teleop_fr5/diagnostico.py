@@ -1,5 +1,5 @@
 """
-Separar MEDIDA de IK (paso 1 del análisis del vídeo de teleoperación, 28-oct).
+Separar MEDIDA de IK (paso 1 del análisis del vídeo de teleoperación).
 
 En el vídeo se suman tres problemas (medida 3D, IK, latencia) y no se sabe cuánto pesa cada
 uno. Este módulo los separa con dos pruebas que no dependen la una de la otra:
@@ -162,7 +162,7 @@ def construir_teleop(L=(0.30, 0.26), usar_config=True, verbose=False, obstaculos
         ent, z_min = Entorno(z_suelo=0.0), g("ARM_Z_MINIMA", 0.10)
     if g("TELEOP_FR5_Z_MIN") is not None:
         z_min = g("TELEOP_FR5_Z_MIN")
-    if C is not None and obstaculos:                    # 5-nov: mesa, peana, cámaras, zonas
+    if C is not None and obstaculos:                    # mesa, peana, cámaras, zonas
         from skill_shield.teleop_fr5.obstaculos import cajas_desde_config
         ent.cajas = cajas_desde_config(C, ent.z_suelo, verbose=verbose)
     muneca = g("TELEOP_FR5_MUNECA_DEG", (80.0, 60.0))
@@ -502,7 +502,6 @@ def informe_quieto(d, imprimir=True, ruta=None, lado=1.0):
     ok = ~np.isnan(d["W"][:, 0]) & ~np.isnan(d["S"][:, 0]) & ~np.isnan(d["E"][:, 0])
     out = dict(n=n, duracion=dur, fps=(n - 1) / dur if dur > 0 else float("nan"),
                frac_medida=float(ok.mean()), arts={}, ab={}, ruta=ruta, meta=meta)
-    L = []
     pr = []
     pr.append(f"\n══ REGISTRO QUIETO ({meta.get('etiqueta', '?')}) — {n} fotogramas en {dur:.1f} s "
               f"({out['fps']:.1f} FPS), con medida fusionada el {100 * out['frac_medida']:.0f} %")

@@ -1,5 +1,5 @@
 """
-Pruebas del 19-nov (cámara A: OAK-D fija mirando la mesa de cerca), sin robot, sin cámaras y sin MuJoCo:
+Pruebas (cámara A: OAK-D fija mirando la mesa de cerca), sin robot, sin cámaras y sin MuJoCo:
 
     python -m pytest tests/test_camara_a.py -q
 
@@ -28,7 +28,7 @@ from skill_shield.teleop_fr5.cinematica import cargar_cadena         # noqa: E40
 G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
 GA = dict(G, AUTONOMO_TAREA_MOVER_MANO=False, AUTONOMO_CAM_A=True, AUTONOMO_TAREA_PELOTA_CORRECCION_M=(0, 0, 0),
           AUTONOMO_CAM_A_PELOTA_CORRECCION_M=(0, 0, 0), AUTONOMO_CAM_A_OBLIGATORIA=False)
-GA_OBLIGATORIA = dict(GA, AUTONOMO_CAM_A_OBLIGATORIA=True)       # (23-nov) la pelota solo se coge con la medida de la A
+GA_OBLIGATORIA = dict(GA, AUTONOMO_CAM_A_OBLIGATORIA=True)       # la pelota solo se coge con la medida de la A
 Q0 = np.radians([93.0, -17.0, 53.0, 43.0, 105.0, 25.0])
 BOLA, DEJAR = np.array([0.35, -0.45, -0.15]), np.array([0.15, -0.45, -0.15])
 T_A = np.eye(4)
@@ -77,9 +77,9 @@ def test_leer_canal():
         def leer(self):
             return self.b, self.t
     d = dict(lista=[_pel(BOLA)], T_mundo_cam=T_A.tolist())
-    lista, T = leer_canal(C(json.dumps(d).encode(), time.time()))
+    lista, T = leer_canal(C(json.dumps(d).encode(), time.monotonic()))
     assert len(lista) == 1 and np.allclose(T, T_A)
-    assert leer_canal(C(json.dumps(d).encode(), time.time() - 10)) == ([], None)
+    assert leer_canal(C(json.dumps(d).encode(), time.monotonic() - 10)) == ([], None)
     assert leer_canal(None) == ([], None)
 
 
@@ -104,8 +104,8 @@ def _planificar(cadena, ctx, g=GA, lista=True):
     fr5 = FR5Falso()
     t = TA.Tarea(g, ".", fr5, simulacro=False, fabrica_planificador=lambda: TA.Planificador(cadena, G))
     t.orden({"tarea": dict(accion="planificar", id="p1")}, lambda: dict(ctx, q_real=fr5.q))
-    t0 = time.time()
-    while t.estado == "planificando" and time.time() - t0 < 120:
+    t0 = time.monotonic()
+    while t.estado == "planificando" and time.monotonic() - t0 < 120:
         time.sleep(0.05)
         t.paso(0.0, fr5.q, False)
     if lista:
@@ -151,7 +151,7 @@ def test_afina_con_la_camara_a(cadena, monkeypatch):
     assert t.afinado_cm == pytest.approx(np.linalg.norm(mover) * 100, abs=0.1)
 
 
-# ── (23-nov) la cámara A obligatoria ─────────────────────────────────────────────────────────
+# ── la cámara A obligatoria ─────────────────────────────────────────────────────────
 def test_con_la_a_obligatoria_sin_la_a_no_se_coge(cadena):
     """Si la A no ve la pelota (o no cuadra con la cabeza), no se coge con la medida de la cabeza: error y no hay plan."""
     for ctx in (dict(herramientas=_lista(BOLA), objetivo_id=100, mapa=None),

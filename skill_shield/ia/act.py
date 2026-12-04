@@ -1,9 +1,9 @@
 """
 Cerebro IA: modelo ACT (Action Chunking Transformer), entrenamiento y carga.
 
-(Extraído de Skill_Shield_Nivel_6.py.) 5-nov: brazo + mano (formato 2), 23 dimensiones.
+(Extraído de Skill_Shield_Nivel_6.py.) brazo + mano (formato 2), 23 dimensiones.
 
-16-nov — entrenamiento listo para agarrar (lo que cambia):
+entrenamiento listo para agarrar (lo que cambia):
   · VE EL MUNDO (formato 3, ver episodios.py): el objeto visto desde la mano, los táctiles y la
     postura REAL de la mano y del brazo. Antes era «ciega» (solo historial de posturas).
   · Acción "mano_en_objeto": dónde poner la mano en el marco del objeto (la IK la pasa a joints),
@@ -38,7 +38,10 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from config import *    # noqa: F401,F403  (N_ACT, ARM_JOINTS, ARCHIVO_PESOS, RUTA_XML…)
+import config as _config
+from config import (
+    ARCHIVO_PESOS, ARM_JOINTS, LIMITES_CTRL, LIMITES_CTRL_BRAZO, N_ACT, RUTA_XML
+)
 from skill_shield.ia.episodios import (Conjunto, compatibles, describir, directorios, disposicion, exito,
                                        frac_frenado, leer_episodio, listar_episodios, listar_modelos,
                                        listar_tareas, nombre_seguro, receta_para)
@@ -76,7 +79,7 @@ RUIDO_ENTRADA       = 0.08    # ruido en la entrada normalizada (robustez)
 P_SIN_TACTIL        = 0.15    # a veces se le quitan los táctiles: sigue funcionando sin ellos
 PESO_RELLENO        = 1.0     # peso de las acciones repetidas tras el final (quedarse quieta)
 PESO_PROGRESO       = 1.0
-IA_MAX_FRENADO      = float(globals().get("IA_MAX_FRENADO", 0.2))   # (config) episodios más frenados: fuera
+IA_MAX_FRENADO      = float(getattr(_config, "IA_MAX_FRENADO", 0.2))   # (config) episodios más frenados: fuera
 
 EPISODIOS_DIR, MODELOS_DIR = directorios()    # cada TAREA: episodios/<tarea>/episodio_XXXX.csv
 
@@ -284,7 +287,7 @@ def entrenar(tareas, modelo=None, episodios_dir=None, modelos_dir=None, accion="
     modelos_dir = modelos_dir or MODELOS_DIR
     tareas = list(tareas)
     nombre = modelo or (tareas[0] if len(tareas) == 1 else "_".join(tareas))
-    t_ini = time.time()
+    t_ini = time.monotonic()
     print(f"\n🧠 ENTRENANDO '{nombre}' con {len(tareas)} tarea(s): {', '.join(tareas)}")
 
     # ── 1. episodios ──
@@ -493,7 +496,7 @@ def entrenar(tareas, modelo=None, episodios_dir=None, modelos_dir=None, accion="
         for nom, paq in candidatos:
             try:
                 p, res = evaluar(red_desde_paquete(paq, "cpu", nombre), eps_val, tar_val, cadena=cadena,
-                                 v_max_brazo=float(globals().get("IA_V_MAX_BRAZO", 1.0)),
+                                 v_max_brazo=float(getattr(_config, "IA_V_MAX_BRAZO", 1.0)),
                                  lim_brazo=LIMITES_CTRL_BRAZO, lim_mano=LIMITES_CTRL)
             except Exception as ex:                     # la evaluación nunca debe perder el modelo
                 print(f"   {nom:14s} no se pudo ensayar: {ex}")
@@ -509,7 +512,7 @@ def entrenar(tareas, modelo=None, episodios_dir=None, modelos_dir=None, accion="
         json.dump(dict(elegido=elegido[0], receta=receta, checkpoints=informe,
                        episodios=elegido[1]["info"]["episodios"], episodios_val=elegido[1]["info"]["episodios_val"]),
                   f, indent=1, ensure_ascii=False, default=float)
-    print(f"✅ ENTRENAMIENTO COMPLETADO en {(time.time() - t_ini) / 60:.1f} min · elegido '{elegido[0]}' → {ruta}\n"
+    print(f"✅ ENTRENAMIENTO COMPLETADO en {(time.monotonic() - t_ini) / 60:.1f} min · elegido '{elegido[0]}' → {ruta}\n"
           f"   (checkpoints e informe en {dir_ckpt}/)\n")
     return ruta
 

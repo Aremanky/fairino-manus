@@ -1,5 +1,5 @@
 """
-PlanificadorCuRobo (17-nov): tramos articulares (de una postura a otra) con el MotionPlanner de
+PlanificadorCuRobo: tramos articulares (de una postura a otra) con el MotionPlanner de
 cuRobo en la GPU, contra el mundo del planificador del proyecto (mundo.py).
 
 Solo PROPONE: tarea.Planificador.conectar() comprueba cada postura del tramo con sus propias
@@ -32,7 +32,7 @@ def _radio_max_esferas(robot):
 
 
 def ajustar_mano(robot, enlace="mano_mount", extra=0.0, esferas=()):
-    """(18-nov) Suma 'extra' al radio de las esferas de colisión de 'enlace' y le añade 'esferas'
+    """Suma 'extra' al radio de las esferas de colisión de 'enlace' y le añade 'esferas'
     [(centro (3,), radio)] en el diccionario de configuración del robot de cuRobo. Devuelve cuántas se
     han añadido, o None si el diccionario no tiene las esferas de ese enlace (no se toca)."""
     k = robot.get("robot_cfg", robot).get("kinematics", {}) if isinstance(robot, dict) else {}
@@ -51,7 +51,7 @@ def ajustar_mano(robot, enlace="mano_mount", extra=0.0, esferas=()):
 
 
 def ajustar_propias(robot, enlace="mano_mount", holgura=0.0, contra=("wrist1_Link",)):
-    """(30-nov) Choques de la MANO con el propio brazo como los exige el proyecto (choque_mano: la mano a
+    """Choques de la MANO con el propio brazo como los exige el proyecto (choque_mano: la mano a
     AUTONOMO_TAREA_MANO_HOLGURA del brazo y del giro del J4). La configuración que genera robot.py no miraba la mano
     contra wrist1_Link (el giro del J4: lo que rompe una pieza de la mano) y no dejaba holgura: cuRobo proponía
     caminos con la mano pegada al J4 que aquí se rechazaban. Se quita 'enlace' de las parejas ignoradas con 'contra'
@@ -81,10 +81,10 @@ class PlanificadorCuRobo:
                  max_goalset=1, motor_esdf="numpy", margen_objetivo=0.0, holgura_propia=0.0,
                  propias_contra=("wrist1_Link",)):
         """semillas: trayectorias que cuRobo optimiza A LA VEZ en la GPU para cada tramo (se queda con la mejor).
-        desconocido_extra (17-nov): lo no visto se le da a cuRobo como «a (esfera más gruesa + esto) de un
+        desconocido_extra: lo no visto se le da a cuRobo como «a (esfera más gruesa + esto) de un
         obstáculo»: no es choque, pero con la distancia de activación (por defecto, esto + la esfera más
         gruesa) su optimizador lo penaliza.
-        (18-nov) La misma geometría y márgenes que las comprobaciones del proyecto (antes cuRobo planificaba
+        La misma geometría y márgenes que las comprobaciones del proyecto (antes cuRobo planificaba
         sin márgenes y sin la pelota cogida, y muchos de sus tramos se rechazaban después):
           · margen_mundo: se resta de la distancia del mapa (= inflar todas las esferas del robot contra los
             cubos y las mesas); margen_entorno: lo mismo con las cápsulas y cajas fijas;
@@ -92,12 +92,12 @@ class PlanificadorCuRobo:
             radio de las esferas de enlace_mano;
           · esferas_mano: [(centro en el marco de enlace_mano, radio)] que se añaden a la mano (la pelota cogida).
         Se cambia el diccionario del robot ANTES de crear el planificador: no depende de la API de cuRobo.
-        max_goalset (18-nov): cuántas poses alternativas de la mano admite plan_goalset() de una vez (cuRobo
+        max_goalset: cuántas poses alternativas de la mano admite plan_goalset() de una vez (cuRobo
         reserva la memoria al crear el planificador; los goalsets más pequeños se rellenan solos).
-        motor_esdf (20-nov): "auto"/"gpu" = la ESDF del mapa en la GPU (mundo.edt); "numpy" = scipy.
-        margen_objetivo (20-nov): lo que se suma al radio de la pelota objetivo cuando va como obstáculo
+        motor_esdf: "auto"/"gpu" = la ESDF del mapa en la GPU (mundo.edt); "numpy" = scipy.
+        margen_objetivo: lo que se suma al radio de la pelota objetivo cuando va como obstáculo
         (actualizar_mundo(..., objetivo=...)).
-        holgura_propia (30-nov): holgura de autocolisión de la mano con el brazo (ajustar_propias), con la mano ya
+        holgura_propia: holgura de autocolisión de la mano con el brazo (ajustar_propias), con la mano ya
         engordada margen_mano_extra; propias_contra: los eslabones contra los que se vuelve a mirar la mano."""
         import torch
         import yaml
@@ -153,7 +153,7 @@ class PlanificadorCuRobo:
         self._a_curobo = [orden.index(nm) for nm in self.nombres]          # q (joint1..6) → orden de cuRobo
         self._de_curobo = [self.nombres.index(nm) for nm in orden]
         self._clave_mundo = None
-        self._sdf_cache = None                            # (20-nov) (clave, ESDF) del último mapa cargado
+        self._sdf_cache = None                            # (clave, ESDF) del último mapa cargado
         self.t_ultimo = 0.0
         if calentar:
             t0 = time.perf_counter()
@@ -162,7 +162,7 @@ class PlanificadorCuRobo:
                   f"calentado en {time.perf_counter() - t0:.1f} s)")
 
     def _escena(self, sdf, centro, dims, objetivo=None):
-        """objetivo (20-nov): dict(c, r) de la pelota a la que se va: una esfera más (M.capsula_objetivo)."""
+        """objetivo: dict(c, r) de la pelota a la que se va: una esfera más (M.capsula_objetivo)."""
         t = self.torch
         vox = self._VoxelGrid(name="mapa", pose=[float(v) for v in centro] + [1.0, 0.0, 0.0, 0.0],
                               dims=[float(v) for v in dims], voxel_size=self.res,
@@ -179,7 +179,7 @@ class PlanificadorCuRobo:
 
     def actualizar_mundo(self, pl, clave=None, objetivo=None):
         """Carga en cuRobo el mundo actual del planificador `pl` (si ha cambiado desde la última vez).
-        objetivo (20-nov): la pelota a la que se va (dict(c, r)) como obstáculo para todo el robot, o None.
+        objetivo: la pelota a la que se va (dict(c, r)) como obstáculo para todo el robot, o None.
         La ESDF solo se recalcula si cambia el mapa; si solo cambia el objetivo, se reutiliza."""
         c_obj = None if not objetivo else (tuple(np.round(np.asarray(objetivo["c"], float), 4)),
                                            round(float(objetivo["r"]), 4))
@@ -210,7 +210,7 @@ class PlanificadorCuRobo:
         return qs
 
     def plan_goalset(self, q0, T_lista):
-        """(18-nov) De q0 a la MEJOR de varias poses de la mano (marco enlace_mano, matrices 4x4 en el mundo): cuRobo
+        """De q0 a la MEJOR de varias poses de la mano (marco enlace_mano, matrices 4x4 en el mundo): cuRobo
         resuelve la IK de todas y la trayectoria a la vez en la GPU (MotionPlanner.plan_pose con num_goalset > 1)
         y se queda con la mejor. Devuelve (índice de la pose elegida, posturas N x 6) o None.
         Si hay más poses que max_goalset, se usan las max_goalset primeras (vienen ordenadas de mejor a peor)."""

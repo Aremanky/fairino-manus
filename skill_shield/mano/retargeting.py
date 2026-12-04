@@ -6,7 +6,11 @@ Retargeting de la mano: landmarks 3D → data.ctrl[] de la OrcaHand.
 import numpy as np
 import mujoco
 
-from config import *
+from config import (
+    FUERZA_ABD, FUERZA_NUDILLOS, FUERZA_PUNTAS, GANANCIA_DEDOS, LIMITES_CTRL, N_ACT, OFFSET_MANO, PINZA_UMBRAL_OFF,
+    PINZA_UMBRAL_ON, PULGAR_GANANCIA_IP, PULGAR_GANANCIA_MCP, UMBRAL_BLOQUEO, UMBRAL_EXT_PULGAR_IP,
+    UMBRAL_EXT_PULGAR_MCP, UMBRAL_LIBERACION
+)
 from config import _UMBRAL_COMBO2_OFF, _UMBRAL_COMBO2_ON, _UMBRAL_COMBO3_OFF, _UMBRAL_COMBO3_ON, _UMBRAL_COMBO_OFF, _UMBRAL_COMBO_ON
 
 from skill_shield.comun.suavizador import SuavizadorND
@@ -29,7 +33,7 @@ _BODY_YEMA = {
 _BODY_PULGAR_YEMA = "right_T-DP_b7429e50"
 
 # ── Poses de contacto de cada pinza (ctrl de la mano, rad, convención del sim) ──
-# A NIVEL DE MÓDULO (8-oct). Antes estaba DENTRO de retarget_a_ctrl(): manus_guante.py
+# A NIVEL DE MÓDULO. Antes estaba DENTRO de retarget_a_ctrl(): manus_guante.py
 # hace `from skill_shield.mano.retargeting import PINZA_CTRL_CONTACTO`, el import fallaba
 # en silencio (try/except) y las 7 pinzas calibradas con el guante NUNCA se activaban.
 #
@@ -256,7 +260,6 @@ def retarget_a_ctrl(modelo: mujoco.MjModel, datos: mujoco.MjData,
                 dist_pulgar["menique"] > _UMBRAL_COMBO3_OFF["menique"]
             )
 
-    combo_activa = combo2_activa or combo1_activa or combo3_activa
 
     # — Detección de dedo individual (histéresis) ─────────────────────────────
     dedo_candidato = min(dist_pulgar, key=dist_pulgar.get)
@@ -295,24 +298,6 @@ def retarget_a_ctrl(modelo: mujoco.MjModel, datos: mujoco.MjData,
         estado["dedo_bloqueado"] = None
 
     dedo_activo = estado["dedo_bloqueado"] if modo_pinza else dedo_candidato
-
-    # Ratio continuo de cierre — para combos se usa el promedio de distancias
-    if dedo_activo == "corazon_anular":
-        dist_ref         = (dist_pulgar["corazon"] + dist_pulgar["anular"]) / 2.0
-        umbral_on_activo = (_UMBRAL_COMBO_ON["corazon"] + _UMBRAL_COMBO_ON["anular"]) / 2.0
-    elif dedo_activo == "indice_corazon":
-        dist_ref         = (dist_pulgar["indice"] + dist_pulgar["corazon"]) / 2.0
-        umbral_on_activo = (_UMBRAL_COMBO2_ON["indice"] + _UMBRAL_COMBO2_ON["corazon"]) / 2.0
-    elif dedo_activo == "anular_menique":
-        dist_ref         = (dist_pulgar["anular"] + dist_pulgar["menique"]) / 2.0
-        umbral_on_activo = (_UMBRAL_COMBO3_ON["anular"] + _UMBRAL_COMBO3_ON["menique"]) / 2.0
-    else:
-        dist_ref         = dist_pulgar[dedo_activo]
-        umbral_on_activo = PINZA_UMBRAL_ON[dedo_activo]
-    ratio_pinza = float(np.clip(
-        1.0 - (dist_ref - umbral_on_activo) / (PINZA_DIST_MAX - umbral_on_activo),
-        0.0, 1.0
-    ))
 
 # — 3. Muñeca (Estabilizada) —
     calc_muneca = 0.0

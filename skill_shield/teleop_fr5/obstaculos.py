@@ -1,5 +1,5 @@
 """
-Obstáculos y zonas prohibidas de la IK del FR5 (5-nov).
+Obstáculos y zonas prohibidas de la IK del FR5.
 
 Antes las colisiones de la IK solo conocían el SUELO y el SOPORTE de hombros. Ahora el
 entorno también tiene, como cajas en el marco del MUNDO del simulador (fairino_mjcf.xml):
@@ -101,7 +101,7 @@ def dibujar_en_visor(visor, entorno, rgba_obj=(1.0, 0.45, 0.0, 0.18), rgba_zona=
         g = scn.geoms[scn.ngeom + n]
         mujoco.mjv_initGeom(g, mujoco.mjtGeom.mjGEOM_CAPSULE, np.zeros(3), np.zeros(3),
                             np.eye(3).flatten(), np.asarray(rgba_obj, dtype=np.float32))
-        conectar = getattr(mujoco, "mjv_connector", None) or getattr(mujoco, "mjv_makeConnector")
+        conectar = getattr(mujoco, "mjv_connector", None) or mujoco.mjv_makeConnector
         try:
             conectar(g, mujoco.mjtGeom.mjGEOM_CAPSULE, float(c.r),
                      np.asarray(c.a, dtype=float), np.asarray(c.b, dtype=float))

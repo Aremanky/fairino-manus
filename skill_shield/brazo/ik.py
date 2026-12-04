@@ -6,7 +6,9 @@ IK del brazo ARCTOS (Jacobiana amortiguada) y conversión de landmarks a 3D.
 import numpy as np
 import mujoco
 
-from config import *
+from config import (
+    LIMITES_CTRL_BRAZO, LM_CORAZON_MCP, LM_INDICE_MCP, LM_MENIQUE_MCP, LM_MUNECA
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

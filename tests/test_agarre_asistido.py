@@ -1,4 +1,4 @@
-"""Pruebas del agarre asistido del modo GRABACION (16-nov), sin robot ni cámaras:
+"""Pruebas del agarre asistido del modo GRABACION, sin robot ni cámaras:
 
     python -m pytest tests/test_agarre_asistido.py -q
 
@@ -16,7 +16,6 @@ import sys
 import time
 
 import numpy as np
-import pytest
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
@@ -25,7 +24,7 @@ import config                                                        # noqa: E40
 from skill_shield.autonomo import tarea as TA                        # noqa: E402
 from skill_shield.ia.agarre_asistido import AgarreAsistido, TeleopRelativa, escalar_giro   # noqa: E402
 from skill_shield.ia.fuentes import FuentesGrabacion                 # noqa: E402
-from skill_shield.teleop_fr5.cinematica import (OFFSET_MUNECA_ORCA, OFFSET_PALMA_ORCA, cargar_cadena,  # noqa: E402
+from skill_shield.teleop_fr5.cinematica import (OFFSET_MUNECA_ORCA, cargar_cadena,  # noqa: E402
                                                 rot_eje)
 
 G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
@@ -210,9 +209,9 @@ def test_secuencia_llevar_listo_grabar_guardar():
 def test_se_cancela_si_el_robot_no_sigue_o_se_movio():
     ag, _ = _agarre()
     ag.pedir_plan(Q0, _det())
-    q = _esperar_plan(ag)
+    _esperar_plan(ag)
     ag.pedal(True)
-    q = ag.paso(0.05, q_real=Q0)
+    ag.paso(0.05, q_real=Q0)
     ag._t_desvio = time.monotonic() - 1.0
     assert ag.paso(0.05, q_real=Q0 + math.radians(20)) is None
     assert ag.estado == "libre" and "desv" in ag.aviso

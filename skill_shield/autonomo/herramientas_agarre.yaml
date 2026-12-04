@@ -1,0 +1,32 @@
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+#  Cómo se coge cada clase de herramienta del YOLO (yolo_herramientas/clases.yaml). Lo lee
+#  skill_shield/autonomo/catalogo_agarre.py; lo que no diga una clase sale de «defecto».
+#  SIN PESOS: lo que pesa cada una lo mide el FR5 al cogerla (calibraciones/datos/pesos_herramientas.json).
+#
+#  diametro_mango_m  diámetro del mango (m); null = el que mide la cámara (radio_mango_m de la lista)
+#  holgura_m         palma ↔ mango al llegar, además del radio (1-2 cm); null = AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_PALMA
+#  preagarre         postura de la mano al acercarse (ctrl → rad); null = AUTONOMO_TAREA_MANO_PREAGARRE
+#  agarre            hasta dónde cierra cada dedo (con táctiles, cada uno para al notarla); null = AUTONOMO_TAREA_MANO_AGARRE
+#  apriete           cuánto aprieta tras notarla (fracción del recorrido); null = AUTONOMO_TAREA_HERRAMIENTA_APRIETE
+#  dedos_libres      dedos que NO cierran (Pulgar, Índice, Corazón, Anular, Meñique)
+#  zona_agarre       dónde se coge a lo largo del mango: 0 = junto a la cabeza, 1 = el extremo; null = el centro
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+defecto:
+  diametro_mango_m: null
+  holgura_m: null
+  preagarre: null
+  agarre: null
+  apriete: null
+  dedos_libres: []
+  zona_agarre: null
+
+taladro:
+  dedos_libres: [Índice]        # el índice, libre para el gatillo
+  holgura_m: 0.02
+
+martillo:
+  zona_agarre: 0.75             # hacia el extremo del mango (palanca), no pegado a la cabeza
+
+destornillador: {}
+
+alicates: {}

@@ -1,0 +1,34 @@
+# Ruff (análisis estático). Lo pasa la integración continua en cada push: .github/workflows/pruebas.yml
+#   ruff check .            # desde la raíz del repo
+target-version = "py312"
+extend-exclude = [
+    # SDK y modelos de terceros: no son código nuestro
+    "MANUS_Core_3.2.1_SDK_Linux",
+    "orcahand_description-main",
+    "orca_core-main",
+    "fairino_description",
+    "fairino",
+    "web_windows",
+    "externos",
+    "venv_nivel6",
+    "venv_yolo",
+]
+
+[lint]
+# F: nombres sin definir, imports y variables sin usar · E9: errores de sintaxis · B: fallos típicos (bugbear)
+select = ["F", "E9", "B"]
+ignore = [
+    "B905",   # zip() sin strict=: estilo; cambiarlo puede romper bucles que cuentan con longitudes distintas
+    "B008",   # llamadas en los valores por defecto (math.radians(…), ord(…)): son constantes a propósito
+]
+
+[lint.per-file-ignores]
+# Funciones definidas dentro de un bucle que leen sus variables (B023). Están revisadas: se llaman en la misma
+# vuelta (o leen a propósito lo último, como el contexto de la tarea en modo.py).
+"Skill_Shield_Nivel_6.py" = ["B023"]
+"skill_shield/autonomo/modo.py" = ["B023"]
+"skill_shield/autonomo/choque_mano.py" = ["B023"]
+"skill_shield/autonomo/planificador_base.py" = ["B023"]
+"skill_shield/autonomo/tarea.py" = ["B023"]
+"tests/test_tarea.py" = ["B023"]
+"tests/test_teleop_fr5.py" = ["B023"]

@@ -1,5 +1,5 @@
 """
-Extrínseca A↔B AUTOMÁTICA con el cuerpo del operador (28-oct). Sin tablero ni pasos manuales.
+Extrínseca A↔B AUTOMÁTICA con el cuerpo del operador. Sin tablero ni pasos manuales.
 
 Por qué
 ───────
@@ -66,12 +66,12 @@ class ParametrosAutoExt:
                                     # si usa ≥1,5× más puntos que el que está en uso y no empeora)
     max_ajuste: int = 900           # pares como mucho en cada ajuste (submuestra): coste acotado
     # vigilancia ADAPTADA al residuo real: con cámaras de verdad, A y B ven caras distintas del
-    # cuerpo y la mediana A↔B "buena" ronda 8-10 cm (en la sala, 28-oct). Se recalibra solo si
+    # cuerpo y la mediana A↔B "buena" ronda 8-10 cm (en la sala). Se recalibra solo si
     # supera  max(umbral_mal_m, factor_mal · residuo_base + margen_mal_m)
     cada_n_teleop: int = 3          # durante la teleop solo se toman pares 1 de cada N fotogramas
     factor_mal: float = 1.5
     margen_mal_m: float = 0.03
-    # (30-nov) False = el ajuste en el MISMO hilo. Para las simulaciones y las pruebas: en un hilo aparte, cuántos
+    # False = el ajuste en el MISMO hilo. Para las simulaciones y las pruebas: en un hilo aparte, cuántos
     # fotogramas simulados pasaban hasta tener el resultado dependía de lo rápido que fuera el PC (la calibración
     # duraba 133 fotogramas o 222 según la vez, y a veces se acababan los 15 s y seguía sin la cámara B)
     en_hilo: bool = True
@@ -326,7 +326,7 @@ class AutoExtrinseca:
         a = self._arrays()
         if a is None:
             return False
-        if not self.par.en_hilo:                 # (30-nov) aquí mismo: el resultado, listo para resultado()
+        if not self.par.en_hilo:                 # aquí mismo: el resultado, listo para resultado()
             from concurrent.futures import Future
             self._fut = Future()
             try:

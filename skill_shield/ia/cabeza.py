@@ -1,5 +1,5 @@
 """
-Cámara de CABEZA dentro de la teleoperación — modo GRABACION del menú (16-nov).
+Cámara de CABEZA dentro de la teleoperación — modo GRABACION del menú.
 
 La teleoperación de siempre (cámaras A y C cruzadas + guante) MÁS lo que ve el modo autónomo con
 la cámara de cabeza (AUTONOMO_CAM_MXID, la antigua B), para grabar demos con el mundo:
@@ -100,7 +100,7 @@ class CamaraCabeza:
         if self.c_mapa is None:
             return None
         b, t = self.c_mapa.leer()
-        if not b or t is None or time.time() - t > max_edad_s:
+        if not b or t is None or time.monotonic() - t > max_edad_s:
             return None
         from skill_shield.autonomo.mapa import desempaquetar
         return desempaquetar(b)
@@ -210,7 +210,7 @@ class MundoGrabacion:
             except Exception:
                 caps_mano = None
         self.cab.publicar_pose(q, q_real is not None, caps_mano if q_real is not None else None)
-        # (1-dic) las mismas piezas (con la postura de la mano de ahora) para los choques con el mapa: con el brazo
+        # las mismas piezas (con la postura de la mano de ahora) para los choques con el mapa: con el brazo
         # de MuJoCo, que es con el que están calculadas
         if self.col is not None and hasattr(self.col, "poner_mano"):
             self.col.poner_mano(caps_mano, q_brazo_sim)

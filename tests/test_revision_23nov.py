@@ -1,5 +1,5 @@
 """
-(23-nov) Revisión tras la prueba de la pelota en la caja:
+Revisión tras la prueba de la pelota en la caja:
 
   1. Tiempo de planificar: se apunta en qué se va (llegadas, caminos, rodeos, cuRobo) y cuRobo que no SIRVE (no falla,
      pero ningún tramo suyo vale) se aparta del plan tras unos intentos y se apaga tras varios planes así.
@@ -177,17 +177,17 @@ def test_un_solo_escaneo_por_intento():
 def test_la_camara_atiende_la_peticion_de_escaneo_una_vez():
     import json
     from skill_shield.autonomo.mapa import ConstructorMapa
-    msg = json.dumps(dict(congelar=False, fijo_escanear_id="tarea-1-1", fijo_t=time.time(),
+    msg = json.dumps(dict(congelar=False, fijo_escanear_id="tarea-1-1", fijo_t=time.monotonic(),
                           fijo_excluir=[[0.3, -0.5, 0.2, 0.08]])).encode()
     hechos = []
-    falso = types.SimpleNamespace(canal_congelar=types.SimpleNamespace(leer=lambda: (msg, time.time())),
+    falso = types.SimpleNamespace(canal_congelar=types.SimpleNamespace(leer=lambda: (msg, time.monotonic())),
                                   _escaneo_hasta=None,
                                   escanear_fijo=lambda excluir=None: hechos.append(excluir))
     ConstructorMapa._peticion_tarea(falso)
     ConstructorMapa._peticion_tarea(falso)                       # el mismo id: no se repite
     assert hechos == [[[0.3, -0.5, 0.2, 0.08]]]
-    viejo = json.dumps(dict(fijo_escanear_id="tarea-1-2", fijo_t=time.time() - 120)).encode()
-    falso.canal_congelar = types.SimpleNamespace(leer=lambda: (viejo, time.time()))
+    viejo = json.dumps(dict(fijo_escanear_id="tarea-1-2", fijo_t=time.monotonic() - 120)).encode()
+    falso.canal_congelar = types.SimpleNamespace(leer=lambda: (viejo, time.monotonic()))
     ConstructorMapa._peticion_tarea(falso)                       # una petición vieja (cámara reiniciada): no
     assert len(hechos) == 1
 

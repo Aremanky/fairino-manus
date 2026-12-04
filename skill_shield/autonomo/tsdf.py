@@ -1,5 +1,5 @@
 """
-Fusión TSDF del mapa de obstáculos y mesas como planos (17-nov) — funciones puras.
+Fusión TSDF del mapa de obstáculos y mesas como planos — funciones puras.
 
 FUSIÓN TSDF (en vez de contar impactos)
   Cada cubo guarda la DISTANCIA CON SIGNO a la superficie más cercana a lo largo del rayo de la
@@ -143,7 +143,7 @@ def planos_horizontales(P, res=0.02, n_max=3, tol=0.012, min_puntos=300, inclina
     for _ in range(n_max):
         if len(resto) < min_puntos:
             break
-        mejor, mejor_n = None, None
+        mejor = None
         for _ in range(iteraciones):
             A, B, C = resto[rng.choice(len(resto), 3, replace=False)]
             n = np.cross(B - A, C - A)
@@ -153,7 +153,7 @@ def planos_horizontales(P, res=0.02, n_max=3, tol=0.012, min_puntos=300, inclina
             n /= nn
             inl = np.abs((resto - A) @ n) < tol
             if mejor is None or inl.sum() > mejor.sum():
-                mejor, mejor_n = inl, n
+                mejor = inl
         if mejor is None or mejor.sum() < min_puntos:
             break
         Q = resto[mejor]
@@ -187,7 +187,7 @@ class SeguidorSuperficies:
         self.pistas = []
 
     def actualizar(self, planos, ahora=None):
-        ahora = time.time() if ahora is None else ahora
+        ahora = time.monotonic() if ahora is None else ahora
         for z, poli, area in planos:
             c = poli.mean(0)
             pista = None

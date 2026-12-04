@@ -1,16 +1,16 @@
 """
-Banco de pruebas del planificador de la tarea (18-nov), con los planes GUARDADOS de verdad.
+Banco de pruebas del planificador de la tarea, con los planes GUARDADOS de verdad.
 
 Cada vez que se planifica en el modo autónomo se guarda lo que se usó (pose, sitios, mapa, mesa…) en
 diagnosticos/plan_ok_*.npz y diagnosticos/plan_fallido_*.npz. Este script los vuelve a planificar TODOS
 con el código y el config.py de ahora y dice cuántos salen y cuánto tardan. Así cada cambio del
 planificador se puede comparar con el anterior con datos, no a ojo:
 
-    python diagnosticos/banco_planes.py                          # diagnosticos/ + tests/datos/
-    python diagnosticos/banco_planes.py --guardar antes.json     # guardar los resultados…
+    python herramientas_diagnostico/banco_planes.py                          # diagnosticos/ + tests/datos/
+    python herramientas_diagnostico/banco_planes.py --guardar antes.json     # guardar los resultados…
     (cambiar algo)
-    python diagnosticos/banco_planes.py --comparar antes.json    # …y compararlos con los de ahora
-    python diagnosticos/banco_planes.py diagnosticos/plan_fallido_20261118_*.npz -v   # solo esos, con detalle
+    python herramientas_diagnostico/banco_planes.py --comparar antes.json    # …y compararlos con los de ahora
+    python herramientas_diagnostico/banco_planes.py diagnosticos/plan_fallido_20261118_*.npz -v   # solo esos, con detalle
 
 Sin robot ni cámara (con la GPU, si cuRobo está instalado y AUTONOMO_TAREA_PLANIFICADOR = "curobo").
 Ojo: la escena fija que se usa es la de AHORA (escena_fija.json), no la del momento del plan.

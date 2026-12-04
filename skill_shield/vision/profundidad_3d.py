@@ -4,7 +4,9 @@ Utilidades de percepción 3D (píxel + profundidad estéreo → punto 3D).
 (Extraído de Skill_Shield_Nivel_6.py — código sin cambios, solo reubicado.)
 """
 
-from config import *
+from config import (
+    ALTO_CAM, ANCHO_CAM, F_PX
+)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

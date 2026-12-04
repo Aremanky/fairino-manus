@@ -9,7 +9,7 @@ Calibración guante MANUS → OrcaHand, IMITACIÓN 1:1  (manus_calibracion.json,
                                                         # manus_calibracion.json (sin guante; guarda copia).
                                                         # Sirve también para pasar una calibración v3 a 1:1.
 
-QUÉ HACE (v4, 15-oct)
+QUÉ HACE (v4)
   El robot copia tus ángulos GRADO A GRADO (ver la cabecera de manus_guante.py):
       q_robot = q_ref + signo · (tu ángulo − tu ángulo con la mano abierta)
   La calibración ya NO estira tu recorrido al del robot, NO graba pinzas ni poses que
@@ -20,7 +20,7 @@ QUÉ HACE (v4, 15-oct)
       articulación, ajustado con tus 3 poses del pulgar.
   Las pinzas de calibraciones anteriores se ignoran.
 
-v5 (15-oct) — MODO "cierre" (config.MANUS_MAPEO, por defecto): con el 1:1 puro los dedos
+v5 — MODO "cierre" (config.MANUS_MAPEO, por defecto): con el 1:1 puro los dedos
   no tocaban la palma (proporciones de la OrcaHand: necesita ~97° de nudillo y tu puño son
   71-84°). Ahora cada flexión es una RECTA por dos poses tuyas: mano abierta → robot recto,
   PUÑO → robot con la yema en la palma; el pulgar cruzado → pulgar del robot apoyado en la
@@ -242,7 +242,7 @@ def main():
         if media is None:
             continue
         medidas[clave] = media
-        # Dos poses del pulgar iguales = una está mal hecha (13-oct: "plano" salió como "cruz")
+        # Dos poses del pulgar iguales = una está mal hecha ("plano" salió como "cruz")
         while True:
             gemela = pose_pulgar_gemela(medidas, clave)
             if gemela is None:

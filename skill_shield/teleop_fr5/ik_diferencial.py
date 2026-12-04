@@ -1,5 +1,5 @@
 """
-IK DIFERENCIAL PONDERADA para la teleoperación del FR5 (28-oct, tras el análisis del vídeo).
+IK DIFERENCIAL PONDERADA para la teleoperación del FR5 (tras el análisis del vídeo).
 
 Por qué sustituye a la IK analítica de ik_teleop.ControlIKFR5
 ──────────────────────────────────────────────────────────────
@@ -162,9 +162,9 @@ class ControlIKDiferencial:
             # y con el soporte inclinado deja fuera posturas humanas (brazo colgando: q2 ≈ −110°
             # o −174°). Aquí el hombro solo tiene los límites del FR5; codo y muñeca, la caja
             # humana como coste + margen_duro_deg como tope.
-            # 9-nov: la banda de q1 se midió con la base montada como en el diseño del soporte
+            # la banda de q1 se midió con la base montada como en el diseño del soporte
             # (brazo hacia DELANTE con q1 = 0). Si la base real está girada sobre la placa
-            # (giro_base_grados, diagnosticos/ajustar_gemelo.py), la misma postura humana
+            # (giro_base_grados, calibraciones/ajustar_gemelo.py), la misma postura humana
             # necesita otro q1: la banda se desplaza lo que haga falta para que "delante" siga
             # cayendo donde caía.
             q1_delante = self.postura.q12_para_direccion(np.asarray(self.par.ejes[2], float))[0]
@@ -302,7 +302,7 @@ class ControlIKDiferencial:
         de sí mismo cuando están a menos de d_col_activa. None si no hay nada cerca."""
         pd = self.pd
         WO = WO if WO is not None else self._ejes_mundo(m)
-        # (30-nov) con las cápsulas ajustadas a las mallas, un nombre puede tener varias; cada una dice qué joint la
+        # con las cápsulas ajustadas a las mallas, un nombre puede tener varias; cada una dice qué joint la
         # mueve (k): la jacobiana sale de ese eslabón
         caps = self.col.capsulas(q, m)
         por = {}
@@ -333,7 +333,7 @@ class ControlIKDiferencial:
                     d = dist - c.r - o.r - ent.margen
                     if d < pd.d_col_activa and dist > 1e-6:
                         fila(v / dist, self._jac_punto(m, pa, k, WO), d)
-                for o in ent.cajas:                       # 5-nov: mesa, peana, cámaras, zonas
+                for o in ent.cajas:                       # mesa, peana, cámaras, zonas
                     if _lejos_caja(c.a, c.b, c.r, o, pd.d_col_activa + ent.margen):
                         continue
                     pa, n, sd = o.segmento(c.a, c.b)
@@ -459,7 +459,6 @@ class ControlIKDiferencial:
         p = Rt @ OFFSET_MUNECA_ORCA + Tt[:3, 3]
         f = obj["R_mano"][:, 1]
         f = f / np.linalg.norm(f)
-        ms = math.radians(self.pd.margen_suave_deg)
         lim = [i for i in range(2, 6)
                if q[i] > self.hi_h[i] or q[i] < self.lo_h[i]]
         return dict(err_pos=float(np.linalg.norm(np.asarray(obj["p_muneca"], float) - p)),

@@ -9,7 +9,7 @@ Uso mínimo (ver la integración en Skill_Shield_Nivel_6.py y el simulador):
     q, info = teleop.actualizar({"A": obs_a, "B": obs_b}, t, mano=(f_h, l_h), q_actual=q_robot)
     if q is not None: enviar q (6 joints) al generador suave / al robot
 
-Calibración al pulsar [A] (28-oct: TODO automático, sin medir nada a mano):
+Calibración al pulsar [A] (TODO automático, sin medir nada a mano):
   1. "camaras": se comprueba la extrínseca A↔B con los puntos del cuerpo; si no vale, se
      recalcula con el propio cuerpo (autocalib.AutoExtrinseca) — mueve un poco los brazos.
   2. "huesos": T-pose con el brazo estirado: longitudes de brazo y antebrazo (solo fotogramas
@@ -21,7 +21,7 @@ una cámara), se recalibra sola en segundo plano.
 Estados (info["estado"]): "calibrando", "desarmado", "sin_medida", "hold", "exacta", "aprox",
 "transicion", "bloqueado".
 
-ARMADO Y ENTRADA LENTA (5-nov): calibrar NO mueve el robot.
+ARMADO Y ENTRADA LENTA: calibrar NO mueve el robot.
   · Con cfg.requiere_armado, al acabar la calibración el estado es "desarmado": no se devuelve
     ningún q (el robot se queda donde está) hasta que alguien llame a armar() (el pedal).
     desarmar() lo vuelve a dejar quieto; iniciar_calibracion() siempre desarma.
@@ -52,13 +52,13 @@ class ConfigTeleop:
     hold_s: float = 0.5                   # s que se mantiene el último objetivo sin medida nueva
     longitudes_manual: tuple = None       # (brazo, antebrazo) m si no se quiere calibrar
     n_calibracion: int = 30
-    ik: str = "diferencial"               # "diferencial" (ik_diferencial, 28-oct) | "analitica" (ik_teleop)
+    ik: str = "diferencial"               # "diferencial" (ik_diferencial) | "analitica" (ik_teleop)
     auto_extrinseca: bool = True          # comprobar / recalcular la extrínseca A↔B con el cuerpo
     vigilar_extrinseca: bool = True       # ... y vigilarla durante la teleoperación
     vertical_auto: bool = True            # vertical del tronco medida en la T-pose
     huesos_triangulados: bool = True      # huesos solo con las dos cámaras (si hay dos)
-    requiere_armado: bool = False         # 5-nov: tras calibrar, quieto hasta armar() (pedal)
-    v_entrada: float = None               # 5-nov: rad/s máx. al arrancar desde la postura real (None = sin tope)
+    requiere_armado: bool = False         # tras calibrar, quieto hasta armar() (pedal)
+    v_entrada: float = None               # rad/s máx. al arrancar desde la postura real (None = sin tope)
     entrada_fin_rad: float = 0.05         # a menos de esto (rad, cada joint) del objetivo acaba la entrada
 
 
@@ -120,7 +120,7 @@ class TeleopBrazoFR5:
         self.p_w_filtrada = None
         self.info = {"estado": "sin_medida"}
         self.ultima_medida = None             # salida de la fusión del último fotograma (diagnóstico)
-        self.armado = False                   # 5-nov: pedal (solo cuenta con cfg.requiere_armado)
+        self.armado = False                   # pedal (solo cuenta con cfg.requiere_armado)
         self._entrando = False
         self._q_entrada = None
         if self.calib.longitudes is not None:
@@ -340,7 +340,7 @@ class TeleopBrazoFR5:
             if hasattr(self.ik, "arrancando"):
                 self.ik.arrancando = True
             self.retarget.reiniciar_roll(self.cadena.fk(self.ik.q)["T_tool"][:3, :3])
-            self._entrando = self.cfg.v_entrada is not None   # 5-nov: arranque lento
+            self._entrando = self.cfg.v_entrada is not None   # arranque lento
             self._q_entrada = self.ik.q.copy()
         if self.fase_cal == "camaras":            # (solo si se llama directamente sin cámaras)
             self.fase_cal = "huesos"
@@ -405,7 +405,7 @@ class TeleopBrazoFR5:
         q, info_ik = self.ik.resolver(obj, t, dt)
         entrando = False
         if self._entrando:
-            # 5-nov: entrada lenta. La salida va hacia la de la IK a v_entrada como mucho, y la
+            # entrada lenta. La salida va hacia la de la IK a v_entrada como mucho, y la
             # IK sigue desde la postura limitada (es por donde va el robot de verdad).
             q = np.asarray(q, dtype=float)
             d = q - self._q_entrada
@@ -430,7 +430,7 @@ class TeleopBrazoFR5:
 
 class TeleopEnParalelo:
     """
-    Ejecuta TeleopBrazoFR5.actualizar en un hilo aparte (28-oct, fluidez).
+    Ejecuta TeleopBrazoFR5.actualizar en un hilo aparte (fluidez).
 
     El bucle principal entrega el fotograma N (lanzar) y, en la vuelta siguiente, recoge su
     resultado (recoger) antes de entregar el N+1. Mientras tanto espera a la cámara y corre

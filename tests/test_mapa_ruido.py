@@ -1,5 +1,5 @@
 """
-Mapa de obstáculos contra el RUIDO de la profundidad (11-nov), sin cámara:
+Mapa de obstáculos contra el RUIDO de la profundidad, sin cámara:
 
     python -m pytest tests/test_mapa_ruido.py -q
 

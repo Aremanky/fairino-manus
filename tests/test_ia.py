@@ -1,4 +1,4 @@
-"""Pruebas de la IA (16-nov), sin hardware: grabación formato 3, datos, receta, ventanas, política,
+"""Pruebas de la IA, sin hardware: grabación formato 3, datos, receta, ventanas, política,
 filtro de seguridad, ensayo en lazo cerrado y, si hay torch, entrenar → cargar → reproducir.
 
     python -m pytest tests/test_ia.py -q
@@ -330,7 +330,7 @@ def test_si_se_mueve_la_pelota_el_gesto_es_el_mismo(tmp_path):
 
 
 def test_marco_de_agarre_mano_girada_mismo_gesto(tmp_path):
-    """16-nov: el mismo agarre con la pelota en otro sitio de la mesa y la mano llegando GIRADA
+    """el mismo agarre con la pelota en otro sitio de la mesa y la mano llegando GIRADA
     (otro joint1) → con el marco de agarre, entradas y acciones IDÉNTICAS; con los ejes del mundo
     (como antes), no."""
     ra, _ = grabar_episodio(str(tmp_path / "a"))

@@ -154,7 +154,7 @@ def inspeccionar(raiz, cfg):
     print(f"📂 {raiz}\n   escenas BOP encontradas: {len(esc)}")
     if not esc:
         print("   ✗ Ninguna carpeta con scene_gt.json y rgb/. ¿Está descomprimido? Primeros niveles:")
-        for d, sub, fs in os.walk(raiz):
+        for d, _sub, fs in os.walk(raiz):
             nivel = os.path.relpath(d, raiz).count(os.sep)
             if nivel > 2:
                 continue

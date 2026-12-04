@@ -1,5 +1,5 @@
 """
-Límite del J4 para el modo «Gemelo con sliders» (23-nov).
+Límite del J4 para el modo «Gemelo con sliders».
 
 Si la muñeca se dobla mucho, la OrcaHand vuelve hacia atrás y se acerca al giro del J4 del FR5, y eso
 rompe una pieza de la mano. Aquí se comprueba SOLO eso: el hueco entre la mano (sus mallas reales del

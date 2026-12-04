@@ -77,7 +77,37 @@ from concurrent.futures import ThreadPoolExecutor
 # ══════════════════════════════════════════════════════════════════════════════
 # IMPORTACIÓN DEL PANEL DE CONFIGURACIÓN GLOBAL (NIVEL 6)
 # ══════════════════════════════════════════════════════════════════════════════
-from config import *
+import config as _config
+from config import (
+    ALTO_CAM, ANCHO_CAM, ANG_BRAZO_HOLD_S, ARM_JOINTS, ARM_Z_MINIMA, ARRIBA_REF, BRAZO_FUENTE_3D, BRAZO_HUMANO,
+    CALIB_HUESOS_FRAMES, CAM_A_IR_MA, CAM_C_MXID, CAM_FOV_COMPLETO, CODO_FLEX_MAX, DEBUG_ANGULOS_BRAZO,
+    DEBUG_ANGULOS_CADA_S, DEBUG_PINZA, DEBUG_PINZA_CADA_S, ESCALA_VENTANA, FILTRO_ONE_EURO, FINO_ESCALA,
+    FINO_ESCALA_GIRO, FINO_SALIDA_VEL, FISICA_EN_HILO, FISICA_HZ, FISICA_RETRASO_MAX, FUSION_DIR_MAX_DEG, F_PX,
+    HAND_GRAVCOMP, HIBRIDO_CODO_DUDOSO, HIBRIDO_CODO_SOLO_FIABLE, HIBRIDO_IK_ITER, HIBRIDO_IK_PASO, HIBRIDO_MODO,
+    HIBRIDO_OBJETIVO, HIBRIDO_PESO, HIBRIDO_PESO_CODO, HIBRIDO_SUAVIZADO, HOMBRO_AZ_LIBRE_ELEV, HOMBRO_AZ_MAX,
+    HOMBRO_AZ_MIN, HOMBRO_EXT_ELEV, HOMBRO_PROF_HACIA_TORSO, HUMERO_ROT_EXT, HUMERO_ROT_INT, IK_PESO_CONTINUIDAD,
+    IK_RESCATE_EN_FINO, IK_RESCATE_ERROR, IK_RESCATE_ESPERA, IK_RESCATE_GIRADA, IK_RESCATE_MEJORA,
+    IK_RESCATE_TIEMPO, IMITAR_CALIBRAR_TPOSE, IMITAR_LIMITES, IMITAR_REFERENCIA, IMITAR_SUAVIZADO,
+    IMITAR_TPOSE_SIM_AL_CALIBRAR, IMITAR_VEL_MAX, JOINT5_FIJO, LIMITES_CTRL, LIMITES_CTRL_BRAZO, LM_CORAZON_MCP,
+    LM_INDICE_MCP, LM_MENIQUE_MCP, LM_MUNECA, LONG_BRAZO_MANUAL, MANO_EN_PARALELO, MANO_RECORTE, MANO_RECORTE_HD,
+    MODO_BRAZO, MOSTRAR_ESQUELETO_CUERPO, MULTICAMARA_ACTIVA, MULTICAM_MOSTRAR_B, N_ACT, OFFSET_MANO, PERFIL_BUCLE,
+    PERFIL_BUCLE_CADA_S, PINZA_UMBRAL_ON, POSE_VISIBILIDAD_MIN, POSICION_STANDBY, POSICION_STANDBY_BRAZO,
+    PROF_MIN_PIXELES, PROF_PERCENTIL, PROF_RADIO_PX, PROF_Z_MAX, PROF_Z_MIN, PRONO_ESCALA, PRONO_JOINT,
+    PRONO_LIMITE, PRONO_MODO, PRONO_SIGNO, PRONO_SUAVIZADO, PRONO_VEL_MAX, PRONO_Z_ESCALA, PUERTO_HARDWARE,
+    RUTA_LOGO, RUTA_XML, SALTO_VEL_MAX, SOPORTE_SUELO_Z, SUAVE_ACEL_MAX, SUAVE_ACTIVO, SUAVE_VEL_MAX,
+    TALADRO_POS_SOPORTE, TELEOP_FR5_LIMITES, TELEOP_FR5_PEDAL, TELEOP_FR5_Z_MIN, T_POSE_HUMANA, UMBRAL_BLOQUEO,
+    VISOR_VISTA_INICIAL, ZONA_MUERTA_PALMA
+)
+
+
+def _cfg():
+    """La configuración como diccionario: todo config.py y, encima, las globales de este programa (MODO_EJECUCION
+    lo elige el menú). Es lo que antes daba globals() con el «from config import *»."""
+    d = {k: v for k, v in vars(_config).items() if not k.startswith("__")}
+    d.update({k: v for k, v in globals().items() if not k.startswith("__")})
+    return d
+
+
 from skill_shield.hardware.orca_hardware import OrcaHardwareWrapper
 
 # ── Módulos del proyecto (paquete skill_shield) ──────────────────────────────
@@ -111,9 +141,9 @@ from skill_shield.brazo.ik_codo_muneca import (
     FiltroOneEuro, lateral_mano_humana_mundo, objetivo_mano_hibrido, objetivos_codo_muneca,
     objetivos_codo_palma, peso_codo_humano, q6_para_orientacion, rescatar_ik,
     resolver_ik_codo_muneca, semilla_girada,
-    bloqueo_base, codo_fiable,                       # 7-oct: base estable + codo fiable
+    bloqueo_base, codo_fiable,                       # base estable + codo fiable
 )
-# — 7-oct: límites humanos de hombro y codo (limites_humanos.py, LIMITES_HUMANOS en config.py) —
+# — límites humanos de hombro y codo (limites_humanos.py, LIMITES_HUMANOS en config.py) —
 from skill_shield.brazo.limites_humanos import (
     completar_hib, LIMITES_HUMANOS, LimitesHumanos, objetivos_codo_palma_fiel,
     RETARGET_FIEL, semilla_codo_espejo,
@@ -152,13 +182,13 @@ def main():
     #             HARDWARE_REAL, pero el BRAZO se mueve con la ventana de sliders
     #             (skill_shield/interfaz/sliders_brazo.py)
     #   [Extra 3] 🤖 Mano Física + Gemelo   → HARDWARE_REAL
-    #   [Extra 4] 🎥 Grabación              → GRABACION (16-nov): HARDWARE_REAL + cámara de cabeza
+    #   [Extra 4] 🎥 Grabación              → GRABACION: HARDWARE_REAL + cámara de cabeza
     #             (herramientas, pelotas, mapa de obstáculos y frenado) para grabar demos
-    #   [OK]      🧠 Funcionamiento autónomo → AUTONOMO (10-nov; paquete skill_shield/autonomo/)
+    #   [OK]      🧠 Funcionamiento autónomo → AUTONOMO (paquete skill_shield/autonomo/)
     #   [Cancel]  ✖ Salir
     # zenity devuelve 1 tanto para Cancel como para los botones extra; los extra se distinguen
     # porque escriben su etiqueta en stdout. Cerrar la ventana (X / Esc) devuelve lo mismo que
-    # Cancel: por eso Cancel es «Salir» (23-nov) y cerrar la ventana termina el programa. Con
+    # Cancel: por eso Cancel es «Salir» y cerrar la ventana termina el programa. Con
     # --default-cancel, Intro también es «Salir» (nunca arranca un modo por accidente).
     import subprocess
     global MODO_EJECUCION
@@ -221,33 +251,33 @@ def main():
     # arranca las suyas (FR5, cámaras, web y gemelo en MuJoCo).
     if MODO_EJECUCION == "AUTONOMO":
         from skill_shield.autonomo.modo import ejecutar as ejecutar_autonomo
-        ejecutar_autonomo(globals())
+        ejecutar_autonomo(_cfg())
         return
     modo_sliders = MODO_EJECUCION == "GEMELO_SLIDERS"
-    # 16-nov: GRABACION = HARDWARE_REAL (misma teleoperación, mismo FR5 con pedal) + cámara de cabeza
+    # GRABACION = HARDWARE_REAL (misma teleoperación, mismo FR5 con pedal) + cámara de cabeza
     modo_grabacion = MODO_EJECUCION == "GRABACION"
     mano_fisica  = MODO_EJECUCION in ("HARDWARE_REAL", "GEMELO_SLIDERS", "GRABACION")   # OrcaHand por USB
-    # 13-nov: en GEMELO_SLIDERS el brazo va con los sliders y los dedos con el guante MANUS: las
+    # en GEMELO_SLIDERS el brazo va con los sliders y los dedos con el guante MANUS: las
     # cámaras OAK-D no hacen falta y NO se abren (SLIDERS_SIN_CAMARAS = False → como antes).
-    sin_camaras  = modo_sliders and bool(globals().get("SLIDERS_SIN_CAMARAS", True))
+    sin_camaras  = modo_sliders and bool(_cfg().get("SLIDERS_SIN_CAMARAS", True))
 
     # ── FR5 REAL (proceso fr5_servo, ServoJ cada 8 ms) ──
     # Se arranca AQUÍ, antes del visor, las cámaras y los hilos: el proceso se crea con fork.
-    # 9-nov: en los dos modos con hardware se arranca aunque FR5_REAL_ACTIVO sea False, cada uno
+    # en los dos modos con hardware se arranca aunque FR5_REAL_ACTIVO sea False, cada uno
     # con su simulacro y velocidad máxima:
     #   · GEMELO_SLIDERS → SLIDERS_FR5_*   (se arma con ARMAR en la ventana de sliders)
     #   · HARDWARE_REAL  → TELEOP_REAL_*   (teleoperación con cámaras; se arma con el PEDAL)
     # En SIMULACION solo si FR5_REAL_ACTIVO = True (como antes).
     fr5 = None
-    _cfg_fr5 = dict(globals())
+    _cfg_fr5 = _cfg()
     _pref_fr5 = {"GEMELO_SLIDERS": "SLIDERS", "HARDWARE_REAL": "TELEOP_REAL",
                  "GRABACION": "TELEOP_REAL"}.get(MODO_EJECUCION)
-    _fr5_por_modo = _pref_fr5 is not None and bool(globals().get(f"{_pref_fr5}_CON_FR5", True))
+    _fr5_por_modo = _pref_fr5 is not None and bool(_cfg().get(f"{_pref_fr5}_CON_FR5", True))
     if _fr5_por_modo:
-        _cfg_fr5["FR5_SIMULACRO"] = bool(globals().get(f"{_pref_fr5}_FR5_SIMULACRO", False))
-        _cfg_fr5["FR5_VEL_MAX_DEG_S"] = min(float(globals().get("FR5_VEL_MAX_DEG_S", 60.0)),
-                                            float(globals().get(f"{_pref_fr5}_FR5_VEL_MAX_DEG_S", 30.0)))
-    if globals().get("FR5_REAL_ACTIVO", False) or _fr5_por_modo:
+        _cfg_fr5["FR5_SIMULACRO"] = bool(_cfg().get(f"{_pref_fr5}_FR5_SIMULACRO", False))
+        _cfg_fr5["FR5_VEL_MAX_DEG_S"] = min(float(_cfg().get("FR5_VEL_MAX_DEG_S", 60.0)),
+                                            float(_cfg().get(f"{_pref_fr5}_FR5_VEL_MAX_DEG_S", 30.0)))
+    if _cfg().get("FR5_REAL_ACTIVO", False) or _fr5_por_modo:
         fr5 = FR5Servo.desde_config(_cfg_fr5)
         if not fr5.iniciar():
             print("   El programa sigue SOLO en simulación (el FR5 no recibe nada).")
@@ -257,18 +287,18 @@ def main():
     if modo_sliders:
         from skill_shield.interfaz.sliders_brazo import (
             SlidersBrazo, SIN_FR5, FR5_ESPERA, FR5_ENVIANDO, FR5_ERROR)
-        sliders = SlidersBrazo.desde_config(globals())
+        sliders = SlidersBrazo.desde_config(_cfg())
         if not sliders.iniciar():
             print("   GEMELO_SLIDERS sin ventana: la mano funciona, el brazo NO se mueve.")
         elif fr5 is None or not fr5.conectado:
             sliders.mensaje("Sin conexión con el FR5: los sliders solo mueven el simulador.")
     fr5_al_inicio = fr5 is not None and fr5.conectado   # (si falla luego, los sliders desarman)
-    # 23-nov: límite del J4 (la mano no se acerca al giro del J4: rompería una pieza). Se prepara
+    # límite del J4 (la mano no se acerca al giro del J4: rompería una pieza). Se prepara
     # en un hilo DESPUÉS de los fork de fr5_servo y de la ventana de sliders.
     limite_j4 = None
-    if modo_sliders and globals().get("SLIDERS_LIMITE_J4", True):
+    if modo_sliders and _cfg().get("SLIDERS_LIMITE_J4", True):
         from skill_shield.interfaz.limite_j4 import LimiteJ4
-        limite_j4 = LimiteJ4.desde_config(globals()).iniciar()
+        limite_j4 = LimiteJ4.desde_config(_cfg()).iniciar()
     obj_sl_ok, aviso_j4 = None, False    # último objetivo de los sliders que ha pasado el límite del J4
 
     # — Cargar modelo MuJoCo (UNA SOLA VEZ) —
@@ -353,7 +383,7 @@ def main():
         ctrl_mano[i] = float(v)
     mujoco.mj_step(modelo, datos)
 
-    # — FR5 REAL (5-nov): el simulador NO es el estado real. Con el robot conectado, el brazo
+    # — FR5 REAL: el simulador NO es el estado real. Con el robot conectado, el brazo
     #   de MuJoCo se pone en la postura LEÍDA del FR5 (al arrancar, al entrar en teleoperación y
     #   en cada vuelta mientras está desarmado), así la IK y el generador suave salen de ahí. —
     idx_ctrl_brazo = [mujoco.mj_name2id(modelo, mujoco.mjtObj.mjOBJ_ACTUATOR, f"act_{_j}")
@@ -377,14 +407,14 @@ def main():
             if not _sincronizar_con_fr5("arranque"):
                 print("⚠ FR5: sin postura real → el simulador arranca en POSICION_STANDBY_BRAZO")
 
-    # — 9-nov: brazo FANTASMA (objetivo) + puntas objetivo/real en el visor (solo visual) —
+    # — brazo FANTASMA (objetivo) + puntas objetivo/real en el visor (solo visual) —
     fantasma = None
     _t_debug_gemelo = [0.0]    # último print del diagnóstico del gemelo
-    if globals().get("FANTASMA_ACTIVO", True):
+    if _cfg().get("FANTASMA_ACTIVO", True):
         try:
             from skill_shield.interfaz.fantasma import FantasmaBrazo
             fantasma = FantasmaBrazo(modelo, ARM_JOINTS,
-                                     cuerpo_punta=globals().get("FANTASMA_CUERPO_PUNTA", "mano_mount"))
+                                     cuerpo_punta=_cfg().get("FANTASMA_CUERPO_PUNTA", "mano_mount"))
         except Exception as _e_f:
             print(f"⚠ Brazo fantasma desactivado ({_e_f})")
             fantasma = None
@@ -410,41 +440,41 @@ def main():
     }
     # — Variables de dataset e IA —
     tarea_actual    = None # nombre de la tarea/maniobra que se está grabando ahora
-    # 5-nov: grabadora BRAZO + MANO a ritmo fijo desde el hilo de la física (formato 2)
+    # grabadora BRAZO + MANO a ritmo fijo desde el hilo de la física (formato 2)
     from skill_shield.ia.grabador import GrabadorEpisodio
     grabador = GrabadorEpisodio.desde_modelo(
-        modelo, ARM_JOINTS, OFFSET_MANO, N_ACT, fps=float(globals().get("IA_FPS", 30.0)),
-        robot=str(globals().get("ROBOT_BRAZO", "?")),
-        recortar=bool(globals().get("IA_RECORTAR_QUIETOS", True)))
-    # 16-nov: formato 3 — además, el mundo: FR5 y OrcaHand reales, táctiles y el objeto más cercano
+        modelo, ARM_JOINTS, OFFSET_MANO, N_ACT, fps=float(_cfg().get("IA_FPS", 30.0)),
+        robot=str(_cfg().get("ROBOT_BRAZO", "?")),
+        recortar=bool(_cfg().get("IA_RECORTAR_QUIETOS", True)))
+    # formato 3 — además, el mundo: FR5 y OrcaHand reales, táctiles y el objeto más cercano
     # a la palma (cámara de cabeza si está libre, o la mesa del taller [3] en MuJoCo). Lo mismo
     # alimenta al modo IA [I]. Si algo falta se graba vacío (NaN) y la red lo sabe.
     fuentes_ia = None
-    # 16-nov (modo GRABACION): la cámara de cabeza del autónomo (herramientas, pelotas, mapa)
+    # (modo GRABACION): la cámara de cabeza del autónomo (herramientas, pelotas, mapa)
     cabeza_grab, mundo_grab = None, None
-    agarre_grab = None      # 16-nov: agarre asistido (planificador → postura de agarre → relativo + pedal)
+    agarre_grab = None      # agarre asistido (planificador → postura de agarre → relativo + pedal)
     if modo_grabacion:
         try:
             from skill_shield.ia.cabeza import CamaraCabeza
-            cabeza_grab = CamaraCabeza.lanzar(globals(), os.path.dirname(os.path.abspath(__file__)),
-                                              con_mapa=bool(globals().get("GRABACION_MAPA", True)))
+            cabeza_grab = CamaraCabeza.lanzar(_cfg(), os.path.dirname(os.path.abspath(__file__)),
+                                              con_mapa=bool(_cfg().get("GRABACION_MAPA", True)))
         except Exception as _e_cab:
             print(f"⚠️  GRABACIÓN: no se pudo lanzar la cámara de cabeza ({_e_cab}): sin objetos ni mapa.")
             cabeza_grab = None
-    if globals().get("IA_FUENTES_GRABACION", True) or cabeza_grab is not None:
+    if _cfg().get("IA_FUENTES_GRABACION", True) or cabeza_grab is not None:
         try:
             from skill_shield.ia.fuentes import FuenteObjetosSim, crear_fuentes_teleop
             _obj_sim_ia = (FuenteObjetosSim(datos, {_n: _v[0] for _n, _v in taller.objetos.items()},
                                             visible=lambda: taller.visible)
                            if taller.disponible and taller.objetos else None)
             fuentes_ia = crear_fuentes_teleop(
-                globals(), os.path.dirname(os.path.abspath(__file__)), list(ARM_JOINTS),
+                _cfg(), os.path.dirname(os.path.abspath(__file__)), list(ARM_JOINTS),
                 grabador.nombres[len(ARM_JOINTS):], fr5=fr5, mano_real=mano_real,
                 # (guante se crea más abajo: hasta entonces, sin táctiles)
                 tactil=lambda: (guante.tactil.fuerzas()
                                 if guante is not None and getattr(guante, "tactil", None) is not None else None),
                 # cámara de cabeza solo en la teleoperación con cámaras y si no la usa (cámara A
-                # sola); en el gemelo con sliders no se abre ninguna cámara (13-nov)
+                # sola); en el gemelo con sliders no se abre ninguna cámara
                 objetos_sim=_obj_sim_ia, camara_libre=not sin_camaras and not MULTICAMARA_ACTIVA,
                 hardware=mano_fisica and not modo_sliders,
                 objetos_camara=cabeza_grab.fuente_objetos if cabeza_grab is not None else None)
@@ -454,7 +484,7 @@ def main():
             fuentes_ia = None
     if cabeza_grab is not None:
         from skill_shield.ia.cabeza import MundoGrabacion
-        mundo_grab = MundoGrabacion(cabeza_grab, fuentes_ia, modelo=modelo, cfg=globals())
+        mundo_grab = MundoGrabacion(cabeza_grab, fuentes_ia, modelo=modelo, cfg=_cfg())
         if fuentes_ia is not None:
             fuentes_ia.frenado = lambda: mundo_grab.frenando       # ev:frenado en cada fila
 
@@ -502,7 +532,7 @@ def main():
                              cwd=os.path.dirname(os.path.abspath(__file__)))
 
     def _medida_humano(teleop, t):
-        """16-nov: tu mano ya en el mundo del robot (p_muneca, R_mano) si la teleop la acaba de medir."""
+        """tu mano ya en el mundo del robot (p_muneca, R_mano) si la teleop la acaba de medir."""
         o, t_o = getattr(teleop, "obj_prev", None), getattr(teleop, "t_obj", None)
         if o is None or t_o is None or t - t_o > float(getattr(teleop.cfg, "hold_s", 0.3)):
             return None
@@ -519,7 +549,7 @@ def main():
     modo_ia_real  = False
     modo_demo_taladro = False   # [5] demo automática: coger taladro y agujerear el techo
     red_neuronal  = None
-    tarea_ia      = None        # 16-nov: tarea a reproducir de un modelo multitarea
+    tarea_ia      = None        # tarea a reproducir de un modelo multitarea
 
     pipeline = None if sin_camaras else crear_pipeline_oak()
     salir    = False
@@ -529,7 +559,7 @@ def main():
 
     # — Guante MANUS: dedos de la OrcaHand desde el guante (la muñeca sigue con la cámara) —
     guante = None
-    if globals().get("FUENTE_DEDOS", "camara") == "manus":
+    if _cfg().get("FUENTE_DEDOS", "camara") == "manus":
         guante = GuanteManus()
         if not guante.iniciar():
             print("⚠️  [MANUS] Sin guante y SIN cámaras (gemelo con sliders): los dedos NO se moverán."
@@ -552,7 +582,7 @@ def main():
 
         # ══════════════════════════════════════════════════
         # ESTADO A2 — MODO IA REAL (Aprendizaje por demostración)
-        # Reproduce un modelo entrenado con [E] a partir de las grabaciones [G]. 16-nov: la política
+        # Reproduce un modelo entrenado con [E] a partir de las grabaciones [G]. la política
         # (skill_shield/ia/politica.py) ve LO MISMO que al entrenar —la postura (real si la hay), los
         # táctiles y el objeto, que se fija al arrancar— y cada acción pasa por el filtro de
         # seguridad antes de mover nada. Los modelos antiguos (ciegos) se reproducen como antes.
@@ -572,7 +602,7 @@ def main():
             try:
                 politica = Politica(red_neuronal, tarea=tarea_ia,
                                     cadena=getattr(fuentes_ia, "cadena", None),
-                                    peso_exp=float(globals().get("IA_PESO_EXP", 0.15)))
+                                    peso_exp=float(_cfg().get("IA_PESO_EXP", 0.15)))
             except Exception as _e_pol:
                 print(f"❌ Modo IA: {_e_pol}")
                 modo_ia_real = False
@@ -604,12 +634,12 @@ def main():
             filtro_ia = FiltroSeguridad(
                 lim_brazo=LIMITES_CTRL_BRAZO if con_brazo else None,
                 lim_mano=[LIMITES_CTRL[int(c) - OFFSET_MANO] for c in cidx_mano_ia],
-                v_max_brazo=float(globals().get("IA_V_MAX_BRAZO", 1.0)), dt=dt_objetivo,
-                salto_max=float(globals().get("IA_SALTO_MAX_RAD", 0.35)) if politica.usa_ik else None,
-                max_dist_objeto=float(globals().get("IA_MAX_DIST_OBJETO_M", 0.35)) if politica.usa_ik else None,
+                v_max_brazo=float(_cfg().get("IA_V_MAX_BRAZO", 1.0)), dt=dt_objetivo,
+                salto_max=float(_cfg().get("IA_SALTO_MAX_RAD", 0.35)) if politica.usa_ik else None,
+                max_dist_objeto=float(_cfg().get("IA_MAX_DIST_OBJETO_M", 0.35)) if politica.usa_ik else None,
                 libre=col_ia.libre if col_ia is not None else None)
-            progreso_fin = float(globals().get("IA_PROGRESO_FIN", 0.97))
-            parar_al_terminar = bool(globals().get("IA_PARAR_AL_TERMINAR", True))
+            progreso_fin = float(_cfg().get("IA_PROGRESO_FIN", 0.97))
+            parar_al_terminar = bool(_cfg().get("IA_PARAR_AL_TERMINAR", True))
             print(f"🧠 Modo IA (ACT) — {'BRAZO + MANO' if con_brazo else 'solo MANO'}"
                   + (f" · tarea '{politica.tarea}'" if politica.tarea else "")
                   + f": {1 / dt_objetivo:.0f} Hz, {n_sub} pasos de física por fotograma (tiempo real)."
@@ -624,7 +654,7 @@ def main():
             if fr5_ia is not None:
                 print("🦾 FR5 REAL conectado: la reproducción empieza PARADA. Pisa el PEDAL para "
                       "arrancar (el robot sale de su postura real) y otra vez para parar.")
-            pedal_ia = Pedal.desde_config(globals())
+            pedal_ia = Pedal.desde_config(_cfg())
             en_marcha = False
             fr5_ia_enviando = False
             aviso_ia, progreso_ia = "", None
@@ -889,11 +919,11 @@ def main():
             else:
                 print("⚡ Conectando OAK-D (puede tardar ~2 s)...")
 
-            # 16-nov (GRABACION): las cámaras cruzadas de la teleoperación son la A y la C; la B es la
+            # (GRABACION): las cámaras cruzadas de la teleoperación son la A y la C; la B es la
             # de cabeza (la abre otro proceso, skill_shield/ia/cabeza.py) y no se toca aquí
             _mxid_sec = CAM_C_MXID if modo_grabacion else None
             _abrir_sec = MULTICAMARA_ACTIVA and (not modo_grabacion or bool(CAM_C_MXID))
-            _ruta_ext_cam = globals().get("GRABACION_EXTRINSECAS_ARCHIVO") if modo_grabacion else None
+            _ruta_ext_cam = _cfg().get("GRABACION_EXTRINSECAS_ARCHIVO") if modo_grabacion else None
             if modo_grabacion and MULTICAMARA_ACTIVA and not CAM_C_MXID and not sin_camaras:
                 print("ℹ️  GRABACIÓN: sin CAM_C_MXID en config.py → teleoperación con la cámara A sola "
                       "(la B es la de cabeza).")
@@ -909,7 +939,7 @@ def main():
                 origen_mano = "-"
                 buf_depth = deque(maxlen=6)   # paquetes de profundidad recientes
                 _fps_n, _fps_t0, _fps_val = 0, time.perf_counter(), 0.0
-                if device is None:              # 13-nov: GEMELO_SLIDERS sin cámaras
+                if device is None:              # GEMELO_SLIDERS sin cámaras
                     q_color = q_hd = q_depth = None
                     usar_hd  = False
                     f_px_cam = F_PX
@@ -960,14 +990,14 @@ def main():
                         print("⚠️  Cámara B abierta SIN extrínsecos: se muestra, pero NO se fusiona. "
                               "Ejecuta  python calibraciones/calibrar_extrinseca.py")
 
-                # ── TELEOP FR5 v2 (27-oct): muñeca + codo con las dos cámaras → IK de 6 ejes ──
+                # ── TELEOP FR5 v2: muñeca + codo con las dos cámaras → IK de 6 ejes ──
                 # skill_shield/teleop_fr5. Sustituye a los PASOS 2-7 del brazo (que quedan
                 # desactivados con TELEOP_FR5_V2 = True): fusión robusta a la palma delante de
                 # una cámara, límites humanos reales, IK analítica (8 configuraciones) y cambio
                 # de configuración planificado cuando la actual no puede seguir.
                 teleop_v2 = None
                 # (GEMELO_SLIDERS: el brazo NO sale de las cámaras → ni v2 ni pipeline antiguo)
-                if globals().get("TELEOP_FR5_V2", False) and MODO_BRAZO == "imitacion" and sliders is None:
+                if _cfg().get("TELEOP_FR5_V2", False) and MODO_BRAZO == "imitacion" and sliders is None:
                     from skill_shield.teleop_fr5.teleop_brazo import TeleopBrazoFR5, ConfigTeleop
                     from skill_shield.teleop_fr5.fusion_muneca_codo import (
                         Camara as _CamV2, Intrinsecos as _IntrV2, ObservacionCamara as _ObsV2,
@@ -982,9 +1012,9 @@ def main():
                         intr_v2_a = _IntrV2.desde_focal(f_px_cam, ANCHO_CAM, ALTO_CAM)
                     _cams_v2 = {"A": _CamV2("A")}
                     intr_v2_b = None
-                    _auto_ext_v2 = bool(globals().get("TELEOP_FR5_AUTO_EXTRINSECA", True))
+                    _auto_ext_v2 = bool(_cfg().get("TELEOP_FR5_AUTO_EXTRINSECA", True))
                     if cam_b is not None and (fusor_b is not None or _auto_ext_v2):
-                        # 28-oct: con la extrínseca automática, B entra aunque no haya
+                        # con la extrínseca automática, B entra aunque no haya
                         # camaras_extrinsecas.json (o no corresponda): se calcula con tu cuerpo al pulsar [A]
                         if fusor_b is not None:
                             _cams_v2["B"] = _CamV2("B", _ext[0], _ext[1])
@@ -1001,18 +1031,18 @@ def main():
                         from skill_shield.vision.multicamara import _ruta_extrinsecas
                         _r = guardar_extrinsecas(_ruta_extrinsecas(_ruta_ext_cam), _R, _t, _inf, _mxid_a_v2, _mxid_b_v2)
                         print(f"💾 Extrínseca A↔B guardada en {os.path.basename(_r)} (la anterior, en .bak_*)")
-                    if globals().get("SOPORTE_HOMBROS", False):
+                    if _cfg().get("SOPORTE_HOMBROS", False):
                         _ent_v2 = entorno_soporte_hombros(SOPORTE_SUELO_Z)
                         _z_min_v2 = SOPORTE_SUELO_Z + 0.25
                     else:
                         _ent_v2 = _EntornoV2(z_suelo=0.0)
                         _z_min_v2 = ARM_Z_MINIMA
-                    if globals().get("TELEOP_FR5_Z_MIN") is not None:
+                    if _cfg().get("TELEOP_FR5_Z_MIN") is not None:
                         _z_min_v2 = TELEOP_FR5_Z_MIN
-                    # 5-nov: mesa, peana, cámaras y zonas prohibidas (skill_shield/teleop_fr5/obstaculos.py)
+                    # mesa, peana, cámaras y zonas prohibidas (skill_shield/teleop_fr5/obstaculos.py)
                     from skill_shield.teleop_fr5.obstaculos import cajas_desde_config, dibujar_en_visor
-                    _ent_v2.cajas = cajas_desde_config(globals(), _ent_v2.z_suelo)
-                    if globals().get("TELEOP_FR5_OBSTACULOS_VER", True) and not globals().get("_obst_dibujados"):
+                    _ent_v2.cajas = cajas_desde_config(_cfg(), _ent_v2.z_suelo)
+                    if _cfg().get("TELEOP_FR5_OBSTACULOS_VER", True) and not globals().get("_obst_dibujados"):
                         with visor.lock():
                             dibujar_en_visor(visor, _ent_v2)
                         globals()["_obst_dibujados"] = True
@@ -1020,78 +1050,78 @@ def main():
                         RUTA_XML, _cams_v2,
                         cfg=ConfigTeleop(brazo=BRAZO_HUMANO, longitudes_manual=LONG_BRAZO_MANUAL,
                                          n_calibracion=CALIB_HUESOS_FRAMES,
-                                         ik=str(globals().get("TELEOP_FR5_IK", "diferencial")),
+                                         ik=str(_cfg().get("TELEOP_FR5_IK", "diferencial")),
                                          auto_extrinseca=_auto_ext_v2,
-                                         vigilar_extrinseca=bool(globals().get("TELEOP_FR5_VIGILAR_EXTRINSECA", True)),
-                                         vertical_auto=bool(globals().get("TELEOP_FR5_VERTICAL_AUTO", True)),
-                                         # 5-nov: calibrar no mueve el robot; se arma con el pedal
+                                         vigilar_extrinseca=bool(_cfg().get("TELEOP_FR5_VIGILAR_EXTRINSECA", True)),
+                                         vertical_auto=bool(_cfg().get("TELEOP_FR5_VERTICAL_AUTO", True)),
+                                         # calibrar no mueve el robot; se arma con el pedal
                                          requiere_armado=TELEOP_FR5_PEDAL is not None,
-                                         v_entrada=globals().get("TELEOP_FR5_V_ENTRADA", 0.15),
-                                         entrada_fin_rad=float(globals().get("TELEOP_FR5_ENTRADA_FIN_RAD", 0.05))),
+                                         v_entrada=_cfg().get("TELEOP_FR5_V_ENTRADA", 0.15),
+                                         entrada_fin_rad=float(_cfg().get("TELEOP_FR5_ENTRADA_FIN_RAD", 0.05))),
                         al_calibrar_extrinseca=_guardar_ext_v2,
                         par_fusion=_ParFusionV2(vis_min=POSE_VISIBILIDAD_MIN, z_min=PROF_Z_MIN, z_max=PROF_Z_MAX,
                                                 prof_radio_px=PROF_RADIO_PX, prof_percentil=PROF_PERCENTIL,
                                                 prof_min_pix=PROF_MIN_PIXELES,
-                                                escorzo_ang=tuple(globals().get("TELEOP_FR5_ESCORZO_DEG", (20.0, 40.0))),
-                                                hold_s=float(globals().get("TELEOP_FR5_HOLD_S", 0.8)),
+                                                escorzo_ang=tuple(_cfg().get("TELEOP_FR5_ESCORZO_DEG", (20.0, 40.0))),
+                                                hold_s=float(_cfg().get("TELEOP_FR5_HOLD_S", 0.8)),
                                                 hombro_hacia_torso=HOMBRO_PROF_HACIA_TORSO,
-                                                arriba_ref=str(globals().get("TELEOP_FR5_ARRIBA_REF", ARRIBA_REF)),
-                                                triangular=bool(globals().get("TELEOP_FR5_TRIANGULAR", True))),
-                        cfg_retarget=_CfgRetV2(escala=globals().get("TELEOP_FR5_ESCALA"),
-                                               fraccion_alcance=float(globals().get("TELEOP_FR5_FRACCION", 0.85)),
+                                                arriba_ref=str(_cfg().get("TELEOP_FR5_ARRIBA_REF", ARRIBA_REF)),
+                                                triangular=bool(_cfg().get("TELEOP_FR5_TRIANGULAR", True))),
+                        cfg_retarget=_CfgRetV2(escala=_cfg().get("TELEOP_FR5_ESCALA"),
+                                               fraccion_alcance=float(_cfg().get("TELEOP_FR5_FRACCION", 0.85)),
                                                z_min=_z_min_v2, prono_escala_z=PRONO_Z_ESCALA,
-                                               roll_rango_deg=float(globals().get("TELEOP_FR5_ROLL_RANGO_DEG", 120.0)),
-                                               alcance_max=float(globals().get("TELEOP_FR5_ALCANCE_MAX", 0.88))),
+                                               roll_rango_deg=float(_cfg().get("TELEOP_FR5_ROLL_RANGO_DEG", 120.0)),
+                                               alcance_max=float(_cfg().get("TELEOP_FR5_ALCANCE_MAX", 0.88))),
                         lim_anatomicos=_LimAnatV2(hombro_az_min=HOMBRO_AZ_MIN, hombro_az_max=HOMBRO_AZ_MAX,
                                                   hombro_ext_elev=HOMBRO_EXT_ELEV,
                                                   hombro_az_libre_elev=HOMBRO_AZ_LIBRE_ELEV,
                                                   codo_flex_max=CODO_FLEX_MAX, humero_rot_ext=HUMERO_ROT_EXT,
                                                   humero_rot_int=HUMERO_ROT_INT, activos=LIMITES_HUMANOS),
                         par_ik=_ParIKV2(limites_extra=dict(TELEOP_FR5_LIMITES),
-                                        v_seguimiento=float(globals().get("TELEOP_FR5_V_MAX", 3.0)),
-                                        postura_humana=bool(globals().get("TELEOP_FR5_POSTURA_HUMANA", True)),
-                                        codo_signo=globals().get("TELEOP_FR5_CODO_SIGNO"),
-                                        muneca_q4_deg=float(globals().get("TELEOP_FR5_MUNECA_DEG", (80.0, 60.0))[0]),
-                                        muneca_q5_deg=float(globals().get("TELEOP_FR5_MUNECA_DEG", (80.0, 60.0))[1])),
+                                        v_seguimiento=float(_cfg().get("TELEOP_FR5_V_MAX", 3.0)),
+                                        postura_humana=bool(_cfg().get("TELEOP_FR5_POSTURA_HUMANA", True)),
+                                        codo_signo=_cfg().get("TELEOP_FR5_CODO_SIGNO"),
+                                        muneca_q4_deg=float(_cfg().get("TELEOP_FR5_MUNECA_DEG", (80.0, 60.0))[0]),
+                                        muneca_q5_deg=float(_cfg().get("TELEOP_FR5_MUNECA_DEG", (80.0, 60.0))[1])),
                         entorno=_ent_v2)
                     teleop_v2.cadena.comparar_con_dh()
                     print(f"🦾 TELEOP FR5 v2 activa: cámaras {list(_cams_v2)}, alcance robot "
                           f"{teleop_v2.retarget.alcance_robot:.2f} m, suelo {_ent_v2.z_suelo}")
-                    # 16-nov (GRABACION): el mapa de la cámara de cabeza entra en los choques de la IK
+                    # (GRABACION): el mapa de la cámara de cabeza entra en los choques de la IK
                     # → el brazo frena contra los obstáculos (salvo en la zona de agarre del objetivo)
-                    if mundo_grab is not None and globals().get("GRABACION_FRENAR", True):
-                        teleop_v2.ik.col = mundo_grab.nueva_colision(teleop_v2.ik.col, globals())
+                    if mundo_grab is not None and _cfg().get("GRABACION_FRENAR", True):
+                        teleop_v2.ik.col = mundo_grab.nueva_colision(teleop_v2.ik.col, _cfg())
                         print("🧱 GRABACIÓN: el brazo frena contra los obstáculos del mapa de la cámara de cabeza.")
                 t_ult_print_v2 = 0.0
                 t_prev_v2 = None
-                # 5-nov: pedal para ARMAR el brazo tras calibrar (skill_shield/teleop_fr5/pedal.py)
+                # pedal para ARMAR el brazo tras calibrar (skill_shield/teleop_fr5/pedal.py)
                 pedal_v2 = None
                 if teleop_v2 is not None:
                     from skill_shield.teleop_fr5.pedal import Pedal
-                    pedal_v2 = Pedal.desde_config(globals())
+                    pedal_v2 = Pedal.desde_config(_cfg())
                     print(f"🦶 Armado del brazo: {pedal_v2.descripcion}; entrada a "
-                          f"{globals().get('TELEOP_FR5_V_ENTRADA', 0.15)} rad/s")
-                # 16-nov (GRABACION): AGARRE ASISTIDO (skill_shield/ia/agarre_asistido.py). [L] el
+                          f"{_cfg().get('TELEOP_FR5_V_ENTRADA', 0.15)} rad/s")
+                # (GRABACION): AGARRE ASISTIDO (skill_shield/ia/agarre_asistido.py). [L] el
                 # planificador lleva la mano a la postura de agarre; con el pedal, el agarre se hace en
                 # modo RELATIVO (embrague) y se graba solo: pisar = empieza, soltar = se guarda.
                 agarre_grab = None
                 if mundo_grab is not None and teleop_v2 is not None \
-                        and globals().get("GRABACION_AGARRE_ASISTIDO", True):
+                        and _cfg().get("GRABACION_AGARRE_ASISTIDO", True):
                     if pedal_v2 is None or pedal_v2.modo is None:
                         print("⚠️  GRABACIÓN: el agarre asistido necesita el pedal (TELEOP_FR5_PEDAL): desactivado.")
                     else:
                         from skill_shield.ia.agarre_asistido import AgarreAsistido
-                        agarre_grab = AgarreAsistido(globals(), os.path.dirname(os.path.abspath(__file__)),
+                        agarre_grab = AgarreAsistido(_cfg(), os.path.dirname(os.path.abspath(__file__)),
                                                      teleop_v2.cadena)
                         print("🤲 GRABACIÓN: agarre asistido → [O] objeto · [L] llevar la mano · PEDAL = grabar "
                               "el agarre (soltar = guardar) · [B] bloquear giro · [K] salir · [M] fallido")
                 t_prev_ag = None
-                # 28-oct (fluidez): la v2 en un hilo aparte, solapada con la cámara y MediaPipe
+                # (fluidez): la v2 en un hilo aparte, solapada con la cámara y MediaPipe
                 teleop_v2_par = None
-                if teleop_v2 is not None and globals().get("TELEOP_FR5_EN_PARALELO", True):
+                if teleop_v2 is not None and _cfg().get("TELEOP_FR5_EN_PARALELO", True):
                     from skill_shield.teleop_fr5.teleop_brazo import TeleopEnParalelo
                     teleop_v2_par = TeleopEnParalelo(teleop_v2)
-                registro_v2 = None    # 28-oct: [R] registro quieto (skill_shield/teleop_fr5/diagnostico.py)
+                registro_v2 = None    # [R] registro quieto (skill_shield/teleop_fr5/diagnostico.py)
 
                 angulos_brazo    = None   # últimos ángulos válidos del brazo humano
                 t_ult_ang_valido = 0.0    # perf_counter() del último frame con _ang != None
@@ -1099,7 +1129,7 @@ def main():
                 est_brazo        = EstimadorLongitudesBrazo(LONG_BRAZO_MANUAL)
                 suav_brazo       = SuavizadorND(n_dim=3, ventana=IMITAR_SUAVIZADO)
                 brazo_imit_activo = False   # True cuando el brazo ya está imitando
-                sujetar_pose_A   = False    # 9-oct: brazo quieto en POSE_BRAZO_ACTIVAR hasta imitar
+                sujetar_pose_A   = False    # brazo quieto en POSE_BRAZO_ACTIVAR hasta imitar
                 refs_tpose       = []       # (az, elev, codo) medidos durante la calibración
                 tpose_med        = None     # mediana de refs_tpose (None = sin corrección)
                 tpose_ref        = tuple(T_POSE_HUMANA)   # T-pose usada como referencia
@@ -1133,10 +1163,10 @@ def main():
                 estado["arriba"]    = None
                 estado["eje_codo"]  = None
 
-                # 5-nov: el generador (y la IK) arrancan de la postura REAL del FR5
+                # el generador (y la IK) arrancan de la postura REAL del FR5
                 if fr5 is not None:
                     _sincronizar_con_fr5("entrar en teleoperación")
-                    # 9-nov: avisar si con esta configuración el FR5 real no se va a poder armar
+                    # avisar si con esta configuración el FR5 real no se va a poder armar
                     if sliders is None and fr5.conectado and (teleop_v2 is None or pedal_v2 is None
                                                                or pedal_v2.modo is None):
                         print("⚠ FR5 real conectado, pero NO se armará: hace falta TELEOP_FR5_V2 = True "
@@ -1154,27 +1184,27 @@ def main():
                 if sliders is not None:
                     # GEMELO_SLIDERS: los 6 joints con velocidad moderada; la ventana la escala
                     # (gen_brazo.factor = % de velocidad de los sliders)
-                    _v_sl = float(globals().get("SLIDERS_SUAVE_VEL", 0.6))
-                    _a_sl = float(globals().get("SLIDERS_SUAVE_ACEL", 3.0))
+                    _v_sl = float(_cfg().get("SLIDERS_SUAVE_VEL", 0.6))
+                    _a_sl = float(_cfg().get("SLIDERS_SUAVE_ACEL", 3.0))
                     gen_brazo = GeneradorSuave((0, 1, 2, 3, 4, 5), (_v_sl,) * 6, (_a_sl,) * 6)
                     gen_brazo.activar(datos)
                     print(f"🎚️  Brazo con SLIDERS: vel. máx {_v_sl} rad/s, acel. máx {_a_sl} rad/s² "
                           "(× el % de velocidad de la ventana)")
                 elif SUAVE_ACTIVO and MODO_BRAZO == "imitacion":
-                    # 9-oct: también joint4/joint5 (la pose de [A] los mueve): sin tirones
+                    # también joint4/joint5 (la pose de [A] los mueve): sin tirones
                     _extra_suave = [_i for _i in (3, 4) if _i != prono_idx]
                     if teleop_v2 is not None:
                         # v2: los 6 joints con la misma velocidad (el FR5 admite 3,15 rad/s)
-                        _v_v2 = float(globals().get("TELEOP_FR5_SUAVE_VEL", 2.5))
-                        _a_v2 = float(globals().get("TELEOP_FR5_SUAVE_ACEL", 20.0))
+                        _v_v2 = float(_cfg().get("TELEOP_FR5_SUAVE_VEL", 2.5))
+                        _a_v2 = float(_cfg().get("TELEOP_FR5_SUAVE_ACEL", 20.0))
                         gen_brazo = GeneradorSuave((0, 1, 2, 3, 4, 5), (_v_v2,) * 6, (_a_v2,) * 6)
                     else:
                         gen_brazo = GeneradorSuave(
                         (0, 1, 2, prono_idx, *_extra_suave),
                         tuple(SUAVE_VEL_MAX)
-                        + (float(globals().get("SUAVE_VEL_MUNECA_ARCTOS", 1.5)),) * len(_extra_suave),
+                        + (float(_cfg().get("SUAVE_VEL_MUNECA_ARCTOS", 1.5)),) * len(_extra_suave),
                         tuple(SUAVE_ACEL_MAX)
-                        + (float(globals().get("SUAVE_ACEL_MUNECA_ARCTOS", 15.0)),) * len(_extra_suave))
+                        + (float(_cfg().get("SUAVE_ACEL_MUNECA_ARCTOS", 15.0)),) * len(_extra_suave))
                     gen_brazo.activar(datos)
                     print(f"🧈 Comando continuo del brazo activo (vel. máx {SUAVE_VEL_MAX} rad/s, "
                           f"acel. máx {SUAVE_ACEL_MAX} rad/s²)")
@@ -1200,17 +1230,17 @@ def main():
                 dirs_ok       = None     # últimas direcciones (brazo, antebrazo) aceptadas
                 brazo_fino, brazo_congelado = False, False
                 q6_obj_prev   = None     # último objetivo fiable del giro (modo mundo)
-                lim_humanos   = LimitesHumanos()   # 7-oct: tu postura dentro del rango anatómico
+                lim_humanos   = LimitesHumanos()   # tu postura dentro del rango anatómico
 
                 # — Física en tiempo real en su propio hilo (ver HiloFisica) —
-                # 9-nov: GEMELO DIGITAL de verdad. Con el FR5 conectado, el brazo de MuJoCo enseña
+                # GEMELO DIGITAL de verdad. Con el FR5 conectado, el brazo de MuJoCo enseña
                 # la pose REAL leída del robot (fr5_servo la lee a 50 Hz), no el comando: se
                 # escribe en qpos (con velocidad 0) antes de cada mj_step. El comando (ctrl) y la
                 # IK no cambian; el OBJETIVO se ve en el brazo fantasma.
                 _pose_real = {"t": -1.0, "q": None}
 
                 def _brazo_a_pose_real(d_):
-                    if fr5 is None or not globals().get("GEMELO_POSE_REAL", True):
+                    if fr5 is None or not _cfg().get("GEMELO_POSE_REAL", True):
                         return
                     if d_.time - _pose_real["t"] >= 0.01:        # leerla a ~100 Hz basta
                         _pose_real["t"] = d_.time
@@ -1230,8 +1260,8 @@ def main():
                         guante.escribir_ctrl(d_, dt_)
                     if fr5 is not None:                  # FR5 real: último comando del brazo
                         fr5.publicar(d_.ctrl[_idx_ctrl_fr5])
-                        _brazo_a_pose_real(d_)           # 9-nov: el gemelo enseña el robot REAL
-                    grabador.muestrear(d_)               # 5-nov: grabación a ritmo fijo
+                        _brazo_a_pose_real(d_)           # el gemelo enseña el robot REAL
+                    grabador.muestrear(d_)               # grabación a ritmo fijo
 
                 # ctrl de joint1..6 (act_joint1..6 del MJCF)
                 _idx_ctrl_fr5 = [mujoco.mj_name2id(modelo, mujoco.mjtObj.mjOBJ_ACTUATOR, f"act_{_j}")
@@ -1240,7 +1270,7 @@ def main():
                     _idx_ctrl_fr5 = list(range(6))
 
                 fisica  = HiloFisica(modelo, datos, visor, antes_de_paso=_antes_de_paso) \
-                          if FISICA_EN_HILO else None     # (5-nov: siempre: la grabadora va ahí)
+                          if FISICA_EN_HILO else None     # (siempre: la grabadora va ahí)
                 _soltar = fisica.soltar if fisica is not None else nullcontext
                 if fisica is not None:
                     fisica.empezar()
@@ -1269,7 +1299,7 @@ def main():
                     # movimiento eso significa leer la profundidad DEL FONDO en el
                     # píxel de la muñeca → z descartada → "brazo perdido".
                     if device is None:
-                        # 13-nov: SIN CÁMARAS (GEMELO_SLIDERS): fotograma negro solo para el HUD y el
+                        # SIN CÁMARAS (GEMELO_SLIDERS): fotograma negro solo para el HUD y el
                         # teclado, a ~30 vueltas/s. La espera suelta la física (sigue en su hilo).
                         with _soltar():
                             time.sleep(max(0.0, _t_frame_sc + 1.0 / 30.0 - time.perf_counter()))
@@ -1363,10 +1393,10 @@ def main():
                             landmark_drawing_spec=mp_styles.get_default_pose_landmarks_style())
 
                     # — Ángulos del brazo humano (paso 3: solo calcular y mostrar) —
-                    # 28-oct: con TELEOP_FR5_V2 el brazo lo mueve teleop_fr5 y este pipeline antiguo
+                    # con TELEOP_FR5_V2 el brazo lo mueve teleop_fr5 y este pipeline antiguo
                     # (FusorBrazo, ángulos, PASOS 4-7) solo duplicaba trabajo en cada fotograma.
                     if resultado_pose.pose_world_landmarks and resultado_pose.pose_landmarks and sliders is None \
-                            and (teleop_v2 is None or not globals().get("TELEOP_FR5_SIN_PIPELINE_ANTIGUO", True)):
+                            and (teleop_v2 is None or not _cfg().get("TELEOP_FR5_SIN_PIPELINE_ANTIGUO", True)):
                         _calib_antes = est_brazo.calibrando   # ¿estamos aún en la T-pose de calibración?
                         _ang_mp = calcular_angulos_brazo_humano(
                             resultado_pose.pose_world_landmarks, BRAZO_HUMANO)
@@ -1382,7 +1412,7 @@ def main():
                                 estimador=est_brazo,
                                 pose_world_lm=resultado_pose.pose_world_landmarks)
                         _ang = _ang_es if BRAZO_FUENTE_3D == "estereo" else _ang_mp
-                        # FUSIÓN DE DIRECCIONES (28-sep): el estéreo daba codos de 86-106°
+                        # FUSIÓN DE DIRECCIONES: el estéreo daba codos de 86-106°
                         # con el brazo casi recto (MediaPipe: 12-36°). Cada segmento (brazo,
                         # antebrazo) usa la dirección del estéreo SOLO si se parece a la de
                         # MediaPipe; si se desvía más de FUSION_DIR_MAX_DEG, usa MediaPipe.
@@ -1504,7 +1534,7 @@ def main():
                                           f"q2={q_ref_sim[1]:.2f} q3={q_ref_sim[2]:.2f} ↔ tu T-pose. "
                                           "El brazo no se mueve al calibrar.")
                                 suav_brazo.reset()
-                                # 9-oct: se suelta la pose de [A]: joint4/joint5 vuelven a los de la
+                                # se suelta la pose de [A]: joint4/joint5 vuelven a los de la
                                 # teleoperación, y la geometría del híbrido se calcula YA con ellos
                                 # (preparar_hibrido usa los joint4..6 que tenga el brazo ahora).
                                 _q45 = (float(POSICION_STANDBY_BRAZO[3]), float(JOINT5_FIJO))
@@ -1516,7 +1546,7 @@ def main():
                                 for _i, _v in zip(_qi45, _q45):
                                     datos.qpos[_i] = _v
                                 hib = preparar_hibrido(modelo, datos, qpos_idx_brazo)
-                                if LIMITES_HUMANOS:   # 7-oct: límites de hombro/codo/suelo en la IK
+                                if LIMITES_HUMANOS:   # límites de hombro/codo/suelo en la IK
                                     completar_hib(modelo, datos, hib)
                                 for _i, _v in zip(_qi45, _guarda45):
                                     datos.qpos[_i] = _v
@@ -1574,7 +1604,7 @@ def main():
                                 def _objetivos(db, da):
                                     if HIBRIDO_OBJETIVO == "palma":
                                         if LIMITES_HUMANOS and RETARGET_FIEL and "L1_ef" in hib:
-                                            # 7-oct: tu brazo recto = brazo del robot recto
+                                            # tu brazo recto = brazo del robot recto
                                             return objetivos_codo_palma_fiel(datos, db, da, hib, _lon_h)
                                         return objetivos_codo_palma(datos, db, da, hib, _lon_h)
                                     return objetivos_codo_muneca(datos, db, da, hib)
@@ -1595,12 +1625,12 @@ def main():
                                     _d_a = _unitario(oe_antebrazo(_d_a, _t_oe))
                                     if _d_b is None or _d_a is None:
                                         _d_b, _d_a = _d_b0, _d_a0
-                                _d_b, _d_a = lim_humanos(_d_b, _d_a)   # 7-oct: rango anatómico
+                                _d_b, _d_a = lim_humanos(_d_b, _d_a)   # rango anatómico
                                 _d_a = enderezar(_d_b, _d_a)
                                 _w_c = peso_codo_humano(_d_b, _d_a)
                                 _codo_ok = codo_fiable(_ang_uso)
                                 if HIBRIDO_CODO_SOLO_FIABLE and not _codo_ok:
-                                    _w_c *= HIBRIDO_CODO_DUDOSO   # 7-oct: codo dudoso → manda la palma
+                                    _w_c *= HIBRIDO_CODO_DUDOSO   # codo dudoso → manda la palma
                                 _oc, _om = _objetivos(_d_b, _d_a)
                                 if not FILTRO_ONE_EURO:   # sin One Euro: medias móviles de antes
                                     _oc = suav_codo.actualizar(_oc)
@@ -1620,7 +1650,7 @@ def main():
                                         modelo, datos, _oc, _om, _w_c, hib,
                                         q_inicial=q_ik_prev if q_ik_prev is not None else _q_obj,
                                         q_ref=q_ik_prev, w_cont=IK_PESO_CONTINUIDAD,
-                                        # 7-oct: brazo vertical → la base no se mueve
+                                        # brazo vertical → la base no se mueve
                                         bloqueados=bloqueo_base(hib) if q_ik_prev is not None else None)
 
                                 # PASO 6: RESCATE — si lleva un rato atascada (o está "girada"),
@@ -1645,7 +1675,7 @@ def main():
                                             and _w_c >= 0.9 * HIBRIDO_PESO_CODO:
                                         _semillas += [("codo al otro lado", semilla_girada(_q_ik)),
                                                       ("codo al otro lado (ángulos)", semilla_girada(_q_obj))]
-                                    # 7-oct: posturas del brazo HUMANO que la IK no encuentra
+                                    # posturas del brazo HUMANO que la IK no encuentra
                                     # sola (p.ej. mano a la cara: brazo arriba y codo plegado)
                                     if LIMITES_HUMANOS and "q3_recto" in hib:
                                         _semillas += [("codo espejo", semilla_codo_espejo(_q_ik, hib)),
@@ -1688,7 +1718,7 @@ def main():
                                 for _k, _jn in enumerate(("joint1", "joint2", "joint3")):
                                     _q_obj[_k] = float(np.clip(_q_obj[_k], *IMITAR_LIMITES[_jn]))
                             if LIMITES_HUMANOS and hib is not None:
-                                # 7-oct: también en modo "solo ángulos" [H]: límites humanos+suelo
+                                # también en modo "solo ángulos" [H]: límites humanos+suelo
                                 _q_obj = np.clip(np.asarray(_q_obj, dtype=float), hib["lo"], hib["hi"])
                             if not (FILTRO_ONE_EURO and ik_info is not None):
                                 _q_obj = suav_brazo.actualizar(_q_obj)   # (con One Euro ya viene filtrado)
@@ -1733,7 +1763,7 @@ def main():
                                           f"(peso {_w_c:.2f}{'' if _codo_ok else ', dudoso'})   "
                                           f"error muñeca={100 * _em:4.1f} cm   "
                                           f"muñeca obj=({_om[0]:.2f}, {_om[1]:.2f}, {_om[2]:.2f}) m"
-                                          + (f"   base fija" if bloqueo_base(hib)[0] else "")
+                                          + ("   base fija" if bloqueo_base(hib)[0] else "")
                                           + (f"   {lim_humanos.texto()}" if LIMITES_HUMANOS else ""))
                                 if _obj_mano is not None:
                                     _bm = mujoco.mj_name2id(modelo, mujoco.mjtObj.mjOBJ_BODY, "mano_mount")
@@ -1905,7 +1935,7 @@ def main():
                                         print(f"[PRONO{' mundo' if _q6_mundo is not None else ''}] "
                                               f"giro={math.degrees(d):6.1f}°  →  "
                                               f"q6 CMD={q_prono:5.2f}  REAL={datos.qpos[qpos_idx_brazo[prono_idx]]:5.2f} rad")
-                        if not sujetar_pose_A and teleop_v2 is None:   # 9-oct: no durante la pose de [A]
+                        if not sujetar_pose_A and teleop_v2 is None:   # no durante la pose de [A]
                             _enviar_brazo((4,), (JOINT5_FIJO,))   # joint5 siempre recto (v2: lo decide la IK)
 
                         # Dibujar esqueleto en el frame
@@ -1966,7 +1996,7 @@ def main():
                                 cv2.circle(frame_bgr, (px_tip, py_tip), 11, (0, 0, 255), -1)
                                 cv2.circle(frame_bgr, (px_tip, py_tip), 11, (255, 255, 255), 2)
 
-                        # (5-nov) La grabación ya no va aquí, dentro del "if" de MediaPipe: la hace
+                        # La grabación ya no va aquí, dentro del "if" de MediaPipe: la hace
                         # la grabadora (skill_shield/ia/grabador.py) desde el hilo de la física,
                         # a ritmo fijo y con el brazo + la mano.
 
@@ -2014,7 +2044,7 @@ def main():
                         perfil.marca("dedos")
 
                     # ══ TELEOP FR5 v2: muñeca + codo (2 cámaras) → IK de 6 ejes → joint1..6 ══
-                    _obj_hum = None          # 16-nov: tu mano en el mundo del robot (agarre asistido)
+                    _obj_hum = None          # tu mano en el mundo del robot (agarre asistido)
                     if teleop_v2 is not None and estado["camara_activa"]:
                         _t_v2 = time.perf_counter()
                         _dt_v2 = None if t_prev_v2 is None else min(_t_v2 - t_prev_v2, 0.1)
@@ -2031,7 +2061,7 @@ def main():
                         if ent_b is not None and intr_v2_b is not None and ent_b[0] is not None:
                             _obs_b = _ObsV2(ent_b[0], ent_b[2], intr_v2_b, t=_t_v2)
                         _mano_v2 = None
-                        if globals().get("TELEOP_FR5_PRONO", "hands") == "hands" and resultado is not None \
+                        if _cfg().get("TELEOP_FR5_PRONO", "hands") == "hands" and resultado is not None \
                                 and resultado.multi_hand_world_landmarks:
                             _hw = resultado.multi_hand_world_landmarks[0]
                             _mano_v2 = (_lm_hand(_hw, LM_CORAZON_MCP) - _lm_hand(_hw, LM_MUNECA),
@@ -2076,7 +2106,7 @@ def main():
                             _col_v2 = (0, 140, 255)
                         elif _info_v2.get("entrada"):
                             _txt_v2 = (f"BRAZO v2: ENTRANDO DESPACIO "
-                                       f"({globals().get('TELEOP_FR5_V_ENTRADA', 0.15)} rad/s)")
+                                       f"({_cfg().get('TELEOP_FR5_V_ENTRADA', 0.15)} rad/s)")
                             _col_v2 = (255, 200, 0)
                         else:
                             _txt_v2 = (f"BRAZO v2: {_est_v2.upper()}  "
@@ -2087,7 +2117,7 @@ def main():
                         cv2.putText(frame_bgr, _txt_v2, (10, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.5, _col_v2, 1)
                         cv2.putText(frame_bgr, "fusion: " + str(_info_v2.get("fuentes", ""))[:70],
                                     (10, ALTO_CAM - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1)
-                        if globals().get("TELEOP_FR5_DEBUG", True) and _t_v2 - t_ult_print_v2 >= DEBUG_ANGULOS_CADA_S:
+                        if _cfg().get("TELEOP_FR5_DEBUG", True) and _t_v2 - t_ult_print_v2 >= DEBUG_ANGULOS_CADA_S:
                             t_ult_print_v2 = _t_v2
                             _qtxt = "  ".join(f"{_v:+.2f}" for _v in _q_v2) if _q_v2 is not None else "-"
                             print(f"[TELEOP v2] {_est_v2:10s} rama={_info_v2.get('rama')} "
@@ -2099,14 +2129,14 @@ def main():
                     if perfil is not None:
                         perfil.marca("waitKey")
 
-                    # 5-nov: PEDAL — arma / desarma el brazo (solo cuenta con la cámara activa)
+                    # PEDAL — arma / desarma el brazo (solo cuenta con la cámara activa)
                     if pedal_v2 is not None:
                         _ev_pedal = pedal_v2.tecla(key) or pedal_v2.actualizar()
                         if pedal_v2.modo in ("tecla", "teclado") and key in pedal_v2.teclas:
                             key = -1                     # la tecla del pedal no hace nada más
                         if agarre_grab is not None and agarre_grab.controla_brazo \
                                 and _ev_pedal in ("armar", "desarmar"):
-                            # 16-nov (GRABACION): el pedal es del agarre asistido
+                            # (GRABACION): el pedal es del agarre asistido
                             _ev_ag = agarre_grab.pedal(
                                 _ev_pedal == "armar", obj_humano=_obj_hum,
                                 q_robot=(agarre_grab.q_cmd if agarre_grab.q_cmd is not None
@@ -2140,7 +2170,7 @@ def main():
                             teleop_v2.desarmar()
                             print("⏸ PEDAL: brazo DESARMADO → quieto")
 
-                    # ══ 16-nov (GRABACION): AGARRE ASISTIDO — el brazo lo lleva el plan o el modo relativo ══
+                    # ══ (GRABACION): AGARRE ASISTIDO — el brazo lo lleva el plan o el modo relativo ══
                     if agarre_grab is not None:
                         _t_ag = time.perf_counter()
                         _dt_ag = None if t_prev_ag is None else min(_t_ag - t_prev_ag, 0.1)
@@ -2175,7 +2205,7 @@ def main():
                                     (0, 0, 255) if agarre_grab.estado == "agarrando" else
                                     (0, 255, 0) if agarre_grab.estado == "listo" else (255, 255, 0), 1)
 
-                    # ══ GEMELO_SLIDERS (9-nov): el brazo sigue a la ventana de sliders ══
+                    # ══ GEMELO_SLIDERS: el brazo sigue a la ventana de sliders ══
                     # La ventana enseña la pose REAL (FR5, o simulador si no hay FR5) y, ARMADA,
                     # publica el objetivo. Aquí solo se valida y se pasa al generador suave; el
                     # bloque del FR5 de abajo arma / desarma el ServoJ igual que con el pedal.
@@ -2222,7 +2252,7 @@ def main():
                             gen_brazo.factor = sliders.velocidad
                             _obj_sl = np.asarray(sliders.objetivo_rad(), float)
                             if limite_j4 is not None:
-                                # 23-nov: límite del J4. Desde donde va el brazo (el comando) hasta lo
+                                # límite del J4. Desde donde va el brazo (el comando) hasta lo
                                 # pedido; si no pasa, se queda en el último objetivo válido.
                                 _q_cmd_sl = np.array([datos.ctrl[_i] for _i in _idx_ctrl_fr5], float)
                                 if obj_sl_ok is None or np.max(np.abs(_obj_sl - obj_sl_ok)) > 1e-4:
@@ -2251,11 +2281,11 @@ def main():
                                     (10, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
                                     (0, 165, 255) if sliders.armado else (200, 200, 200), 2)
 
-                    # 5-nov: FR5 real ↔ simulador. Mientras NO está armado, el robot no recibe
+                    # FR5 real ↔ simulador. Mientras NO está armado, el robot no recibe
                     # nada y MuJoCo (y el generador) se copian de su postura REAL en cada vuelta:
                     # lo que ves es el robot de verdad. Al armar, se sincroniza una última vez y
                     # empieza el ServoJ desde ahí (sin pinchar el robot y sin salto).
-                    # 9-nov: FR5 en ERROR (colisión, fallo de ServoJ…) → todo desarmado; [X] lo recupera
+                    # FR5 en ERROR (colisión, fallo de ServoJ…) → todo desarmado; [X] lo recupera
                     if fr5 is not None and fr5.en_error:
                         if fr5_enviando:
                             fr5_enviando = False
@@ -2277,13 +2307,13 @@ def main():
                         if sliders is not None:
                             _armar_fr5 = sliders.armado     # GEMELO_SLIDERS: ARMAR de la ventana
                         else:
-                            # 9-nov: con el FR5 real SOLO se arma con la teleop v2 + PEDAL. Antes, sin
+                            # con el FR5 real SOLO se arma con la teleop v2 + PEDAL. Antes, sin
                             # v2 (pipeline antiguo del ARCTOS) se armaba siempre: ya no.
                             _armar_fr5 = (teleop_v2 is not None and pedal_v2 is not None
                                           and pedal_v2.modo is not None
                                           and estado["camara_activa"] and teleop_v2.armado)
                             if agarre_grab is not None and agarre_grab.controla_brazo:
-                                # 16-nov (GRABACION): con el agarre asistido, el pedal y el plan / relativo
+                                # (GRABACION): con el agarre asistido, el pedal y el plan / relativo
                                 _armar_fr5 = (pedal_v2 is not None and pedal_v2.modo is not None
                                               and estado["camara_activa"] and agarre_grab.quiere_mover)
                         if not _armar_fr5 or not fr5_enviando:
@@ -2299,7 +2329,7 @@ def main():
                                 fr5.habilitar(True)              # ServoMoveStart desde la postura real
                                 fr5_enviando = True
 
-                    # 9-nov: brazo FANTASMA = OBJETIVO (lo que la IK / los sliders le piden al
+                    # brazo FANTASMA = OBJETIVO (lo que la IK / los sliders le piden al
                     # generador) y puntas objetivo (verde) / real (roja). El brazo sólido es el
                     # robot REAL (con el FR5 conectado) o el simulado.
                     if fantasma is not None:
@@ -2318,7 +2348,7 @@ def main():
                             print(f"⚠ Brazo fantasma desactivado ({_e_f})")
                             fantasma = None
 
-                    # 16-nov (modo GRABACION): cámara de cabeza → objetivo, mapa en los choques,
+                    # (modo GRABACION): cámara de cabeza → objetivo, mapa en los choques,
                     # ¿frenado?, y objetos + obstáculos en MuJoCo (detrás del fantasma)
                     if mundo_grab is not None:
                         try:
@@ -2338,8 +2368,8 @@ def main():
                                 globals()["_aviso_grab"] = True
                                 print(f"⚠️  GRABACIÓN: fallo con la cámara de cabeza ({_e_g}); sigo intentándolo.")
 
-                    # 9-nov: diagnóstico del gemelo — real (FR5) vs simulador vs comando, en grados
-                    if fr5 is not None and globals().get("GEMELO_DEBUG", True) \
+                    # diagnóstico del gemelo — real (FR5) vs simulador vs comando, en grados
+                    if fr5 is not None and _cfg().get("GEMELO_DEBUG", True) \
                             and time.perf_counter() - _t_debug_gemelo[0] >= 2.0:
                         _t_debug_gemelo[0] = time.perf_counter()
                         _e_g = fr5.estado()
@@ -2388,9 +2418,9 @@ def main():
                                 print("🦾 [A] TELEOP v2: calibrando huesos (T-pose, brazo estirado) "
                                       f"~{CALIB_HUESOS_FRAMES} fotogramas. El FR5 NO se mueve: al acabar, "
                                       "pisa el pedal para armarlo.")
-                            _pose_A = globals().get("POSE_BRAZO_ACTIVAR") if teleop_v2 is None else None
+                            _pose_A = _cfg().get("POSE_BRAZO_ACTIVAR") if teleop_v2 is None else None
                             if _pose_A is not None:
-                                # 9-oct: pose fija al pulsar [A] (config.POSE_BRAZO_ACTIVAR). Se
+                                # pose fija al pulsar [A] (config.POSE_BRAZO_ACTIVAR). Se
                                 # sujeta mientras calibras la T-pose; al empezar a imitarte, el
                                 # brazo sale de aquí y la muñeca del ARCTOS vuelve a JOINT5_FIJO.
                                 _enviar_brazo(range(len(_pose_A)), [float(_v) for _v in _pose_A])
@@ -2399,7 +2429,7 @@ def main():
                                       + "  ".join(f"q{_k + 1}={float(_v):+.2f}" for _k, _v in enumerate(_pose_A))
                                       + " rad")
                             elif IMITAR_REFERENCIA == "absoluto" and IMITAR_TPOSE_SIM_AL_CALIBRAR \
-                                    and teleop_v2 is None:   # 5-nov: con el FR5 calibrar NO mueve el robot
+                                    and teleop_v2 is None:   # con el FR5 calibrar NO mueve el robot
                                 _qT = angulos_humano_a_q_brazo(
                                     math.radians(T_POSE_HUMANA[0]),
                                     math.radians(T_POSE_HUMANA[1]),
@@ -2417,7 +2447,7 @@ def main():
                                   "(el brazo parte de su posición actual).")
 
                     elif key in (ord("x"), ord("X")):
-                        # 9-nov: recuperación rápida tras una colisión (falsa o no) o un fallo
+                        # recuperación rápida tras una colisión (falsa o no) o un fallo
                         if fr5 is not None and fr5.en_linea:
                             fr5.resetear()
                             fr5_enviando = False
@@ -2434,7 +2464,7 @@ def main():
                     elif key == ord("s"):
                         estado["camara_activa"] = False
                         estado["muneca_bloqueada"] = False
-                        if teleop_v2 is not None:            # 5-nov: hay que volver a armar
+                        if teleop_v2 is not None:            # hay que volver a armar
                             if teleop_v2_par is not None:
                                 teleop_v2_par.recoger()
                             teleop_v2.desarmar()
@@ -2497,7 +2527,7 @@ def main():
                                    else "▶️  Brazo descongelado: vuelve a imitarte (suavemente)."))
 
                     elif key in (ord("r"), ord("R")) and teleop_v2 is not None:
-                        # 28-oct: separar medida de IK — graba la salida de Fusor2Cam estando quieto
+                        # separar medida de IK — graba la salida de Fusor2Cam estando quieto
                         if not estado["camara_activa"]:
                             print("🩺 [R] Activa antes la cámara con [A] (la fusión v2 solo corre activa).")
                         elif registro_v2 is not None and registro_v2.activo:
@@ -2505,22 +2535,22 @@ def main():
                             print("🩺 [R] Registro de diagnóstico cancelado.")
                         else:
                             from skill_shield.teleop_fr5.diagnostico import RegistroQuieto
-                            registro_v2 = RegistroQuieto(float(globals().get("TELEOP_FR5_DIAG_S", 10.0)),
-                                                         etiqueta=str(globals().get("TELEOP_FR5_DIAG_ETIQUETA", "tpose")),
+                            registro_v2 = RegistroQuieto(float(_cfg().get("TELEOP_FR5_DIAG_S", 10.0)),
+                                                         etiqueta=str(_cfg().get("TELEOP_FR5_DIAG_ETIQUETA", "tpose")),
                                                          longitudes_manual=LONG_BRAZO_MANUAL)
                             registro_v2.iniciar(time.perf_counter())
                             print(f"🩺 [R] Registro de diagnóstico: {registro_v2.duracion:.0f} s QUIETO "
                                   f"(T-pose, brazo estirado). [R] otra vez para cancelar.")
 
                     elif key == ord("g") and estado["camara_activa"]:
-                        # 5-nov: brazo + mano a ritmo fijo (grabador.py). El nombre de la tarea
+                        # brazo + mano a ritmo fijo (grabador.py). El nombre de la tarea
                         # se pide con la física SUELTA (antes input() la congelaba).
                         if not grabador.activo:
                             if fisica is None:
                                 print("⚠ [G] necesita FISICA_EN_HILO = True (la grabadora va en "
                                       "el hilo de la física).")
                             else:
-                                if tarea_actual is None or not globals().get("IA_MISMA_TAREA", True):
+                                if tarea_actual is None or not _cfg().get("IA_MISMA_TAREA", True):
                                     with _soltar():
                                         tarea_actual = _pedir_tarea(tarea_actual)
                                 if tarea_actual:
@@ -2535,7 +2565,7 @@ def main():
                             _parar_grabacion()
 
                     elif key in (ord("m"), ord("M")):
-                        # 16-nov: el último episodio NO salió bien → fallido (no se entrena con él)
+                        # el último episodio NO salió bien → fallido (no se entrena con él)
                         _parar_grabacion("antes de marcarlo")
                         _marca = grabador.marcar_ultimo()
                         if _marca is None:
@@ -2546,7 +2576,7 @@ def main():
                                      "FALLIDO (no se entrenará con él; [M] otra vez lo desmarca)"))
 
                     elif key == ord("G"):
-                        # 5-nov: [Shift+G] cambiar de tarea (las siguientes [G] graban en la nueva)
+                        # [Shift+G] cambiar de tarea (las siguientes [G] graban en la nueva)
                         _parar_grabacion("cambio de tarea")
                         with _soltar():
                             tarea_actual = _pedir_tarea(tarea_actual)
@@ -2559,7 +2589,7 @@ def main():
                             print("❌ No hay ninguna tarea seleccionada todavía. "
                                   "Graba con [G] primero.")
                         else:
-                            # 5-nov: en otro proceso (antes congelaba cámaras y física minutos)
+                            # en otro proceso (antes congelaba cámaras y física minutos)
                             _parar_grabacion("antes de entrenar")
                             _entrenar_en_segundo_plano([tarea_actual])
 
@@ -2575,7 +2605,7 @@ def main():
                             print("⚠ El entorno de trabajo no está en el modelo "
                                   "(falta el include de mesa_trabajo.xml).")
                         else:
-                            # 27-oct: un escenario cada vez, como hace [4]: con el soporte de
+                            # un escenario cada vez, como hace [4]: con el soporte de
                             # hombros la mesa baja y ocupa el sitio de la peana del taladro
                             if not taller.visible and taladro.disponible and taladro.visible:
                                 taladro.ocultar(modelo, datos)
@@ -2593,8 +2623,8 @@ def main():
                     elif key == ord("4"):
                         # [4] — Escenario taladro (techo + peana + taladro)
                         if not taladro.disponible:
-                            print("⚠ El escenario taladro no está en el modelo (ejecuta "
-                                  "taladro/preparar_taladro.py y añade el include).")
+                            print("⚠ El escenario taladro no está en el modelo: fairino_mjcf.xml tiene que "
+                                  "incluir escena_taladro.xml (<include file=\"escena_taladro.xml\"/>).")
                         else:
                             if taller.disponible and taller.visible:
                                 taller.ocultar(modelo, datos)     # uno cada vez
@@ -2627,14 +2657,14 @@ def main():
                             print("❌ No hay ninguna tarea entrenada todavía. "
                                   "Graba con [G] y entrena con [E] primero.")
                         else:
-                            with _soltar():               # 5-nov: sin congelar la física
+                            with _soltar():               # sin congelar la física
                                 tarea_elegida = _elegir("Tarea a reproducir", modelos_disponibles)
                             if tarea_elegida:
                                 ruta_pesos = os.path.join(MODELOS_DIR, f"{tarea_elegida}.pth")
                                 red_neuronal = cargar_ia(ruta_pesos)
                                 tarea_ia = None
                                 if red_neuronal is not None and len(red_neuronal["tareas"]) > 1:
-                                    # 16-nov: modelo multitarea → cuál de sus tareas
+                                    # modelo multitarea → cuál de sus tareas
                                     with _soltar():
                                         tarea_ia = _elegir(f"Tarea del modelo '{tarea_elegida}'",
                                                            red_neuronal["tareas"])
@@ -2652,7 +2682,7 @@ def main():
                                 print("   Cancelado.")
 
                     elif modo_grabacion and key in (ord("o"), ord("O")) and mundo_grab is not None:
-                        # 16-nov: el objeto a coger (por defecto, el más cercano a la palma)
+                        # el objeto a coger (por defecto, el más cercano a la palma)
                         if agarre_grab is not None and agarre_grab.estado not in ("libre",):
                             print("ℹ️  [O] El objetivo se cambia antes de [L] (o tras [K]).")
                         else:
@@ -2660,7 +2690,7 @@ def main():
                             print(f"🎯 [O] Objetivo: {_n_o or 'el más cercano a la mano (automático)'}")
 
                     elif modo_grabacion and key in (ord("l"), ord("L")) and agarre_grab is not None:
-                        # 16-nov: el planificador lleva la mano a la postura de agarre (o cancela)
+                        # el planificador lleva la mano a la postura de agarre (o cancela)
                         if agarre_grab.estado in ("planificando", "llevando", "afinando"):
                             agarre_grab.cancelar("cancelado con [L]")
                             pedal_v2.desarmar()
@@ -2804,9 +2834,9 @@ def main():
     if visor.is_running():
         visor.close()
 
-    if fuentes_ia is not None:             # 16-nov: hilo de la mano real y cámara de objetos
+    if fuentes_ia is not None:             # hilo de la mano real y cámara de objetos
         fuentes_ia.cerrar()
-    if cabeza_grab is not None:            # 16-nov: proceso de la cámara de cabeza (GRABACION)
+    if cabeza_grab is not None:            # proceso de la cámara de cabeza (GRABACION)
         cabeza_grab.cerrar()
     if mano_real is not None:
         mano_real.desconectar()

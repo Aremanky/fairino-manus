@@ -1,7 +1,7 @@
 """
 Grabación de episodios BRAZO + MANO (+ el mundo) desde la simulación.
 
-5-nov (formato 2): el hilo de la física (HiloFisica) llama a `muestrear()` antes de CADA mj_step
+(formato 2): el hilo de la física (HiloFisica) llama a `muestrear()` antes de CADA mj_step
 y la grabadora guarda una fila cada 1/fps segundos de TIEMPO SIMULADO (30 Hz por defecto, como
 LeRobot/ACT). Así el ritmo es fijo aunque la cámara vaya a tirones, y lo que se guarda es
 exactamente lo que se le está mandando al robot en ese instante:
@@ -10,7 +10,7 @@ exactamente lo que se le está mandando al robot en ese instante:
   · a:<joint>  comando (ctrl) de ese joint: el del brazo ya suavizado por el generador
                (lo mismo que recibe fr5_servo) y el de la mano (guante MANUS / cámara)
 
-16-nov (formato 3): con `fuentes` (skill_shield/ia/fuentes.py) cada fila lleva además lo que hay
+(formato 3): con `fuentes` (skill_shield/ia/fuentes.py) cada fila lleva además lo que hay
 en el mundo, con NaN si falta: br: (FR5 real), hr:/hc: (OrcaHand real y su corriente), tac: (las 5
 yemas) y obj: (pose del objeto objetivo en el mundo). Ver la cabecera de episodios.py.
 

@@ -1,5 +1,5 @@
 """
-Pruebas de la detección de pelotas (11-nov), sin cámara: imágenes y profundidad sintéticas.
+Pruebas de la detección de pelotas, sin cámara: imágenes y profundidad sintéticas.
 
     python -m pytest tests/test_pelotas.py -q
 """
@@ -88,7 +88,7 @@ def test_rango_sugerido_del_rojo_da_la_vuelta():
 
 
 def test_altura_de_la_mesa_con_un_plano_alrededor_de_la_pelota():
-    """(17-nov) La mesa medida con la profundidad de alrededor de la pelota (RANSAC), aunque el centro
+    """La mesa medida con la profundidad de alrededor de la pelota (RANSAC), aunque el centro
     de la pelota venga 2 cm mal en altura y la profundidad tenga ruido."""
     from skill_shield.autonomo.pelotas import apoyo_bajo
     K = np.array([[450.0, 0, 320], [0, 450.0, 240], [0, 0, 1]])
@@ -115,7 +115,7 @@ def test_altura_de_la_mesa_con_un_plano_alrededor_de_la_pelota():
     zm = apoyo_bajo(prof_mm, K, T, uu, vv, r_px, mal, 2 * r)
     assert zm is not None and abs(zm - zt) < 0.004
     assert apoyo_bajo(np.zeros_like(prof_mm), K, T, uu, vv, r_px, mal, 2 * r) is None   # sin profundidad: nada
-    # (17-nov) y hasta dónde llega: la envolvente de la mesa vista alrededor contiene la pelota y es amplia
+    # y hasta dónde llega: la envolvente de la mesa vista alrededor contiene la pelota y es amplia
     zm2, poli = apoyo_bajo(prof_mm, K, T, uu, vv, r_px, mal, 2 * r, mesa_m=0.35)
     from scipy.spatial import Delaunay
     assert abs(zm2 - zt) < 0.004 and poli is not None and Delaunay(np.array(poli)).find_simplex(c[:2]) >= 0
@@ -124,7 +124,7 @@ def test_altura_de_la_mesa_con_un_plano_alrededor_de_la_pelota():
 
 
 def test_el_aro_rojo_de_una_articulacion_no_es_una_pelota():
-    """(18-nov) La tapa de las articulaciones del FR5: disco blanco con un ANILLO rojo. Su contorno exterior es
+    """La tapa de las articulaciones del FR5: disco blanco con un ANILLO rojo. Su contorno exterior es
     redondo, pero está hueco: no es una pelota (salía como «Pelota roja» flotando junto al brazo)."""
     img = np.full((480, 640, 3), 120, np.uint8)
     prof = np.full((480, 640), 600, np.uint16)
@@ -139,7 +139,7 @@ def test_el_aro_rojo_de_una_articulacion_no_es_una_pelota():
 
 
 def test_apoyo_sobre_una_caja_encima_de_otra_mesa():
-    """(23-nov) Pelota sobre una caja (tapa a -0,25) cerca de su borde, con una cajonera 6 cm más abajo alrededor:
+    """Pelota sobre una caja (tapa a -0,25) cerca de su borde, con una cajonera 6 cm más abajo alrededor:
     la mesa medida tiene que ser la TAPA de la caja. Con la banda de ±6 cm y 15° de inclinación salía un plano
     inclinado entre las dos, ~3 cm por debajo de la tapa (por eso hacía falta la escena fija)."""
     from skill_shield.autonomo.pelotas import apoyo_bajo

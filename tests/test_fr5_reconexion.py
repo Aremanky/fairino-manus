@@ -1,5 +1,5 @@
 """
-Pruebas de la reconexión automática de fr5_servo (FR5_RECONECTAR, 13-nov) SIN robot: SDK de
+Pruebas de la reconexión automática de fr5_servo (FR5_RECONECTAR) SIN robot: SDK de
 FAIRINO falso + una «controladora» XML-RPC falsa en 127.0.0.1:20003 que se apaga y se enciende.
 
     python -m pytest tests/test_fr5_reconexion.py -q
