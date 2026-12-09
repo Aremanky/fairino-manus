@@ -332,6 +332,7 @@ class PlanificadorBase:
         # 5 mm el pulgar de la pinza (que coge la pelota por debajo de su centro) tocaba la mesa
         self.holgura_mesa_mano = float(_g(g, "AUTONOMO_TAREA_HOLGURA_MESA_MANO", 0.02))
         self.holgura_dejada_de_pie = float(_g(g, "AUTONOMO_TAREA_HOLGURA_DEJADA_DE_PIE", 0.0))
+        self._holgura_mano = None          # la de un tramo concreto (con_mano(..., holgura_mesa=)); None: la de arriba
         # comprobación CONTINUA entre dos posturas seguidas de un tramo (mano, lo que lleva y brazo):
         # si lo que se mueve un punto puede ser más que su holgura al mapa, se mira también entre medias
         self.continuo = bool(_g(g, "AUTONOMO_TAREA_CONTINUO", True))
@@ -486,6 +487,9 @@ class PlanificadorBase:
         self.herr_agarre_real = bool(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_AGARRE_REAL", True))
         self.palma_cara = float(_g(g, "AUTONOMO_TAREA_PALMA_CARA_M", 0.022))
         self.herr_holgura_palma = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_PALMA", 0.015))
+        # con la palma a 1-2 cm del mango, el pulgar del preagarre y el borde de la palma quedan a ~radio + 0,8 cm de
+        # la mesa: con los 2 cm de HOLGURA_MESA_MANO (los de la pelota) no salía ninguna herramienta tumbada
+        self.herr_holgura_mesa_mano = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_MESA_MANO", 0.01))
         self.herr_de_lado = bool(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_DE_LADO", True))
         self.herr_de_lado_inc = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_DE_LADO_INC_MAX_DEG", 20.0))
         self.herr_levantar = float(_g(g, "AUTONOMO_TAREA_PROBAR_AGARRE_SUBIR_M", 0.10))
@@ -912,27 +916,37 @@ class PlanificadorBase:
             self._nubes[clave] = P[::max(1, len(P) // 400)]
         return self._nubes[clave]
 
-    def con_mano(self, clave=None, carga=None, choque=False):
+    def con_mano(self, clave=None, carga=None, choque=False, holgura_mesa=None):
         """Contexto: comprobar las posturas con la mano en la postura «clave» y llevando «carga»
         (puntos en el marco de wrist3, p. ej. la pelota cogida). choque=True: la carga se mira además contra
-        el brazo, el soporte y el entorno, como la mano (una herramienta larga puede dar con el antebrazo)."""
+        el brazo, el soporte y el entorno, como la mano (una herramienta larga puede dar con el antebrazo).
+        holgura_mesa: la de la mano con la mesa en este tramo (None: holgura_mesa_mano; negativa: puede tocarla,
+        como lo que lleva apoyado)."""
         pl = self
         poner = getattr(pl.choque, "poner_carga", None)
 
         class _Ctx:
             def __enter__(self):
-                self.antes = (pl._mano_pts, pl._carga, getattr(pl.choque, "carga", None), pl._que_carga)
+                self.antes = (pl._mano_pts, pl._carga, getattr(pl.choque, "carga", None), pl._que_carga,
+                              pl._holgura_mano)
                 pl._mano_pts, pl._carga = pl._nube_postura(clave), carga
                 pl._que_carga = "la herramienta que lleva" if choque else "la pelota que lleva"
+                pl._holgura_mano = None if holgura_mesa is None else float(holgura_mesa)
                 if poner is not None:
                     poner(carga if choque else None, pl.herr_holgura)
                 return pl
 
             def __exit__(self, *a):
-                pl._mano_pts, pl._carga, c, pl._que_carga = self.antes
+                pl._mano_pts, pl._carga, c, pl._que_carga, pl._holgura_mano = self.antes
                 if poner is not None:
                     poner(c, pl.herr_holgura)
         return _Ctx()
+
+    def _holguras_mano(self):
+        """(con la mesa de verdad, con el «suelo» de la dejada de pie) de la mano en el tramo que se comprueba."""
+        if self._holgura_mano is None:
+            return self.holgura_mesa_mano, self.holgura_dejada_de_pie
+        return self._holgura_mano, min(self.holgura_dejada_de_pie, self._holgura_mano)
 
     # ── ¿vale esta postura? ──
     def motivo(self, q):
@@ -956,7 +970,8 @@ class PlanificadorBase:
                 return m
         if self._suelo is not None or self._discos:
             Tb = marcos[5]
-            for pts, que, tol in ((self._mano_pts, "la mano", -self.holgura_mesa_mano),
+            h_mesa, h_pie = self._holguras_mano()
+            for pts, que, tol in ((self._mano_pts, "la mano", -h_mesa),
                                   (self._carga, self._que_carga, 2 * self.margen_suave)):   # apoyada: sí toca
                 if pts is None:
                     continue
@@ -967,7 +982,7 @@ class PlanificadorBase:
                     # altura de la pelota (la propia hoja): basta con no bajar de la pelota (+ HOLGURA_DEJADA_DE_PIE).
                     # Con 2 cm ahí, una pelota de 6,6 cm se dejaba y una de 6,5 no
                     bajo = (self._mascara_suelo(P_ + np.array([0.0, 0.0, tol]), solo_discos=True).any()
-                            or self._bajo_suelo(P_ + np.array([0.0, 0.0, -self.holgura_dejada_de_pie])))
+                            or self._bajo_suelo(P_ + np.array([0.0, 0.0, -h_pie])))
                 else:
                     bajo = self._bajo_suelo(P_ + np.array([0.0, 0.0, tol]))
                 if bajo:
@@ -1029,7 +1044,7 @@ class PlanificadorBase:
     def _motivo_losas(self, q, marcos):
         """Mano, lo que lleva y brazo contra las mesas (losas), cada uno con su holgura."""
         Tb = marcos[5]
-        for pts, que, h in ((self._mano_pts, "la mano", self.holgura_mesa_mano),
+        for pts, que, h in ((self._mano_pts, "la mano", self._holguras_mano()[0]),
                             (self._carga, self._que_carga, -2 * self.margen_suave)):   # apoyada: sí toca
             if pts is not None and len(pts) and \
                     MT.mascara_losas(self._losas, pts @ Tb[:3, :3].T + Tb[:3, 3], h).any():

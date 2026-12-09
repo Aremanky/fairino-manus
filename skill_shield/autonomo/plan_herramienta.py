@@ -59,6 +59,14 @@ class PlanHerramienta:
         return float(r) + self.palma_cara + float(cat.get("holgura_m") if cat.get("holgura_m") is not None
                                                   else self.herr_holgura_palma)
 
+    def _holguras_agarre_real(self):
+        """(mano cerrada, mano en preagarre): holgura de la mano con la mesa en los tramos rectos junto a la herramienta
+        apoyada (acercarse, retirarse con ella, bajar a dejarla y retirarse tras soltarla). Con la palma a 1-2 cm del
+        mango, el pulgar del preagarre y el borde de la palma quedan a ~radio + 0,8 cm de la mesa: ahí,
+        HERRAMIENTA_HOLGURA_MESA_MANO en vez de los 2 cm de la pelota (con ellos no salía ninguna herramienta
+        tumbada). Cerrada, los dedos rodean el mango hasta la mesa: pueden tocarla, como la herramienta apoyada."""
+        return -2.0 * self.margen_suave, self.herr_holgura_mesa_mano
+
     def _planificar_virtual(self, q0, T_herr, T_uso, T_dejada):
         self._objetivo_curobo = None                       # herramientas: de momento, sin objetivo en cuRobo
         q0 = self._empezar(q0)
@@ -117,15 +125,16 @@ class PlanHerramienta:
         p = Tc[:3, :3] @ np.array([semi[0], 0.0, 0.0]) + Tc[:3, 3]
         return (p - T[:3, 3]) @ T[:3, :3], _unit(T[:3, :3].T @ Tc[:3, 0])
 
-    def _opciones_dejar(self, T_d, q_ref, d_palma, cerrada, abierta):
+    def _opciones_dejar(self, T_d, q_ref, d_palma, cerrada, abierta, holguras=(None, None)):
         """[(postura delante del punto de dejada, tramo recto hasta soltarla, inclinación)]: al bajar, con la mano
-        cerrada y la herramienta; al subir, con la mano abierta y sin ella."""
+        cerrada y la herramienta; al subir, con la mano abierta y sin ella. holguras: (cerrada, abierta) de la mano
+        con la mesa en esos dos tramos (ver _holguras_agarre_real)."""
         p = T_d[:3, 3]
 
         def dejar(q_l, a):
-            with self.con_mano(*cerrada):
+            with self.con_mano(*cerrada, holgura_mesa=holguras[0]):
                 qs = self.recta(q_l, OFFSET_PALMA_ORCA, p + _unit(a) * d_palma, "acercar al punto de dejada")
-            with self.con_mano(*abierta):                 # ya la ha soltado
+            with self.con_mano(*abierta, holgura_mesa=holguras[1]):      # ya la ha soltado
                 for q in qs[::-1]:
                     m = self.motivo(q)
                     if m:
@@ -179,6 +188,7 @@ class PlanHerramienta:
         real = self.herr_agarre_real
         k_abierta = "preagarre" if real else "abierta"
         abierta = ("preagarre", None) if real else (None, None)
+        h_cerrada, h_abierta = self._holguras_agarre_real() if real else (None, None)
         rh = float(math.hypot(semi[0], semi[1])) + self.zona_apoyo
         if solo_coger:                                   # solo donde la coge (y la vuelve a dejar)
             T_d = None
@@ -193,10 +203,10 @@ class PlanHerramienta:
             self.zonas_apoyo([(Tc[:3, 3].copy(), rh, rb), (Tm_d[:3, 3] + n_d * (rb + 0.01), rh, rb + 0.01, tumbado)])
 
         def coger(q_l, a):
-            with self.con_mano(*abierta):
+            with self.con_mano(*abierta, holgura_mesa=h_abierta):
                 qs = self.recta(q_l, OFFSET_PALMA_ORCA, T_herr[:3, 3] + _unit(a) * d_palma, "acercar a la herramienta")
             carga = self._en_wrist3(P_w, qs[-1])
-            with self.con_mano("agarre", carga, True):      # al retirarse ya la lleva
+            with self.con_mano("agarre", carga, True, holgura_mesa=h_cerrada):     # al retirarse ya la lleva
                 for q in qs[::-1]:
                     m = self.motivo(q)
                     if m:
@@ -221,7 +231,7 @@ class PlanHerramienta:
             if de_pie:                                    # de pie: se levanta en VERTICAL (de lado la arrastraría)
                 try:
                     q_g = qs_h[-1]
-                    with self.con_mano(*cerrada):
+                    with self.con_mano(*cerrada, holgura_mesa=h_cerrada):
                         qs_lev = self.recta(q_g, OFFSET_PALMA_ORCA,
                                             self._palma(q_g) + np.array([0.0, 0.0, self.herr_levantar]), "levantarla")
                 except ErrorPlan as e:
@@ -241,7 +251,7 @@ class PlanHerramienta:
             try:
                 with self.con_mano(*cerrada):
                     ops_u = self.opciones_uso(T_uso, q0, punta, eje)
-                ops_d = self._opciones_dejar(T_d, q0, d_palma, cerrada, abierta)
+                ops_d = self._opciones_dejar(T_d, q0, d_palma, cerrada, abierta, (h_cerrada, h_abierta))
                 elegido = self._combinar(
                     q0, [("ir a la herramienta", [(q_h, sale_h, qs_h, inc_h)], abierta),
                          ("ir al punto de uso", [(q, ciclo[-1].qs[-1], ciclo, inc) for q, ciclo, inc in ops_u], cerrada),

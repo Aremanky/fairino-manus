@@ -276,3 +276,19 @@ def test_fundir_las_dos_camaras(tmp_path, monkeypatch):
     assert np.linalg.norm(np.asarray(f["T_mundo"])[:3, 3] - c) < 0.005
     assert not f["de_pie"] and abs(f["eje_mango"][0]) > 0.98
     assert t._fundir_camaras(dict(puntos=mm(Pc)), dict(puntos=None)) is None
+
+
+def test_holgura_de_la_mano_con_la_mesa_por_tramo(pl):
+    """Agarre de verdad: en los tramos junto a la herramienta apoyada la mano lleva su propia holgura con la mesa
+    (preagarre: HERRAMIENTA_HOLGURA_MESA_MANO; cerrada: puede tocarla, como la herramienta) y al salir del tramo
+    vuelve la de siempre (HOLGURA_MESA_MANO)."""
+    normal = (pl.holgura_mesa_mano, pl.holgura_dejada_de_pie)
+    cerrada, abierta = pl._holguras_agarre_real()
+    assert cerrada == pytest.approx(-2 * pl.margen_suave) and abierta == pl.herr_holgura_mesa_mano < pl.holgura_mesa_mano
+    assert pl._holguras_mano() == normal
+    with pl.con_mano("agarre", None, True, holgura_mesa=cerrada):
+        assert pl._holguras_mano() == (cerrada, min(pl.holgura_dejada_de_pie, cerrada))
+        with pl.con_mano("preagarre", None):                 # un tramo sin holgura propia: la de siempre
+            assert pl._holguras_mano() == normal
+        assert pl._holguras_mano()[0] == cerrada
+    assert pl._holgura_mano is None and pl._holguras_mano() == normal

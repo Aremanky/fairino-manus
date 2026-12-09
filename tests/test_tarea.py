@@ -588,6 +588,27 @@ def test_plan_fallido_se_guarda(tmp_path, monkeypatch):
     assert d["mapa"].shape == (5, 3) and d["T"].shape == (1, 4, 4) and "no hay camino" in str(d["info"])
 
 
+def test_plan_fallido_de_herramienta_guarda_su_forma(tmp_path, monkeypatch):
+    """Para reproducirlo en banco_planes: radio del mango, clase y catálogo, de pie y si era «probar agarre» (antes
+    solo se guardaba la caja y el agarre de verdad no sabía a qué distancia del mango poner la palma)."""
+    import json
+    monkeypatch.setenv("SKILL_SHIELD_GUARDAR_PLANES", "1")
+    t = TA.Tarea(dict(G), str(tmp_path), FR5Falso(), simulacro=False)
+    geo = dict(caja=[0.04, 0.012, 0.014], T_caja=np.eye(4), punta=True, clase="destornillador", radio=np.float64(0.012),
+               de_pie=False, eje_mango=np.array([1.0, 0.0, 0.0]),
+               agarre={"preagarre": {0: 0.0, 13: -0.75}, "holgura_m": None, "dedos_libres": ["meñique"]})
+    t._guardar_fallo(dict(q=np.zeros(6), T=[np.eye(4)], geo=geo, solo_coger=True, excluir=[]), "no llega")
+    d = np.load(next((tmp_path / "diagnosticos").glob("plan_fallido_*.npz")))
+    info = json.loads(str(d["info"]))
+    assert info["solo_coger"] and info["geo"]["radio"] == 0.012 and info["geo"]["clase"] == "destornillador"
+    sys.path.insert(0, os.path.join(RAIZ, "herramientas_diagnostico"))
+    from banco_planes import geo_guardada
+    g = geo_guardada(info["geo"])
+    assert g["agarre"]["preagarre"] == {0: 0.0, 13: -0.75} and g["agarre"]["dedos_libres"] == ["meñique"]
+    assert g["T_caja"].shape == (4, 4) and np.allclose(g["eje_mango"], [1, 0, 0]) and g["de_pie"] is False
+    assert geo_guardada(dict(info["geo"], radio=None), radio=0.015)["radio"] == 0.015      # los de antes del 9-dic
+
+
 def test_zona_de_agarre_ignora_el_ruido_y_pone_suelo(cadena, pl):
     """Lejos de la cámara la mesa sale como una capa gruesa (ruido) que llega a la altura de la
     pelota: en la zona de agarre no cuenta, pero la mano no puede bajar de la parte de abajo de la

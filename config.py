@@ -1636,6 +1636,10 @@ AUTONOMO_TAREA_HERRAMIENTA_AGARRE_REAL = True
 AUTONOMO_TAREA_MANO_PREAGARRE = {0: 0.0, 13: -0.75, 14: 0.93, 15: -0.40, 16: 0.0}
 AUTONOMO_TAREA_PALMA_CARA_M = 0.022
 AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_PALMA = 0.015      # 1-2 cm (por clase en el catálogo: holgura_m)
+# la mano con la mesa al acercarse a la herramienta apoyada y al retirarse tras soltarla: el pulgar del preagarre y el
+# borde de la palma quedan a ~radio del mango + 0,8 cm de la mesa (con HOLGURA_MESA_MANO, 2 cm, no salía ninguna
+# tumbada). Con la mano cerrada los dedos pueden tocar la mesa (rodean el mango apoyado), como la propia herramienta
+AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_MESA_MANO = 0.01
 AUTONOMO_HERRAMIENTAS_CATALOGO_AGARRE = None          # None = skill_shield/autonomo/herramientas_agarre.yaml
 # herramienta DE PIE (eje del mango casi vertical, AUTONOMO_YOLO_DE_PIE_DEG): se coge DE LADO, en horizontal (hasta
 # INC_MAX de inclinación) y se levanta en vertical

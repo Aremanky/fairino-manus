@@ -14,6 +14,8 @@ planificador se puede comparar con el anterior con datos, no a ojo:
 
 Sin robot ni cámara (con la GPU, si cuRobo está instalado y AUTONOMO_TAREA_PLANIFICADOR = "curobo").
 Ojo: la escena fija que se usa es la de AHORA (escena_fija.json), no la del momento del plan.
+Herramientas: se planifican con su forma (radio del mango, clase y catálogo) y, si era «probar agarre», solo cogerla.
+Los guardados antes del 9-dic no traen el radio: --radio 0.012 (sin él, la palma va a AUTONOMO_TAREA_DIST_AGARRE).
 """
 import argparse
 import glob
@@ -41,8 +43,30 @@ def casos(rutas):
     return out
 
 
-def planificar(pl, d, info):
-    """Lo mismo que Tarea._planificar con los datos guardados. Devuelve el plan (o lanza ErrorPlan)."""
+def _claves_int(v):
+    """El JSON pasa a texto las claves numéricas de las posturas del catálogo ({"13": -0.75}): vuelven a ser números."""
+    if isinstance(v, dict):
+        return {(int(k) if isinstance(k, str) and k.lstrip("-").isdigit() else k): _claves_int(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_claves_int(x) for x in v]
+    return v
+
+
+def geo_guardada(g, radio=None):
+    """La forma de la herramienta guardada (JSON) como la recibe el planificador. radio: el del mango si no se guardó."""
+    if g is None:
+        return None
+    g = dict(g, T_caja=np.asarray(g["T_caja"], float), agarre=_claves_int(g.get("agarre") or {}))
+    if g.get("eje_mango") is not None:
+        g["eje_mango"] = np.asarray(g["eje_mango"], float)
+    if g.get("radio") is None and radio is not None:
+        g["radio"] = float(radio)
+    return g
+
+
+def planificar(pl, d, info, radio=None):
+    """Lo mismo que Tarea._planificar con los datos guardados. Devuelve el plan (o lanza ErrorPlan).
+    radio: el del mango para las herramientas guardadas sin él."""
     excluir = [(e[:3], float(e[3])) for e in np.asarray(d["excluir"], float).reshape(-1, 4)]
     mapa = np.asarray(d["mapa"], float).reshape(-1, 3)
     pl.poner_mapa(mapa if len(mapa) else None, float(d["res"]), excluir)
@@ -57,7 +81,12 @@ def planificar(pl, d, info):
         if info.get("T_mundo_cam") is not None:
             kw["T_mundo_cam"] = np.asarray(info["T_mundo_cam"], float)
         return pl.planificar_pelota(q, T[0], float(info.get("diametro") or 0.07), T[1], **kw)
-    return pl.planificar(q, *T[:3])
+    geo = geo_guardada(info.get("geo"), radio)
+    if geo is None:
+        return pl.planificar(q, *T[:3])
+    if info.get("solo_coger") or len(T) == 1:         # «probar agarre» (los de antes no lo dicen: un solo sitio)
+        return pl.planificar_solo_coger(q, T[0], geo)
+    return pl.planificar(q, *T[:3], geo=geo)
 
 
 def main():
@@ -66,6 +95,7 @@ def main():
     ap.add_argument("--guardar", help="guardar los resultados en este JSON")
     ap.add_argument("--comparar", help="JSON de una ejecución anterior (--guardar) para comparar")
     ap.add_argument("-v", "--detalle", action="store_true", help="el error completo de cada fallo")
+    ap.add_argument("--radio", type=float, help="radio del mango (m) de las herramientas guardadas sin él (antes del 9-dic)")
     a = ap.parse_args()
 
     import config
@@ -93,7 +123,7 @@ def main():
         antes = "fallido" if info.get("error") else "ok"
         t = time.perf_counter()
         try:
-            plan = planificar(pl, d, info)
+            plan = planificar(pl, d, info, a.radio)
             seg = time.perf_counter() - t
             dur = TA.Ejecutor(plan, dict(abierta=TA.MANO_ABIERTA, agarre=TA.MANO_AGARRE, pelota_abierta=TA.MANO_PELOTA_ABIERTA,
                                          pelota_cerrada=TA.MANO_PELOTA_CERRADA, pelota_apretar=TA.MANO_PELOTA_APRETAR),

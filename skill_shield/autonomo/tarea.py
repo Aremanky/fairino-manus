@@ -60,6 +60,20 @@ from skill_shield.autonomo.planificador_base import (  # noqa: F401
 ESTADOS = ("libre", "planificando", "lista", "ejecutando", "pausada", "terminada", "error")
 
 
+def _geo_json(geo):
+    """La forma de la herramienta (lo que recibe el planificador) en JSON, para diagnosticos/: banco_planes la vuelve
+    a usar igual (las claves numéricas de las posturas del catálogo salen como texto; banco_planes las devuelve)."""
+    def j(v):
+        if isinstance(v, dict):
+            return {str(k): j(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple, np.ndarray)):
+            return [j(x) for x in v]
+        return v.item() if isinstance(v, np.generic) else v
+    out = {k: j(geo.get(k)) for k in ("caja", "T_caja", "radio", "eje_mango", "clase", "agarre")}
+    out.update(punta=bool(geo.get("punta")), de_pie=bool(geo.get("de_pie")))
+    return out
+
+
 class Tarea:
     """La lleva modo.py: orden(mando) con cada mando de la web y paso(...) en cada vuelta."""
 
@@ -622,10 +636,10 @@ class Tarea:
                                      # para reproducirlo igual en herramientas_diagnostico/banco_planes.py
                                      apoyo_z=d.get("apoyo_z"), apoyo_poligono=d.get("apoyo_poligono"),
                                      fuente_pelota=d.get("fuente"),
-                                     # la forma de la herramienta
-                                     geo=None if d.get("geo") is None else dict(
-                                         caja=d["geo"]["caja"], T_caja=np.asarray(d["geo"]["T_caja"], float).tolist(),
-                                         punta=bool(d["geo"].get("punta"))),
+                                     # la forma de la herramienta (con lo que mide la cámara del mango y el
+                                     # catálogo: sin el radio no se sabe dónde se puso la palma) y si era «probar agarre»
+                                     geo=None if d.get("geo") is None else _geo_json(d["geo"]),
+                                     solo_coger=bool(d.get("solo_coger")),
                                      T_mundo_cam=None if d.get("T_mundo_cam") is None
                                      else np.asarray(d["T_mundo_cam"], float).tolist())), **extra)
             if plan is not None:
