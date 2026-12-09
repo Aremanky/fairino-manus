@@ -1626,6 +1626,9 @@ AUTONOMO_TAREA_T_CERRAR_S = 1.5
 # AUTONOMO_TAREA_DIST_AGARRE (10 cm: la mano no llega a rodear el mango).
 AUTONOMO_TAREA_HERRAMIENTA_CRUZAR = True
 AUTONOMO_TAREA_HERRAMIENTA_GIRO_MAX_DEG = 20.0
+# si cruzando el mango de frente (±GIRO_MAX) no sale ninguna, otra pasada más en diagonal, hasta esto (0 = no). Con el
+# mango apuntando hacia fuera del robot la mano tendría que ir de lado y, lejos del hombro, la muñeca no llega
+AUTONOMO_TAREA_HERRAMIENTA_GIRO_RESERVA_DEG = 40.0
 AUTONOMO_TAREA_HERRAMIENTA_HOLGURA = 0.02
 AUTONOMO_TAREA_HERRAMIENTA_DIST_PALMA = None
 AUTONOMO_TAREA_HERRAMIENTA_APRIETE = 0.10
@@ -1686,7 +1689,10 @@ AUTONOMO_TAREA_PELOTA_SUBIDA = 0.12         # m que sube/baja en vertical para c
 # tiene más ruido); en su lugar la mano no puede bajar de la parte de abajo de la pelota.
 AUTONOMO_TAREA_PELOTA_ZONA_APOYO = 0.20     # m (+ el radio), en horizontal: lo que ocupa la mano abierta
 AUTONOMO_TAREA_MARGEN_APOYO = 0.005         # m por encima de la parte de abajo de la pelota
-AUTONOMO_TAREA_LEJOS_HOMBRO = 1.0           # m: más lejos, el plan avisa (límite del alcance)
+AUTONOMO_TAREA_LEJOS_HOMBRO = 0.85          # m: más lejos, si el plan falla avisa (límite del alcance)
+# Herramientas tumbadas, cogidas cruzando el mango (modelo, 9-dic): a 0,65 m del hombro sale casi en cualquier
+# dirección y giro; a 0,85 m ya no con el mango apuntando hacia el robot; a 0,94 m solo en una franja estrecha y con el
+# mango de través. Lo cómodo, a menos de ~0,75 m
 # Alcance del FR5 + OrcaHand medido con el modelo, desde el hombro (eje del J2): brida 0,93 m,
 # centro de la palma 1,14 m, puntas de los dedos 1,26 m (con todo estirado). Desde el plato de la base
 # (15 cm por debajo del hombro) se llega a 1,29 m, pero solo estirando el brazo en la línea del J1.

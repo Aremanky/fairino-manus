@@ -46,18 +46,38 @@ class PlanHerramienta:
         T[:3, 3] = p
         return T
 
+    @staticmethod
+    def _radio_mango(geo, cat):
+        """Radio del mango: el del catálogo o, si no, el que mide la cámara (None si ninguno)."""
+        d_m = cat.get("diametro_mango_m")
+        r = float(d_m) / 2.0 if d_m else geo.get("radio")
+        return float(r) if r else None
+
     def _d_palma_herr(self, geo, cat):
         """Palma ↔ punto de agarre (en el eje del mango) al cogerla. Agarre de verdad: radio del mango (el del
         catálogo o el que mide la cámara) + del centro de la palma a su cara + holgura (1-2 cm). Sin radio, o con
         el agarre de antes, AUTONOMO_TAREA_DIST_AGARRE (10 cm: la mano no llega a rodear el mango)."""
         if self.herr_dist_palma is not None:
             return self.herr_dist_palma
-        d_m = cat.get("diametro_mango_m")
-        r = float(d_m) / 2.0 if d_m else geo.get("radio")
+        r = self._radio_mango(geo, cat)
         if not self.herr_agarre_real or not r:
             return self.d_agarre
         return float(r) + self.palma_cara + float(cat.get("holgura_m") if cat.get("holgura_m") is not None
                                                   else self.herr_holgura_palma)
+
+    def _consejo_mango(self, p, eje):
+        """Si el mango apunta casi hacia el robot (o hacia fuera), qué hacer: para cruzarlo, la mano tiene que ir de
+        lado y, lejos del hombro, la muñeca no llega (9-dic: a 0,94 m, solo salía girando la herramienta 45-90°)."""
+        h = self.c.fk_marcos(np.zeros(6))[1][:3, 3]
+        r, e = np.asarray(p, float)[:2] - h[:2], np.asarray(eje, float)[:2]
+        if np.linalg.norm(r) < 0.05 or np.linalg.norm(e) < 1e-6:
+            return ""
+        ang = math.degrees(math.acos(min(1.0, abs(float(r @ e)) / float(np.linalg.norm(r) * np.linalg.norm(e)))))
+        if ang >= 30.0:
+            return ""
+        return (f" · El mango apunta casi hacia el robot ({ang:.0f}° de la línea hombro → herramienta, a "
+                f"{np.linalg.norm(np.asarray(p, float) - h):.2f} m del hombro): para cruzarlo la mano tiene que ir de "
+                "lado y la muñeca no llega. Gira la herramienta para que el mango quede de través al robot")
 
     def _holguras_agarre_real(self):
         """(mano cerrada, mano en preagarre): holgura de la mano con la mesa en los tramos rectos junto a la herramienta
@@ -93,21 +113,24 @@ class PlanHerramienta:
         return Plan(q0, fases)
 
     # ── herramientas de forma conocida ──
-    def _angulos_cruzando(self, eje):
+    def _angulos_cruzando(self, eje, giro_max=None, giro_min=None):
         """Giros de la mano (alrededor de la dirección de llegada a, como en T_palma) con los dedos CRUZANDO el eje de
         la herramienta, que es como se coge un mango, hasta herr_giro_max a cada lado (de 10 en 10°), con la cabeza
         de la herramienta hacia el índice (+Z de mano_mount) y al revés. Si el eje va casi a lo largo de la llegada
-        (la herramienta de pie y la mano desde arriba), todas las vueltas."""
+        (la herramienta de pie y la mano desde arriba), todas las vueltas.
+        giro_max: hasta dónde (rad; None: herr_giro_max). giro_min: solo los de más de esto (la pasada de reserva no
+        repite los de la primera)."""
         x = _unit(eje)
         paso = math.radians(10.0)
-        n = int(self.herr_giro_max / paso + 1e-9)
-        desv = [0.0] + [s_ * k * paso for k in range(1, n + 1) for s_ in (1.0, -1.0)]
+        n = int((self.herr_giro_max if giro_max is None else giro_max) / paso + 1e-9)
+        k0 = 1 if giro_min is None else int(giro_min / paso + 1e-9) + 1
+        desv = ([0.0] if giro_min is None else []) + [s_ * k * paso for k in range(k0, n + 1) for s_ in (1.0, -1.0)]
 
         def angulos(a):
             a = _unit(a)
             xp = x - (x @ a) * a
             if float(np.linalg.norm(xp)) < 0.3:
-                return self._vueltas()
+                return self._vueltas() if giro_min is None else []
             u, w = _base_perp(a)
             f = _unit(np.cross(xp, a))                    # dedos ⟂ eje y a × f = +eje: la cabeza hacia el índice
             ang0 = math.atan2(float(f @ w), float(f @ u))
@@ -177,6 +200,16 @@ class PlanHerramienta:
         alargada = bool(semi[0] >= 1.5 * max(semi[1], semi[2]))
         cat = dict(geo.get("agarre") or {})              # lo del catálogo para esta clase
         de_pie = bool(geo.get("de_pie")) and self.herr_de_lado
+        r_mango = self._radio_mango(geo, cat)
+        if self.herr_agarre_real and not de_pie and r_mango and float(T_herr[2, 3]) < z_fondo + r_mango - 1e-4:
+            # tumbada, el eje del mango está como poco a un radio de donde se apoya. Si la cámara lo da más abajo
+            # (9-dic: a 0,9 cm del apoyo con 1,4 cm de radio), la palma bajaría de más y ninguna llegada pasaba
+            # sin tocar la mesa: el agarre, a un radio del apoyo
+            self.avisos.append(f"la cámara da el eje del mango a {100 * (float(T_herr[2, 3]) - z_fondo):.1f} cm de "
+                               f"donde se apoya y su radio es {100 * r_mango:.1f} cm: lo pongo a un radio")
+            T_herr = T_herr.copy()
+            T_herr[2, 3] = z_fondo + r_mango
+            h_g = r_mango
         eje_c = Tc[:3, 0]
         if de_pie:                                       # de pie: de lado, cruzando el mango (vertical)
             T_herr = self._T_de_lado(T_herr, q0)
@@ -218,12 +251,23 @@ class PlanHerramienta:
         try:
             ops_h, info = self._opciones(T_herr, q0, lambda a, ang: self.T_palma(T_herr, ang, self.d_previa, a),
                                          coger, angulos=angulos)
+            if not ops_h and angulos is not None and self.herr_giro_reserva > self.herr_giro_max + 1e-6:
+                # ninguna con el mango cruzando la palma de frente: más en diagonal (9-dic: el mango apuntando hacia
+                # fuera del robot, a 0,94 m del hombro, obligaba a llevar la mano de lado y la muñeca no llegaba)
+                ops_h, info2 = self._opciones(
+                    T_herr, q0, lambda a, ang: self.T_palma(T_herr, ang, self.d_previa, a), coger,
+                    angulos=self._angulos_cruzando(eje_c, self.herr_giro_reserva, self.herr_giro_max))
+                info = (info[0] + info2[0], info[1] + info2[1])
+                if ops_h:
+                    self.avisos.append(f"la cojo en diagonal (el mango hasta {math.degrees(self.herr_giro_reserva):.0f}° "
+                                       "de cruzar la palma de frente): con el mango de través al robot se coge mejor")
         finally:
             self.inc_max = inc_antes
         if not ops_h:
-            raise self._con_aviso(self._no_encuentro("poner la mano delante de la herramienta"
+            err = self._con_aviso(self._no_encuentro("poner la mano delante de la herramienta"
                                                      + (" cruzando el mango" if angulos is not None else ""), info),
                                   T_herr[:3, 3], "acércala al robot")
+            raise ErrorPlan(str(err) + self._consejo_mango(T_herr[:3, 3], eje_c)) if angulos is not None else err
         errores, elegido, lev = [], None, None
         for q_h, (qs_h, carga), inc_h in ops_h:
             cerrada = ("agarre", carga, True)

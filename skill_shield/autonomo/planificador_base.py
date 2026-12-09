@@ -478,6 +478,8 @@ class PlanificadorBase:
         # herramientas de forma CONOCIDA (YOLO o catálogo de marcadores): ver _planificar_herramienta
         self.herr_cruzar = bool(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_CRUZAR", True))
         self.herr_giro_max = math.radians(float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_GIRO_MAX_DEG", 20.0)))
+        # si así no sale ninguna, otra pasada más en diagonal hasta esto (0 = no)
+        self.herr_giro_reserva = math.radians(float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_GIRO_RESERVA_DEG", 40.0) or 0.0))
         self.herr_holgura = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_HOLGURA", 0.02))
         dp = _g(g, "AUTONOMO_TAREA_HERRAMIENTA_DIST_PALMA", None)
         self.herr_dist_palma = None if dp is None else float(dp)
@@ -1690,15 +1692,26 @@ class PlanificadorBase:
             txt += (f": {'la' if n == 1 else f'las {n}'} postura{'' if n == 1 else 's'} de llegada que el brazo sí "
                     f"alcanza {'falla' if n == 1 else 'fallan'} después · {fallos.most_common(1)[0][0]}")
             if razones:
-                r = razones.most_common(1)[0][0]
-                txt += f" (las demás no se alcanzan: casi siempre {r})"
+                r, c = razones.most_common(1)[0]
+                txt += f" (las demás no se alcanzan: {r}, {c} de {sum(razones.values())})"
             return ErrorPlan(txt)
         if razones:
-            # el motivo más «avanzado» (motivo() mira en orden: límites → choques → mano → mapa):
-            # si alguna postura solo fallaba por el mapa, eso es lo que hay que contar
+            # lo que pasa en la mayoría, con cuántas, y además el motivo más «avanzado» (motivo() mira en orden:
+            # límites → choques → mano → mapa: si alguna postura solo fallaba por el mapa, eso hay que contarlo).
+            # Antes solo salía el avanzado como «casi siempre …»: 1 choque con la columna de 394 posturas se
+            # leía como el problema, y lo que pasaba era que en 198 el brazo no llegaba (9-dic)
+            n = sum(razones.values())
             orden = ("cámara", "la mano queda", "chocaría", "J1-J3", "J4-J6")
             r = min(razones, key=lambda k: (next((i for i, o in enumerate(orden) if o in k), 9), -razones[k]))
-            txt += f": casi siempre {r}"
+            if "cámara" in r:
+                # algo que ve la cámara estorba a posturas que el brazo sí alcanza: eso es lo que hay que quitar
+                txt += f": {r} ({razones[r]} de {n} posturas; las demás no las alcanza el brazo)"
+            else:
+                comunes = razones.most_common(2)
+                txt += ": " + " · ".join(f"{k} ({c} de {n} posturas)" if i == 0 else f"{k} ({c})"
+                                         for i, (k, c) in enumerate(comunes))
+                if r not in dict(comunes):
+                    txt += f" · la que más cerca estuvo: {r} ({razones[r]})"
             if r.startswith("la muñeca"):
                 txt += (" (el marcador está demasiado cerca del robot o mirándolo de frente: aléjalo "
                         "o gíralo un poco)")
