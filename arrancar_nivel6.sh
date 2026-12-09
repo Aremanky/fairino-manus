@@ -282,8 +282,15 @@ if [ -x "$PY" ]; then
             elif [ $COMPROBAR -eq 1 ]; then
                 mal "falta $YML o es más vieja que el MJCF"; FALTA+=("robot")
             else
-                echo "   🔧 $YML falta o es más vieja que el MJCF: esferas de colisión del FR5 + OrcaHand (GPU)…"
-                if "$PY" -m skill_shield.autonomo.curobo_fr5.robot; then ok "$YML hecha"; PROBAR_CUROBO=1
+                echo "   🔧 $YML falta o es más vieja que el MJCF: ¿ha cambiado el robot? (si no, se queda la que hay)…"
+                if "$PY" -m skill_shield.autonomo.curobo_fr5.robot; then
+                    ok "$YML al día"; PROBAR_CUROBO=1
+                    # si se han ajustado esferas nuevas, que cuadren con la holgura de la mano
+                    if ! "$PY" -m pytest -q tests/test_curobo_propias.py >/dev/null 2>&1; then
+                        aviso "las esferas de $YML no cuadran con AUTONOMO_CUROBO_MANO_HOLGURA (tests/test_curobo_propias.py):"
+                        aviso "   vuelve a las de antes con  git checkout -- $YML"
+                        AVISOS+=("cuRobo: esferas de $YML")
+                    fi
                 else aviso "no se ha podido generar $YML"; AVISOS+=("cuRobo: $YML"); fi
             fi
         fi

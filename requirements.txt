@@ -47,6 +47,8 @@ uvicorn
 # Herramientas y pruebas
 matplotlib                    # solo skill_shield/teleop_fr5/simulador.py --plot
 pytest==7.4.4
+ruff==0.16.9                  # el mismo que la integración continua (.github/workflows/pruebas.yml)
+lark
 
 # Sistema (no van por pip): sudo apt install zenity python3.12-tk
 
@@ -56,5 +58,3 @@ pytest==7.4.4
 #    verdad no llegaba a instalarse.
 #  · toppra (opcional): tramos articulares del modo autónomo.
 #  · ultralytics (YOLO): con --no-deps, por lo de opencv (ver arriba).
-lark
-ruff==0.16.9

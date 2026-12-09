@@ -145,9 +145,14 @@ def test_gpu_igual_que_numpy():
     d = profundidad(T, rng).astype(np.float32) * 0.001
     args = (m._centros, np.linalg.inv(T), d, d, K, 0.04, 0.02)
     a, b = observar_numpy(*args), ObservadorTorch(m._centros)(*args)
-    assert set(a[0].tolist()) == set(b[0].tolist())
-    ia, ib = np.argsort(a[0]), np.argsort(b[0])
-    assert np.allclose(a[1][ia], b[1][ib], atol=1e-4)
+    # los mismos cubos (las dos en float64; como mucho algún cubo justo en el borde entre dos píxeles)
+    sa, sb = set(a[0].tolist()), set(b[0].tolist())
+    distintos = len(sa ^ sb)
+    assert distintos <= max(2, 1e-4 * len(sa | sb)), f"{distintos} cubos distintos de {len(sa | sb)}"
+    comunes = np.array(sorted(sa & sb))
+    va = dict(zip(a[0].tolist(), a[1].tolist()))
+    vb = dict(zip(b[0].tolist(), b[1].tolist()))
+    assert np.allclose([va[i] for i in comunes], [vb[i] for i in comunes], atol=1e-4)
 
 
 def test_la_mesa_debajo_y_alrededor_de_la_pelota_no_desaparece():

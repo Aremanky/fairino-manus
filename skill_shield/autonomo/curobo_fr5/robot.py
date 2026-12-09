@@ -4,6 +4,11 @@ MJCF o las posturas de la mano), en el PC con la GPU y cuRobo instalado:
 
     python -m skill_shield.autonomo.curobo_fr5.robot              # → curobo_fr5/fr5_orca.yml
     python -m skill_shield.autonomo.curobo_fr5.robot --ver        # y enseña las esferas (http://localhost:8080)
+    python -m skill_shield.autonomo.curobo_fr5.robot --forzar     # ajustarlas aunque el robot no haya cambiado
+
+Si el URDF que sale es IGUAL que el que ya hay (el robot no ha cambiado), no se vuelven a ajustar las esferas: el
+ajuste tiene azar y unas esferas nuevas pueden no cuadrar con la holgura de la mano (AUTONOMO_CUROBO_MANO_HOLGURA,
+tests/test_curobo_propias.py). Las del repo están comprobadas.
 
 1. genera el URDF desde el MJCF (urdf.py);
 2. ajusta esferas de colisión a cada eslabón con el RobotBuilder de cuRobo (MorphIt, en la GPU);
@@ -53,11 +58,30 @@ def main():
                                                                    "curobo_fr5/fr5_orca.yml")))
     ap.add_argument("--densidad", type=float, default=1.5, help="esferas por eslabón (1 = las de cuRobo)")
     ap.add_argument("--ver", action="store_true", help="enseñar las esferas en el navegador")
+    ap.add_argument("--forzar", action="store_true", help="volver a ajustar las esferas aunque el robot no haya cambiado")
     a = ap.parse_args()
-    urdf = generar_urdf(cfg.RUTA_XML, os.path.join(os.path.dirname(a.salida), "fr5_orca.urdf"), raiz=raiz,
-                        posturas=posturas_por_defecto(cfg))
+    ruta_urdf = os.path.join(os.path.dirname(a.salida), "fr5_orca.urdf")
+    antes = _leer(ruta_urdf)
+    urdf = generar_urdf(cfg.RUTA_XML, ruta_urdf, raiz=raiz, posturas=posturas_por_defecto(cfg))
     print(f"📄 URDF: {urdf}")
+    if not a.forzar and not a.ver and os.path.exists(a.salida) and antes is not None and antes == _leer(urdf):
+        os.utime(a.salida)                              # al día con el MJCF (./arrancar_nivel6.sh mira las fechas)
+        print(f"✅ El robot no ha cambiado (el mismo URDF): se queda {os.path.relpath(a.salida, raiz)}, con sus esferas "
+              "ya comprobadas (--forzar para volver a ajustarlas).")
+        return a.salida
     construir(urdf, raiz, a.salida, a.densidad, ver=a.ver)
+    print("   Comprueba que las esferas nuevas cuadran con la holgura de la mano: "
+          "python -m pytest -q tests/test_curobo_propias.py")
+    return a.salida
+
+
+def _leer(ruta):
+    """Bytes del archivo o None si no está."""
+    try:
+        with open(ruta, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 if __name__ == "__main__":

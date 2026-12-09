@@ -646,6 +646,13 @@ def _guardar_controladora(datos):
     ruta = os.path.join(raiz, "calibraciones", "datos", "fr5_controladora.json")
     if not os.path.isdir(os.path.dirname(ruta)):
         return None
+    try:                                        # igual que la última vez: no se toca (ni su fecha)
+        with open(ruta, encoding="utf-8") as f:
+            antes = json.load(f)
+        if {k: v for k, v in antes.items() if k != "fecha"} == json.loads(json.dumps(datos)):
+            return ruta
+    except (OSError, ValueError):
+        pass
     try:
         with open(ruta, "w", encoding="utf-8") as f:
             json.dump(dict(datos, fecha=time.strftime("%Y-%m-%dT%H:%M:%S")), f, indent=2, ensure_ascii=False)

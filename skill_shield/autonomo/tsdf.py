@@ -66,7 +66,9 @@ def observar_numpy(Cw, T_cam_mundo, d_sup, d_lib, Ks, trunc_0, k_trunc):
 
 class ObservadorTorch:
     """Lo mismo que observar_numpy, en la GPU (PyTorch + CUDA). Los centros de los cubos se suben
-    una vez. Lanza una excepción si no hay CUDA (el que lo usa se queda con numpy)."""
+    una vez. Lanza una excepción si no hay CUDA (el que lo usa se queda con numpy).
+    Las cuentas van en float64, como numpy: en float32 (y más si otra librería activa TF32 en las matrices) un
+    cubo en el borde entre dos píxeles podía caer en el otro, y la GPU y numpy no daban los mismos cubos."""
 
     def __init__(self, Cw, dispositivo="cuda"):
         import torch
@@ -74,12 +76,12 @@ class ObservadorTorch:
             raise RuntimeError("PyTorch no ve ninguna GPU con CUDA")
         self.torch = torch
         self.dev = torch.device(dispositivo)
-        self.Cw = torch.as_tensor(np.asarray(Cw, np.float32), device=self.dev)
+        self.Cw = torch.as_tensor(np.asarray(Cw, np.float64), device=self.dev)
         self.nombre = torch.cuda.get_device_name(self.dev) if self.dev.type == "cuda" else "cpu"
 
     def __call__(self, Cw, T_cam_mundo, d_sup, d_lib, Ks, trunc_0, k_trunc):
         t = self.torch
-        T = t.as_tensor(np.asarray(T_cam_mundo, np.float32), device=self.dev)
+        T = t.as_tensor(np.asarray(T_cam_mundo, np.float64), device=self.dev)
         ds_img = t.as_tensor(np.ascontiguousarray(d_sup, np.float32), device=self.dev)
         dl_img = t.as_tensor(np.ascontiguousarray(d_lib, np.float32), device=self.dev)
         h, w = ds_img.shape
@@ -92,7 +94,7 @@ class ObservadorTorch:
         en = delante & (u >= 0) & (u < w) & (v >= 0) & (v < h)
         ii = t.nonzero(en).squeeze(1)
         ui, vi, zi = u[ii], v[ii], z[ii]
-        ds, dl = ds_img[vi, ui], dl_img[vi, ui]
+        ds, dl = ds_img[vi, ui].double(), dl_img[vi, ui].double()
         tr = float(trunc_0) + float(k_trunc) * zi * zi
         sdf = ds - zi
         sup = (ds > 0) & (sdf > -tr)
