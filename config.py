@@ -1017,6 +1017,11 @@ FR5_LIMITES_BLANDOS_DEG = (
     (   5.0, 175.0),    # joint5 (muñeca 2)
     (-175.0, 175.0),    # joint6 (brida)
 )
+# Posturas que NUNCA, en cualquier modo: la mano da con el giro del J4 y se rompe una pieza. Medido con los
+# sliders (9-dic): con J5 entre 150° y 170°, J6 nunca entre 30° y 105°. [((joint, mín, máx), (joint, mín, máx))]
+# en grados de la controladora; prohibida si TODOS los joints de una zona están a la vez dentro. fr5_servo no deja
+# entrar (se para) y el planificador no planifica por ahí
+FR5_ZONAS_PROHIBIDAS_DEG = [((5, 150.0, 170.0), (6, 30.0, 105.0))]
 
 # Fusión de cámaras (ver fusion_muneca_codo.Parametros): ángulo del antebrazo respecto al rayo
 # de la cámara por debajo del cual esa cámara NO ve bien codo y muñeca (escorzo / palma delante)
@@ -1198,7 +1203,7 @@ SLIDERS_LIMITES_DEG       = None    # ((min, max) × 6) en grados para fijarlos 
 # límite del J4. La mano no puede acercarse al giro del J4 (rompería una pieza de la mano):
 # se comprueba el hueco mano ↔ giro del J4 con las mallas del gemelo (skill_shield/interfaz/limite_j4.py).
 # Con 5 cm, la muñeca recta tiene ~6 cm y el tope queda en |J5| ≈ 120°.
-SLIDERS_LIMITE_J4         = True
+SLIDERS_LIMITE_J4         = False
 SLIDERS_J4_HOLGURA        = 0.05    # m: hueco mínimo mano ↔ giro del J4 (el mismo que en la tarea autónoma)
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1562,6 +1567,14 @@ AUTONOMO_PELOTAS_OLVIDO_S  = 2.0
 # pedal de la web. Sin herramienta real: la mano finge el agarre delante del marcador.
 AUTONOMO_TAREA            = True
 AUTONOMO_FR5_SIMULACRO    = False   # False = la tarea mueve el FR5 REAL (con pedal) · True = solo el gemelo
+# Límites de los joints en el modo autónomo (grados de la controladora). J1-J3 como en la teleoperación; J4-J6 los
+# del FR5, sin los «humanos» de FR5_LIMITES_BLANDOS_DEG (con ellos el 94 % de las formas de coger una herramienta
+# se descartaban por la muñeca, 9-dic). Siguen las zonas prohibidas y la mano contra el brazo con sus mallas.
+# fr5_servo los escribe en la controladora al conectar en este modo. None = los de la teleoperación
+AUTONOMO_FR5_LIMITES_DEG = (
+    (-175.0, 175.0), (-265.0, 85.0), (-10.0, 150.0),
+    (-265.0, 85.0), (-175.0, 175.0), (-175.0, 175.0),
+)
 AUTONOMO_FR5_VEL_MAX_DEG_S = 20.0   # tope de fr5_servo en este modo (°/s por joint; el FR5 llega a ~180)
 AUTONOMO_TAREA_VEL_DEG_S  = 15.0    # velocidad del plan (°/s del joint más rápido) ≈ 8 % del máximo
 AUTONOMO_TAREA_ACEL_DEG_S2 = 30.0
@@ -1643,6 +1656,9 @@ AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_PALMA = 0.015      # 1-2 cm (por clase en el 
 # borde de la palma quedan a ~radio del mango + 0,8 cm de la mesa (con HOLGURA_MESA_MANO, 2 cm, no salía ninguna
 # tumbada). Con la mano cerrada los dedos pueden tocar la mesa (rodean el mango apoyado), como la propia herramienta
 AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_MESA_MANO = 0.01
+# al cogerla, los DEDOS (falanges y yemas, no la palma ni el antebrazo) pueden rozar el apoyo y meterse hasta esto en
+# el apoyo estimado: están hechos para tocar y lo estimado tiene ruido
+AUTONOMO_TAREA_HERRAMIENTA_DEDOS_EN_APOYO_M = 0.005
 AUTONOMO_HERRAMIENTAS_CATALOGO_AGARRE = None          # None = skill_shield/autonomo/herramientas_agarre.yaml
 # herramienta DE PIE (eje del mango casi vertical, AUTONOMO_YOLO_DE_PIE_DEG): se coge DE LADO, en horizontal (hasta
 # INC_MAX de inclinación) y se levanta en vertical

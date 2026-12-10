@@ -280,10 +280,16 @@ JOINTS_MANO = ("right_wrist", "right_p-abd", "right_p-mcp", "right_p-pip", "righ
 
 
 @functools.lru_cache(maxsize=16)
-def nube_mano(ruta_xml, postura=(), paso=0.006, semilla=0):
+def es_dedo(nombre):
+    """¿Es de un dedo (falanges y yemas, no la palma ni el antebrazo) el cuerpo de la OrcaHand con este nombre?"""
+    return any(t in (nombre or "") for t in ("-PP", "-DP", "FingerTip"))
+
+
+def nube_mano(ruta_xml, postura=(), paso=0.006, semilla=0, solo=None):
     """La mano (subárbol de mano_mount) en el marco de wrist3_Link con los dedos en una POSTURA
 : postura = ((índice de ctrl 0..16, rad), …); lo que no se indica, a 0. Los puntos
-    salen en el mismo orden de geoms que nubes_mjcf()["mano"] (con postura vacía son los mismos)."""
+    salen en el mismo orden de geoms que nubes_mjcf()["mano"] (con postura vacía son los mismos).
+    solo: si se da, solo los cuerpos cuyo nombre lo cumple (p. ej. es_dedo)."""
     angulos = {JOINTS_MANO[int(k)]: float(v) for k, v in postura}
     base = os.path.dirname(os.path.abspath(ruta_xml))
     root = ET.parse(ruta_xml).getroot()
@@ -326,6 +332,8 @@ def nube_mano(ruta_xml, postura=(), paso=0.006, semilla=0):
             if nm not in cache:
                 ruta, esc = mallas[nm]
                 cache[nm] = muestrear(leer_stl(ruta) * esc, paso, rng) if os.path.exists(ruta) else np.zeros((0, 3))
+            if solo is not None and not solo(b.get("name") or ""):
+                continue
             Tg = T @ _T_local(g, grados)
             out.append(cache[nm] @ Tg[:3, :3].T + Tg[:3, 3])
         for h in b.findall("body"):

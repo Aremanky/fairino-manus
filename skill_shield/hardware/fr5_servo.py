@@ -72,6 +72,9 @@ PARAMETROS_POR_DEFECTO = dict(
     FR5_TIMEOUT_CONEXION_S=5.0,
     FR5_FIJAR_LIMITES_BLANDOS=False,  # escribir los límites blandos en la controladora al conectar
     FR5_LIMITES_BLANDOS_DEG=None,     # ((min, max) × 6) en grados; None = no tocar
+    # posturas que NUNCA (la mano da con el giro del J4): [((joint, mín, máx), (joint, mín, máx))], grados de la
+    # controladora; prohibida si TODOS los joints de una zona están a la vez en su rango. None = ninguna
+    FR5_ZONAS_PROHIBIDAS_DEG=None,
     # detección de colisiones (None = no tocar lo que tenga la controladora)
     FR5_CARGA_KG=None,                # masa de lo que cuelga de la brida (mano + adaptador), kg
     FR5_CARGA_CDM_MM=None,            # su centro de masas en el marco de la brida (x, y, z) mm
@@ -769,6 +772,28 @@ def limites_envio_deg(p, lim_blandos=None):
     return lim_inf, lim_sup
 
 
+def en_zona_prohibida(q_deg, zonas):
+    """¿La postura (grados de la controladora, joints 1-6) cae en alguna zona prohibida? zonas: como
+    FR5_ZONAS_PROHIBIDAS_DEG. Funciona también con un lote (N, 6): devuelve una máscara (N,)."""
+    q = np.asarray(q_deg, float)
+    lote = q.ndim == 2
+    Q = q.reshape(-1, 6)
+    fuera = np.zeros(len(Q), bool)
+    for zona in zonas or ():
+        dentro = np.ones(len(Q), bool)
+        for j, a, b in zona:
+            dentro &= (Q[:, int(j) - 1] >= float(a)) & (Q[:, int(j) - 1] <= float(b))
+        fuera |= dentro
+    return fuera if lote else bool(fuera[0])
+
+
+def limites_autonomo_deg(cfg):
+    """Límites de los joints (grados de la controladora) en el modo AUTÓNOMO: AUTONOMO_FR5_LIMITES_DEG o, si no
+    los hay, los de la teleoperación (FR5_LIMITES_BLANDOS_DEG). Los usan el planificador y fr5_servo."""
+    lim = cfg.get("AUTONOMO_FR5_LIMITES_DEG")
+    return cfg.get("FR5_LIMITES_BLANDOS_DEG") if lim is None else [(float(x), float(y)) for x, y in lim]
+
+
 def limites_envio_rad(p, lim_blandos=None):
     """limites_envio_deg en el convenio del MJCF: (6, 2) en rad (lo que se puede `publicar`
     sabiendo que el robot va a llegar). Inversa de q_FR5[°] = SIGNO · grados(q_MJCF) + OFFSET."""
@@ -928,6 +953,7 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid, carga
         q_cmd = np.asarray(q_real[:6], float)
         v_cmd = np.zeros(6)
         enviando, acercando, cmd_id, errores_seg = False, False, 0, 0
+        zonas, avisado_zona = p.get("FR5_ZONAS_PROHIBIDAS_DEG"), False
         n_ciclos = n_retrasos = 0
         per_med = sj_med = 0.0
         per_max = sj_max = 0.0
@@ -1103,9 +1129,20 @@ def _sesion_fr5(Robot, p, obj, est, habilitado, salir, listo, reset, ppid, carga
                 acercando = False
                 print("✓ fr5_servo: sincronizado con el simulador → velocidad normal")
             v_max = p["FR5_VEL_APROX_DEG_S"] if acercando else p["FR5_VEL_MAX_DEG_S"]
+            q_antes = q_cmd.copy()
             q_cmd, v_cmd = paso_limitado(q_cmd, v_cmd, q_obj, float(v_max),
                                          float(p["FR5_ACEL_MAX_DEG_S2"]), dt, a_freno)
             q_cmd = np.clip(q_cmd, lim_inf, lim_sup)
+            if zonas and en_zona_prohibida(q_cmd, zonas) and not en_zona_prohibida(q_antes, zonas):
+                # NUNCA entrar (la mano da con el giro del J4 y se rompe una pieza): se queda donde estaba, parado.
+                # (Si ya estuviera dentro, p. ej. al arrancar, se le deja moverse para que pueda salir)
+                q_cmd, v_cmd = q_antes, np.zeros(6)
+                if not avisado_zona:
+                    print(f"⛔ fr5_servo: la postura pedida entra en una zona prohibida (J5/J6 = {q_obj[4]:.0f}°/"
+                          f"{q_obj[5]:.0f}°, FR5_ZONAS_PROHIBIDAS_DEG): el brazo se queda donde está")
+                    avisado_zona = True
+            else:
+                avisado_zona = False
 
             # 3) ServoJ
             t_sj = time.perf_counter()

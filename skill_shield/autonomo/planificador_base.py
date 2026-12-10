@@ -261,10 +261,21 @@ class PlanificadorBase:
         self.choque = choque
         p = dict(PARAMETROS_POR_DEFECTO)
         p.update({k: g[k] for k in p if g.get(k) is not None})
+        from skill_shield.hardware.fr5_servo import limites_autonomo_deg
         lim = limites_envio_rad(p, g.get("FR5_LIMITES_BLANDOS_DEG"))
+        # las HERRAMIENTAS (y volver al inicio desde donde las deja), con los del modo autónomo (AUTONOMO_FR5_LIMITES_DEG:
+        # J4-J6 sin los «humanos» de la teleoperación), con los que fr5_servo recorta en este modo (modo.py). La pelota
+        # y lo demás siguen con los de la teleoperación (con la muñeca libre sus planes cambian y no están probados)
+        lim_herr = limites_envio_rad(p, limites_autonomo_deg(g))
+        # posturas que NUNCA (FR5_ZONAS_PROHIBIDAS_DEG, grados de la controladora: q_FR5 = SIGNO·grados(q) + OFFSET)
+        self._zonas = list(g.get("FR5_ZONAS_PROHIBIDAS_DEG") or [])
+        self._signo_fr5 = np.asarray(p["FR5_SIGNO"], float)
+        self._offset_fr5 = np.asarray(p["FR5_OFFSET_DEG"], float)
         m = math.radians(float(_g(g, "AUTONOMO_TAREA_MARGEN_LIMITES_DEG", 2.0)))
         self.lo = np.maximum(lim[:, 0], cadena.limites[:, 0]) + m
         self.hi = np.minimum(lim[:, 1], cadena.limites[:, 1]) - m
+        self._lim_herr = (np.maximum(lim_herr[:, 0], cadena.limites[:, 0]) + m,
+                          np.minimum(lim_herr[:, 1], cadena.limites[:, 1]) - m)
         self.paso = math.radians(float(_g(g, "AUTONOMO_TAREA_PASO_DEG", 2.0)))
         self.d_agarre = float(_g(g, "AUTONOMO_TAREA_DIST_AGARRE", 0.10))
         self.d_previa = float(_g(g, "AUTONOMO_TAREA_DIST_PREVIA", 0.14))   # = config.py
@@ -297,6 +308,8 @@ class PlanificadorBase:
             ("pelota_abierta", "AUTONOMO_TAREA_MANO_PELOTA_ABIERTA", MANO_PELOTA_ABIERTA),
             ("pelota_cerrada", "AUTONOMO_TAREA_MANO_PELOTA_CERRADA", MANO_PELOTA_CERRADA))}
         self._nubes = {}
+        self._nubes_dedos = {}                    # clave → máscara de los puntos de _nube_postura que son de los dedos
+        self._mano_dedos, self._holgura_dedos = None, None      # los de un tramo (con_mano(..., holgura_dedos=))
         self._C = np.zeros((0, 3))                # vóxeles ocupados (ya sin lo excluido)
         self._arbol_suave = None                  # (ya no se usa: ver zonas_apoyo)
         self._C_quitado = np.zeros((0, 3))        # vóxeles quitados por «excluir» (la pelota y lo de debajo)
@@ -492,6 +505,9 @@ class PlanificadorBase:
         # con la palma a 1-2 cm del mango, el pulgar del preagarre y el borde de la palma quedan a ~radio + 0,8 cm de
         # la mesa: con los 2 cm de HOLGURA_MESA_MANO (los de la pelota) no salía ninguna herramienta tumbada
         self.herr_holgura_mesa_mano = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_HOLGURA_MESA_MANO", 0.01))
+        # al cogerla, los DEDOS pueden rozar el apoyo y meterse hasta esto (lo estimado tiene ruido; están hechos
+        # para tocar): solo los dedos, no la palma ni el antebrazo de la mano
+        self.herr_dedos_en_apoyo = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_DEDOS_EN_APOYO_M", 0.005))
         self.herr_de_lado = bool(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_DE_LADO", True))
         self.herr_de_lado_inc = float(_g(g, "AUTONOMO_TAREA_HERRAMIENTA_DE_LADO_INC_MAX_DEG", 20.0))
         self.herr_levantar = float(_g(g, "AUTONOMO_TAREA_PROBAR_AGARRE_SUBIR_M", 0.10))
@@ -918,31 +934,64 @@ class PlanificadorBase:
             self._nubes[clave] = P[::max(1, len(P) // 400)]
         return self._nubes[clave]
 
-    def con_mano(self, clave=None, carga=None, choque=False, holgura_mesa=None):
+    def _dedos_postura(self, clave):
+        """Máscara de los puntos de _nube_postura(clave) que son de los DEDOS (falanges y yemas)."""
+        if clave not in self._nubes_dedos:
+            P = np.asarray(self._nube_postura(clave), float)
+            from scipy.spatial import cKDTree
+            from skill_shield.autonomo.choque_mano import es_dedo, nube_mano
+            D = nube_mano(self._ruta_xml, () if clave is None else tuple(sorted(self._posturas[clave].items())),
+                          solo=es_dedo) if self._ruta_xml else np.zeros((0, 3))
+            self._nubes_dedos[clave] = (cKDTree(D).query(P)[0] < 0.004) if len(D) and len(P) else np.zeros(len(P), bool)
+        return self._nubes_dedos[clave]
+
+    def con_mano(self, clave=None, carga=None, choque=False, holgura_mesa=None, holgura_dedos=None):
         """Contexto: comprobar las posturas con la mano en la postura «clave» y llevando «carga»
         (puntos en el marco de wrist3, p. ej. la pelota cogida). choque=True: la carga se mira además contra
         el brazo, el soporte y el entorno, como la mano (una herramienta larga puede dar con el antebrazo).
         holgura_mesa: la de la mano con la mesa en este tramo (None: holgura_mesa_mano; negativa: puede tocarla,
-        como lo que lleva apoyado)."""
+        como lo que lleva apoyado). holgura_dedos: la de los DEDOS en este tramo, si es otra (al coger una herramienta
+        apoyada pueden rozar el apoyo: están hechos para eso)."""
         pl = self
         poner = getattr(pl.choque, "poner_carga", None)
 
         class _Ctx:
             def __enter__(self):
                 self.antes = (pl._mano_pts, pl._carga, getattr(pl.choque, "carga", None), pl._que_carga,
-                              pl._holgura_mano)
+                              pl._holgura_mano, pl._mano_dedos, pl._holgura_dedos)
                 pl._mano_pts, pl._carga = pl._nube_postura(clave), carga
                 pl._que_carga = "la herramienta que lleva" if choque else "la pelota que lleva"
                 pl._holgura_mano = None if holgura_mesa is None else float(holgura_mesa)
+                pl._holgura_dedos = None if holgura_dedos is None else float(holgura_dedos)
+                pl._mano_dedos = None if holgura_dedos is None else pl._dedos_postura(clave)
                 if poner is not None:
                     poner(carga if choque else None, pl.herr_holgura)
                 return pl
 
             def __exit__(self, *a):
-                pl._mano_pts, pl._carga, c, pl._que_carga, pl._holgura_mano = self.antes
+                pl._mano_pts, pl._carga, c, pl._que_carga, pl._holgura_mano, pl._mano_dedos, pl._holgura_dedos = self.antes
                 if poner is not None:
                     poner(c, pl.herr_holgura)
         return _Ctx()
+
+    def con_limites_herramienta(self):
+        """Contexto: los límites de los joints de las herramientas (_lim_herr, AUTONOMO_FR5_LIMITES_DEG)."""
+        pl = self
+
+        class _Ctx:
+            def __enter__(self):
+                self.antes = (pl.lo, pl.hi)
+                pl.lo, pl.hi = pl._lim_herr
+                return pl
+
+            def __exit__(self, *a):
+                pl.lo, pl.hi = self.antes
+        return _Ctx()
+
+    def _en_zona(self, Q):
+        """¿Postura (o lote (N, 6)) en rad, convenio del MJCF, en una zona prohibida (FR5_ZONAS_PROHIBIDAS_DEG)?"""
+        from skill_shield.hardware.fr5_servo import en_zona_prohibida
+        return en_zona_prohibida(self._signo_fr5 * np.degrees(np.asarray(Q, float)) + self._offset_fr5, self._zonas)
 
     def _holguras_mano(self):
         """(con la mesa de verdad, con el «suelo» de la dejada de pie) de la mano en el tramo que se comprueba."""
@@ -958,6 +1007,8 @@ class PlanificadorBase:
         if np.any(fuera > 0):
             k = int(np.argmax(fuera))
             return f"J{k + 1} se sale de su recorrido ({math.degrees(q[k]):.0f}°)"
+        if self._zonas and self._en_zona(q):
+            return "J5/J6 en una zona prohibida (FR5_ZONAS_PROHIBIDAS_DEG: la mano daría con el giro del J4)"
         marcos = self.c.fk_marcos(q)
         for a, b, pen in self.modelo.colisiones(q, marcos):
             if "mano" in (a, b):               # la mano la mira choque_mano, con sus mallas
@@ -983,8 +1034,13 @@ class PlanificadorBase:
                     # En la dejada DE PIE (se suelta en el aire delante de una hoja) el «suelo» es lo que se ve a la
                     # altura de la pelota (la propia hoja): basta con no bajar de la pelota (+ HOLGURA_DEJADA_DE_PIE).
                     # Con 2 cm ahí, una pelota de 6,6 cm se dejaba y una de 6,5 no
-                    bajo = (self._mascara_suelo(P_ + np.array([0.0, 0.0, tol]), solo_discos=True).any()
-                            or self._bajo_suelo(P_ + np.array([0.0, 0.0, -h_pie])))
+                    t_m, t_p = np.full(len(P_), tol), np.full(len(P_), -h_pie)
+                    if self._mano_dedos is not None and len(self._mano_dedos) == len(P_):
+                        t_m[self._mano_dedos] = -self._holgura_dedos          # los dedos pueden rozar el apoyo
+                        t_p[self._mano_dedos] = -min(h_pie, self._holgura_dedos)
+                    z0 = np.zeros(len(P_))
+                    bajo = (self._mascara_suelo(P_ + np.c_[z0, z0, t_m], solo_discos=True).any()
+                            or self._bajo_suelo(P_ + np.c_[z0, z0, t_p]))
                 else:
                     bajo = self._bajo_suelo(P_ + np.array([0.0, 0.0, tol]))
                 if bajo:
@@ -1048,8 +1104,16 @@ class PlanificadorBase:
         Tb = marcos[5]
         for pts, que, h in ((self._mano_pts, "la mano", self._holguras_mano()[0]),
                             (self._carga, self._que_carga, -2 * self.margen_suave)):   # apoyada: sí toca
-            if pts is not None and len(pts) and \
-                    MT.mascara_losas(self._losas, pts @ Tb[:3, :3].T + Tb[:3, 3], h).any():
+            if pts is None or not len(pts):
+                continue
+            P = pts @ Tb[:3, :3].T + Tb[:3, 3]
+            d = self._mano_dedos if que == "la mano" else None
+            if d is not None and len(d) == len(P):                   # los dedos pueden rozar el apoyo
+                malo = (MT.mascara_losas(self._losas, P[~d], h).any()
+                        or MT.mascara_losas(self._losas, P[d], self._holgura_dedos).any())
+            else:
+                malo = MT.mascara_losas(self._losas, P, h).any()
+            if malo:
                 return f"{que} tocaría la mesa (holgura {100 * max(h, 0.0):.0f} cm)"
         for marco, pts, nombre in self._brazo_pts:
             T = marcos[marco]
@@ -1101,6 +1165,8 @@ class PlanificadorBase:
         if planas:
             Q = np.array(planas)
             dentro = np.all((Q >= self.lo) & (Q <= self.hi), axis=1)
+            if self._zonas:
+                dentro &= ~self._en_zona(Q)
             Q = Q[dentro]
             for k0 in range(0, len(Q), self.lote_ik):
                 self.prefiltrar(Q[k0:k0 + self.lote_ik])
@@ -2178,7 +2244,8 @@ class PlanificadorBase:
             self.choque.fijar_inicio(np.asarray(q_actual, float))
         self._rodeo_resto, self._permitir_rodeo, self.rodeos = self.rodeo_total_s, True, 0
         try:
-            qs = self.conectar(np.asarray(q_actual, float), np.asarray(q_inicio, float), None, "volver")
+            with self.con_limites_herramienta():         # (puede venir de una postura de herramienta, J4-J6 libres)
+                qs = self.conectar(np.asarray(q_actual, float), np.asarray(q_inicio, float), None, "volver")
         finally:
             self._permitir_rodeo = False
         return Plan(q_actual, [Fase("Volver al inicio", qs)], nombre="volver al inicio")

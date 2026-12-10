@@ -244,6 +244,10 @@ def ejecutar(cfg):
         # si el FR5 se apaga (o no está encendido al arrancar), fr5_servo se reconecta
         # solo cuando vuelve, como la OrcaHand y los táctiles. Nunca se arma solo.
         c["FR5_RECONECTAR"] = bool(cfg.get("AUTONOMO_FR5_RECONECTAR", True))
+        # los límites de los joints del modo autónomo (J4-J6 sin los de la teleoperación): con ellos planifica el
+        # planificador, así que fr5_servo los escribe en la controladora y recorta con ellos
+        from skill_shield.hardware.fr5_servo import limites_autonomo_deg
+        c["FR5_LIMITES_BLANDOS_DEG"] = limites_autonomo_deg(cfg)
         # ServoJ por UDP en este modo (menos latencia y menos tirones que XML-RPC cada 8 ms); si la
         # controladora no lo acepta, fr5_servo vuelve solo a XML-RPC (_LlamadaServoJ)
         if cfg.get("AUTONOMO_FR5_CMD_TYPE") is not None:

@@ -117,7 +117,8 @@ def test_mango_hacia_fuera_sin_diagonal_dice_lo_que_pasa():
     with pytest.raises(TA.ErrorPlan) as e:
         planificar(pl, d, info)
     txt = str(e.value)
-    assert "casi siempre" not in txt and "el brazo no llega (" in txt and " posturas)" in txt
+    import re
+    assert "casi siempre" not in txt and re.search(r"\d+ de \d+", txt)      # cuántas y de cuántas, no «casi siempre»
     assert "El mango apunta casi hacia el robot" in txt and "del hombro" in txt
 
 
@@ -161,3 +162,79 @@ def test_eje_del_mango_a_un_radio_del_apoyo():
     p[2] = z_fondo + geo["radio"]
     q = plan.fases[plan.agarre["i_bajar"]].qs[-1]
     assert np.linalg.norm(pl._palma(q) - p) == pytest.approx(plan.herramienta["d_palma"], abs=0.004)
+
+
+# ── 9-dic, 11:53: J4-J6 con los límites de la teleoperación, los dedos sin poder rozar la caja y la escena fija ──
+# Con los límites «humanos» de la muñeca (FR5_LIMITES_BLANDOS_DEG) el 94 % de las formas de coger el destornillador se
+# descartaban por J4-J6. En el modo autónomo, J4-J6 llevan los del FR5 (AUTONOMO_FR5_LIMITES_DEG) y una zona prohibida
+# medida con los sliders (J5 150-170° con J6 30-105°: la mano da con el giro del J4). Al cogerla, los dedos pueden rozar
+# el apoyo; y una tapa de la escena fija que atraviesa la herramienta se baja en el plan.
+CASO_1153 = os.path.join(RAIZ, "tests", "datos", "plan_destornillador_1153_9dic.npz")
+
+
+def test_limites_del_modo_autonomo_y_zona_prohibida():
+    import config
+    from skill_shield.hardware.fr5_servo import en_zona_prohibida, limites_autonomo_deg
+    zonas = config.FR5_ZONAS_PROHIBIDAS_DEG
+    assert en_zona_prohibida([0, 0, 0, 0, 160, 60], zonas) and not en_zona_prohibida([0, 0, 0, 0, 160, 120], zonas)
+    assert not en_zona_prohibida([0, 0, 0, 0, 140, 60], zonas)
+    assert list(en_zona_prohibida(np.array([[0, 0, 0, 0, 155, 31], [0, 0, 0, 0, 171, 60]]), zonas)) == [True, False]
+    assert limites_autonomo_deg({"FR5_LIMITES_BLANDOS_DEG": [(0, 1)] * 6, "AUTONOMO_FR5_LIMITES_DEG": None}) == [(0, 1)] * 6
+    TA, pl, d, info = _caso_de(CASO_1153)
+    lo, hi = np.degrees(pl._lim_herr[0]), np.degrees(pl._lim_herr[1])
+    assert lo[3] < -200 and lo[4] < -160 and hi[4] > 160                 # herramientas: J4-J6 sin los de teleoperación
+    assert np.degrees(pl.lo)[3] > -110 and np.degrees(pl.lo)[4] > 0        # la pelota y lo demás, como antes
+    with pl.con_limites_herramienta():
+        assert np.allclose(pl.lo, pl._lim_herr[0])
+    m = pl.motivo(np.radians([126.0, -58.0, 93.0, -1.0, 160.0, 60.0]))
+    assert m is not None and "zona prohibida" in m
+
+
+def test_1153_sale_con_la_muneca_del_fr5():
+    from banco_planes import planificar
+    TA, pl, d, info = _caso_de(CASO_1153)
+    plan = planificar(pl, d, info)
+    assert plan.nombre == "probar el agarre"
+    TA, pl, d, info = _caso_de(CASO_1153, AUTONOMO_FR5_LIMITES_DEG=None)   # con los de la teleoperación, no salía
+    with pytest.raises(TA.ErrorPlan, match="J4-J6"):
+        planificar(pl, d, info)
+
+
+def test_los_dedos_pueden_rozar_el_apoyo():
+    """10:54 (el eje a 0,9 cm de la caja con 1,4 cm de radio), tal como estaba: sale si los dedos pueden rozar la caja."""
+    from banco_planes import planificar
+    TA, pl, d, info = _caso_de(CASO_BAJO)
+    dedos = pl._dedos_postura("preagarre")
+    assert 30 < int(dedos.sum()) < len(dedos) // 2                     # falanges y yemas, no la palma ni el antebrazo
+    planificar(pl, d, info)
+    with pl.con_mano("preagarre", None, holgura_mesa=0.01, holgura_dedos=-0.01):
+        assert pl._holgura_dedos == -0.01 and pl._mano_dedos is not None
+    assert pl._mano_dedos is None and pl._holgura_dedos is None
+    TA, pl, d, info = _caso_de(CASO_BAJO, AUTONOMO_TAREA_HERRAMIENTA_DEDOS_EN_APOYO_M=-0.015)   # como la palma: no
+    with pytest.raises(TA.ErrorPlan):
+        planificar(pl, d, info)
+
+
+def test_tapa_de_la_escena_fija_que_atraviesa_la_herramienta():
+    from banco_planes import geo_guardada
+    from skill_shield.autonomo.planificador_base import _puntos_caja
+
+    def plan(bajar):
+        TA, pl, d, info = _caso_de(CASO_1153)
+        geo = geo_guardada(info["geo"])
+        T0 = np.asarray(d["T"], float).reshape(-1, 4, 4)[0]
+        M, res = np.asarray(d["mapa"], float).reshape(-1, 3), float(d["res"])
+        excl = [(np.asarray(e[:3], float), float(e[3])) for e in np.asarray(d["excluir"], float).reshape(-1, 4)]
+        pl.poner_mapa(M, res, excl)
+        z_fondo = float(_puntos_caja(geo["T_caja"], np.abs(np.asarray(geo["caja"], float)), pl.herr_paso)[:, 2].min())
+        x, y = T0[0, 3], T0[1, 3]
+        poli = np.array([[x - 0.15, y - 0.15], [x + 0.15, y - 0.15], [x + 0.15, y + 0.15], [x - 0.15, y + 0.15]])
+        pl._tapas_fijas = [(z_fondo + 0.012, poli)]           # la tapa escaneada 1,2 cm más alta: tapa el mango
+        pl.poner_mapa(M, res, excl)
+        if not bajar:
+            pl._tapas_que_atraviesan = lambda c, r: []
+        return TA, pl, pl.planificar_solo_coger(np.asarray(d["q"], float), T0, geo)
+    TA, pl, _ = plan(True)
+    assert any("tapándola" in a for a in pl.avisos)
+    with pytest.raises(TA.ErrorPlan):
+        plan(False)

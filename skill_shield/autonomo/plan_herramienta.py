@@ -23,7 +23,8 @@ class PlanHerramienta:
         _planificar_herramienta. Sin geo, como antes: la mano llega a T_herr con cualquier giro y la herramienta
         («destornillador virtual» de config) no cuenta en las comprobaciones."""
         if geo is not None and geo.get("caja") is not None and geo.get("T_caja") is not None:
-            return self._planificar_herramienta(q0, T_herr, T_uso, T_dejada, geo)
+            with self.con_limites_herramienta():
+                return self._planificar_herramienta(q0, T_herr, T_uso, T_dejada, geo)
         return self._planificar_virtual(q0, T_herr, T_uso, T_dejada)
 
     def planificar_solo_coger(self, q0, T_herr, geo):
@@ -31,7 +32,8 @@ class PlanHerramienta:
         sin marcadores de uso ni de dejada. Hace falta su forma (geo, como en planificar)."""
         if geo is None or geo.get("caja") is None or geo.get("T_caja") is None:
             raise ErrorPlan("para probar el agarre hace falta la forma de la herramienta (las del YOLO la tienen)")
-        return self._planificar_herramienta(q0, T_herr, None, None, geo, solo_coger=True)
+        with self.con_limites_herramienta():
+            return self._planificar_herramienta(q0, T_herr, None, None, geo, solo_coger=True)
 
     def _T_de_lado(self, T_herr, q0):
         """El agarre de una herramienta DE PIE con z en horizontal, hacia el robot: la mano llega de lado (con la
@@ -148,16 +150,16 @@ class PlanHerramienta:
         p = Tc[:3, :3] @ np.array([semi[0], 0.0, 0.0]) + Tc[:3, 3]
         return (p - T[:3, 3]) @ T[:3, :3], _unit(T[:3, :3].T @ Tc[:3, 0])
 
-    def _opciones_dejar(self, T_d, q_ref, d_palma, cerrada, abierta, holguras=(None, None)):
+    def _opciones_dejar(self, T_d, q_ref, d_palma, cerrada, abierta, holguras=(None, None, None)):
         """[(postura delante del punto de dejada, tramo recto hasta soltarla, inclinación)]: al bajar, con la mano
-        cerrada y la herramienta; al subir, con la mano abierta y sin ella. holguras: (cerrada, abierta) de la mano
-        con la mesa en esos dos tramos (ver _holguras_agarre_real)."""
+        cerrada y la herramienta; al subir, con la mano abierta y sin ella. holguras: (cerrada, abierta, dedos al
+        subir) de la mano con la mesa en esos dos tramos (ver _holguras_agarre_real)."""
         p = T_d[:3, 3]
 
         def dejar(q_l, a):
             with self.con_mano(*cerrada, holgura_mesa=holguras[0]):
                 qs = self.recta(q_l, OFFSET_PALMA_ORCA, p + _unit(a) * d_palma, "acercar al punto de dejada")
-            with self.con_mano(*abierta, holgura_mesa=holguras[1]):      # ya la ha soltado
+            with self.con_mano(*abierta, holgura_mesa=holguras[1], holgura_dedos=holguras[2]):   # ya la ha soltado
                 for q in qs[::-1]:
                     m = self.motivo(q)
                     if m:
@@ -222,7 +224,16 @@ class PlanHerramienta:
         k_abierta = "preagarre" if real else "abierta"
         abierta = ("preagarre", None) if real else (None, None)
         h_cerrada, h_abierta = self._holguras_agarre_real() if real else (None, None)
+        h_dedos = -(self.margen_suave + self.herr_dedos_en_apoyo) if real else None      # los dedos pueden rozar
         rh = float(math.hypot(semi[0], semi[1])) + self.zona_apoyo
+        # una tapa (de la escena fija o del mapa) que atraviesa la herramienta apoyada no es una mesa de verdad: es
+        # la misma mesa vista más alta. Antes la escena fija «tapaba» parte del destornillador y la mano no podía
+        # llegar al mango (9-dic). En este plan baja a donde se apoya la herramienta, como con la pelota
+        self._tapas_bajadas = []
+        bajadas = self._tapas_que_atraviesan(Tc[:3, 3], rb)
+        if bajadas:
+            self.avisos.append(f"una mesa (escena fija o mapa) quedaba {100 * (max(z for z, _ in bajadas) - z_fondo):.1f} cm "
+                               "por encima de donde se apoya la herramienta, tapándola: en este plan la bajo")
         if solo_coger:                                   # solo donde la coge (y la vuelve a dejar)
             T_d = None
             self.zonas_apoyo([(Tc[:3, 3].copy(), rh, rb)])
@@ -236,7 +247,7 @@ class PlanHerramienta:
             self.zonas_apoyo([(Tc[:3, 3].copy(), rh, rb), (Tm_d[:3, 3] + n_d * (rb + 0.01), rh, rb + 0.01, tumbado)])
 
         def coger(q_l, a):
-            with self.con_mano(*abierta, holgura_mesa=h_abierta):
+            with self.con_mano(*abierta, holgura_mesa=h_abierta, holgura_dedos=h_dedos):
                 qs = self.recta(q_l, OFFSET_PALMA_ORCA, T_herr[:3, 3] + _unit(a) * d_palma, "acercar a la herramienta")
             carga = self._en_wrist3(P_w, qs[-1])
             with self.con_mano("agarre", carga, True, holgura_mesa=h_cerrada):     # al retirarse ya la lleva
@@ -295,7 +306,7 @@ class PlanHerramienta:
             try:
                 with self.con_mano(*cerrada):
                     ops_u = self.opciones_uso(T_uso, q0, punta, eje)
-                ops_d = self._opciones_dejar(T_d, q0, d_palma, cerrada, abierta, (h_cerrada, h_abierta))
+                ops_d = self._opciones_dejar(T_d, q0, d_palma, cerrada, abierta, (h_cerrada, h_abierta, h_dedos))
                 elegido = self._combinar(
                     q0, [("ir a la herramienta", [(q_h, sale_h, qs_h, inc_h)], abierta),
                          ("ir al punto de uso", [(q, ciclo[-1].qs[-1], ciclo, inc) for q, ciclo, inc in ops_u], cerrada),
