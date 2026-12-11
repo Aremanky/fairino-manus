@@ -36,7 +36,7 @@ PIEZAS = (("base", "base_link", -1), ("base", "shoulder_Link", 0), ("brazo", "up
           ("antebrazo", "forearm_Link", 2), ("muneca", "wrist1_Link", 3), ("muneca", "wrist2_Link", 4),
           ("muneca", "wrist3_Link", 5))
 MARCO_MANO = 5                # la mano, en el marco de wrist3 (va atornillada a él)
-MAX_CAPSULAS = {"upperarm_Link": 3, "forearm_Link": 3, "mano": 5}    # el resto, 2
+MAX_CAPSULAS = {"upperarm_Link": 3, "forearm_Link": 3, "mano": 5, "mano_muneca": 3}    # el resto, 2 (mano_muneca: brida intermedia + cámara, 10-dic)
 GANANCIA = 0.2                # se parte una cápsula si así su volumen baja al menos esto (fracción)
 
 
@@ -233,9 +233,9 @@ class _Muestras:
         P = self._geoms(self.cuerpos[nombre], np.eye(4))
         return np.vstack(P) if P else np.zeros((0, 3))
 
-    def mano(self, angulos):
+    def mano(self, angulos, solo=None):
         """La mano (subárbol de mano_mount) en el marco de wrist3, con los joints en 'angulos' {nombre: rad}
-        (como choque_mano.nube_mano)."""
+        (como choque_mano.nube_mano). solo: si se da, solo los cuerpos cuyo nombre lo cumple."""
         from skill_shield.autonomo.choque_mano import CUERPO_MANO, _rot, _T_local
 
         def giro(b):
@@ -253,7 +253,7 @@ class _Muestras:
 
         def rec(b, T):
             T = T @ giro(b)
-            out = self._geoms(b, T)
+            out = self._geoms(b, T) if solo is None or solo(b.get("name") or "") else []
             for h in b.findall("body"):
                 out.extend(rec(h, T @ _T_local(h, self.grados)))
             return out
@@ -314,8 +314,17 @@ def calcular(ruta, verbose=False):
     piezas, cob = [], {}
     nubes = [(nombre, cuerpo, marco, M.cuerpo(cuerpo)) for nombre, cuerpo, marco in PIEZAS if cuerpo in M.cuerpos]
     rangos = M.rangos_mano()
-    P = np.vstack([M.mano(a) for a in posturas_mano(rangos)])
-    nubes.append(("mano", "mano", MARCO_MANO, reducir(P, PASO)))
+    # la mano, como siempre (rejilla anclada donde iba antes de la brida intermedia: sus cápsulas, las de antes 8 mm más
+    # allá), y aparte su propia cápsula para la brida intermedia, el soporte y la cámara de la muñeca (10-dic): si no,
+    # la cámara, a 11 cm del eje, se llevaba una de las de la mano y las demás salían más gordas
+    from skill_shield.autonomo.choque_mano import CUERPO_MANO, MANO_MOUNT_REFERENCIA, PIEZAS_MUNECA, _T_local
+    off = (_T_local(M.cuerpos[CUERPO_MANO], M.grados)[:3, 3] - MANO_MOUNT_REFERENCIA) if CUERPO_MANO in M.cuerpos \
+        else np.zeros(3)
+    P = np.vstack([M.mano(a, solo=lambda n: n not in PIEZAS_MUNECA) for a in posturas_mano(rangos)])
+    nubes.append(("mano", "mano", MARCO_MANO, reducir(P - off, PASO) + off))
+    Pc = M.mano({}, solo=lambda n: n in PIEZAS_MUNECA)
+    if len(Pc):
+        nubes.append(("mano", "mano_muneca", MARCO_MANO, reducir(Pc - off, PASO) + off))
     for nombre, cuerpo, marco, P in nubes:
         if not len(P):
             continue

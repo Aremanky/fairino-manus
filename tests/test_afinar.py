@@ -146,7 +146,10 @@ def _plano(p):
     return T
 
 
-BOLA, DEJAR = np.array([0.35, -0.45, -0.15]), np.array([0.15, -0.45, -0.15])
+# 10-dic: la dejada estaba en (0.15, −0.45, −0.15), justo en el límite: con la mano 8 mm más lejos (la brida
+# intermedia de la cámara de la muñeca) el brazo tiene que inclinarla algo más para llegar y la mano quedaba a
+# ~1,5 cm de la mesa en vez de 2 (AUTONOMO_TAREA_HOLGURA_MESA_MANO). 5 cm más allá sale con los dos montajes
+BOLA, DEJAR = np.array([0.35, -0.45, -0.15]), np.array([0.20, -0.45, -0.15])
 
 
 def _lista(bola):

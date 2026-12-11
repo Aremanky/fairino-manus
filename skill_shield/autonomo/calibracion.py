@@ -13,6 +13,15 @@ Marcos (todo en metros):
   tablero  = el del ChArUco (solvePnP).
 Incógnitas:  T_mundo_cam (lo que se busca)  y  T_brida_tablero (cómo quedó montado el tablero).
 Para cada muestra i:  T_mundo_brida_i · T_brida_tablero  =  T_mundo_cam · T_cam_tablero_i
+
+Montaje «ojo EN la mano» (eye-in-hand, 10-dic): la cámara A va en la brida intermedia, entre el FR5 y la mano, y el
+tablero queda FIJO en la mesa. Incógnitas: T_brida_cam (dónde va la cámara en la brida) y T_mundo_tablero (dónde
+quedó el tablero). Para cada muestra i:  T_mundo_brida_i · T_brida_cam · T_cam_tablero_i = T_mundo_tablero, es decir
+    T_mundo_brida_i⁻¹ · T_mundo_tablero  =  T_brida_cam · T_cam_tablero_i
+que es la MISMA ecuación de arriba cambiando T_mundo_brida_i por su inversa: las mismas funciones (calibrar,
+descartar_peores, estimar_escala, revisar_exploracion, verificar) valen para las dos dándoles poses_robot(…,
+en_mano=True). Lo que devuelven como «T_mundo_cam» es entonces T_brida_cam y como «T_brida_tablero», T_mundo_tablero.
+Se guarda con guardar_muneca (calibraciones/datos/camara_muneca.json) y se lee con cargar_muneca.
 """
 import datetime
 import json
@@ -61,6 +70,13 @@ def proyectar_a_so3(M):
 def promediar(Ts):
     R = proyectar_a_so3(np.mean([T[:3, :3] for T in Ts], axis=0))
     return T_de(R, np.mean([T[:3, 3] for T in Ts], axis=0))
+
+
+def poses_robot(cadena, qs, en_mano=False):
+    """Lo que hace de «T_mundo_brida» en las cuentas para cada postura q: la pose de la brida (wrist3) en el
+    mundo o, con la cámara en la mano (en_mano), su inversa (ver el principio del archivo)."""
+    Ts = [cadena.fk_marcos(np.asarray(q, float))[5] for q in qs]
+    return [inv_T(T) for T in Ts] if en_mano else Ts
 
 
 def puntos_tablero(cuadros, lado):
@@ -240,7 +256,7 @@ def revisar_exploracion(T_mundo_brida, T_cam_tablero, P_tablero, lado, tol_escal
         problemas.append(("escala", f"no se ha podido comprobar el tamaño del tablero ({e})"))
     if np.isfinite(escala) and abs(escala - 1.0) > tol_escala:
         problemas.append(("escala", f"según lo que se ha movido el robot, el cuadrado del tablero mide ≈ "
-                                    f"{escala * lado * 1000:.1f} mm, y en CALIB_ROBOT_TABLERO pone "
+                                    f"{escala * lado * 1000:.1f} mm, y en config.py (el tablero de esta calibración) pone "
                                     f"{lado * 1000:.1f} mm"))
     if aprox["error_medio_mm"] > error_max_mm:
         problemas.append(("error", f"las muestras de la exploración no cuadran entre sí (error medio "
@@ -305,6 +321,41 @@ def cargar(ruta):
     d["T_mundo_cam"] = np.array(d["T_mundo_cam"], float)
     d["T_brida_tablero"] = np.array(d["T_brida_tablero"], float)
     d["intrinsecos"]["K"] = np.array(d["intrinsecos"]["K"], float)
+    return d
+
+
+def guardar_muneca(ruta, res, *, mxid, K, dist, ancho, alto, tablero, n_muestras, usadas, extra=None):
+    """Calibración de la cámara de la MUÑECA (ojo en la mano). res: lo de calibrar() con poses_robot(…, en_mano=True):
+    su «T_mundo_cam» es T_brida_cam y su «T_brida_tablero», T_mundo_tablero."""
+    d = dict(
+        descripcion="Calibración de la cámara de la MUÑECA (ojo en la mano: calibraciones/calibrar_camara_robot.py "
+                    "--camara muneca). T_brida_cam: punto en cámara (OpenCV) → marco de la brida (wrist3_Link del MJCF; "
+                    "CadenaFR5.fk_marcos(q)[5]). En cada postura: T_mundo_cam = fk_marcos(q)[5] · T_brida_cam. "
+                    "T_mundo_tablero: dónde estaba el tablero fijo al calibrar (solo para comprobarla).",
+        montaje="muneca", fecha=datetime.datetime.now().isoformat(timespec="seconds"), mxid=mxid,
+        T_brida_cam=np.asarray(res["T_mundo_cam"]).tolist(),
+        T_mundo_tablero=np.asarray(res["T_brida_tablero"]).tolist(),
+        metodo=res["metodo"], error_medio_mm=round(res["error_medio_mm"], 2),
+        error_max_mm=round(res["error_max_mm"], 2), otros_metodos=res.get("otros_metodos"),
+        n_muestras=int(n_muestras), muestras_usadas=[int(i) for i in usadas],
+        intrinsecos=dict(K=np.asarray(K).tolist(), dist=np.asarray(dist).ravel().tolist(),
+                         ancho=int(ancho), alto=int(alto)),
+        tablero=tablero, **(extra or {}))
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=2, ensure_ascii=False)
+    return d
+
+
+def cargar_muneca(ruta):
+    """La calibración de la cámara de la muñeca con T_brida_cam y T_mundo_tablero como matrices. Para las funciones
+    de arriba (verificar…), además con los nombres de la ecuación común: T_mundo_cam = T_brida_cam y
+    T_brida_tablero = T_mundo_tablero."""
+    with open(ruta, encoding="utf-8") as f:
+        d = json.load(f)
+    d["T_brida_cam"] = np.array(d["T_brida_cam"], float)
+    d["T_mundo_tablero"] = np.array(d.get("T_mundo_tablero", np.eye(4)), float)
+    d["intrinsecos"]["K"] = np.array(d["intrinsecos"]["K"], float)
+    d["T_mundo_cam"], d["T_brida_tablero"] = d["T_brida_cam"], d["T_mundo_tablero"]
     return d
 
 
@@ -416,6 +467,27 @@ def tablero_en_imagen(T_cam_tablero, K, ancho, alto, P, margen=0.08, z_min=0.25,
     return ang <= ang_max, ang
 
 
+def tapado_por_la_mano(P_mano_brida, T_brida_cam, K, P_tablero, margen_px=12.0):
+    """Para la cámara de la muñeca: f(T_cam_tablero) → True si algún punto de la mano (marco de la brida, con los dedos
+    como van al calibrar) cae, visto por la cámara, encima del tablero y por delante de él. La mano va con la cámara:
+    se lleva una vez a su marco."""
+    Pc = _transformar(inv_T(np.asarray(T_brida_cam, float)), np.asarray(P_mano_brida, float))
+    Pc = Pc[Pc[:, 2] > 0.02]                          # lo que queda delante de la cámara
+    if not len(Pc):
+        return lambda Tct: False
+    uv_m = Pc[:, :2] / Pc[:, 2:3] * [K[0][0], K[1][1]] + [K[0][2], K[1][2]]
+
+    def f(Tct):
+        Q = _transformar(Tct, P_tablero)
+        if np.any(Q[:, 2] <= 0):
+            return True
+        uv = Q[:, :2] / Q[:, 2:3] * [K[0][0], K[1][1]] + [K[0][2], K[1][2]]
+        lo, hi = uv.min(0) - margen_px, uv.max(0) + margen_px
+        dentro = np.all((uv_m >= lo) & (uv_m <= hi), axis=1) & (Pc[:, 2] < Q[:, 2].max())
+        return bool(dentro.any())
+    return f
+
+
 def posturas_explorar(q0, colisiones, limites, v_max_deg=15.0):
     """Pequeños movimientos desde q0 (ida y vuelta) que no chocan. Devuelve lista de q."""
     out = []
@@ -431,26 +503,35 @@ def posturas_explorar(q0, colisiones, limites, v_max_deg=15.0):
 
 def planificar_posturas(q0, cadena, colisiones, T_mundo_cam, T_brida_tablero, K, ancho, alto, P,
                         n=20, candidatas=4000, amplitud_deg=(30, 20, 25, 45, 45, 70), v_max_deg=15.0,
-                        semilla=0, limites=None, distancia=(0.25, 1.6)):
+                        semilla=0, limites=None, distancia=(0.25, 1.6), en_mano=False, oculto=None):
     """Posturas para la calibración definitiva. Devuelve (lista de dicts {q, capturar}, info).
     Las de capturar=False son pasos intermedios (volver a la postura de inicio).
     limites: (6, 2) rad con el rango en el que el robot puede llegar de verdad (los límites que
-    aplica fr5_servo, más estrechos que los del MJCF); None = los de la cadena."""
+    aplica fr5_servo, más estrechos que los del MJCF); None = los de la cadena.
+    en_mano: la cámara va en la brida y el tablero fijo; entonces T_mundo_cam es T_brida_cam y T_brida_tablero es
+    T_mundo_tablero (lo que devuelve calibrar() con poses_robot(…, en_mano=True)).
+    oculto: si se da, f(T_cam_tablero) → True si algo (la propia mano) tapa el tablero: esas posturas no valen."""
     rng = np.random.default_rng(semilla)
     q0 = np.asarray(q0, float)
     lim = cadena.limites if limites is None else np.asarray(limites, float).reshape(6, 2)
     amp = np.radians(amplitud_deg)
     T_cam_mundo = inv_T(T_mundo_cam)
     buenas = []                                     # (q, T_cam_tablero)
-    rechazos = dict(limites=0, imagen=0, choque=0)
+    rechazos = dict(limites=0, imagen=0, choque=0, tapado=0)
     for _ in range(int(candidatas)):
         q = q0 + rng.uniform(-amp, amp)
         if np.any(q < lim[:, 0]) or np.any(q > lim[:, 1]):
             rechazos["limites"] += 1
             continue
-        Tct = T_cam_mundo @ cadena.fk_marcos(q)[5] @ T_brida_tablero
+        if en_mano:                                 # cámara en la brida: T_cam_tablero = (brida·X)⁻¹ · Y
+            Tct = inv_T(cadena.fk_marcos(q)[5] @ T_mundo_cam) @ T_brida_tablero
+        else:
+            Tct = T_cam_mundo @ cadena.fk_marcos(q)[5] @ T_brida_tablero
         if not tablero_en_imagen(Tct, K, ancho, alto, P, z_min=distancia[0], z_max=distancia[1])[0]:
             rechazos["imagen"] += 1
+            continue
+        if oculto is not None and oculto(Tct):
+            rechazos["tapado"] += 1
             continue
         if not colisiones.libre(q):
             rechazos["choque"] += 1

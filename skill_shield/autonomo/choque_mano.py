@@ -42,11 +42,19 @@ import numpy as np
 CUERPOS_BRAZO = ("shoulder_Link", "upperarm_Link", "forearm_Link", "wrist1_Link")
 MARCO_CADENA = {"shoulder_Link": 0, "upperarm_Link": 1, "forearm_Link": 2, "wrist1_Link": 3, "wrist3_Link": 5}
 CUERPO_MANO = "mano_mount"
+# lo que va entre la brida del FR5 y la mano desde el 10-dic (fairino_description/mjcf/brida_camara.xml): la brida
+# intermedia, el soporte de la cámara y la OAK-D de la muñeca. Cuelgan de mano_mount: cuentan como parte de la mano
+PIEZAS_MUNECA = ("brida_camara", "soporte_camara_muneca", "oakd_muneca")
+# dónde iba mano_mount (marco de wrist3) antes de la brida intermedia: la rejilla con la que se reduce la nube de la mano
+# se ancla aquí, así sus puntos son los de siempre (8 mm más allá). Los planes y las pruebas se ajustaron con esos y,
+# en los casos justos, un punto más o menos de la mano decidía si salía el plan (10-dic)
+MANO_MOUNT_REFERENCIA = np.array([0.00769, 0.00623, 0.16000])
 PREFIJO_SOPORTE = "sop_"            # geoms fijos del soporte del robot (decoracion/soporte_hombros.xml)
 NOMBRES = {"shoulder_Link": "del hombro del robot", "upperarm_Link": "del brazo", "forearm_Link": "del antebrazo",
            "wrist1_Link": "del giro del J4", "soporte": "del soporte", "columna": "de la columna del soporte",
            "cabezal": "de la cabeza del soporte", "bastidor": "del bastidor del soporte", "suelo": "del suelo",
-           "camara_cabeza": "de la cámara de cabeza", "camara_a": "de la cámara A (mesa)"}          # «queda a X cm …»
+           "camara_cabeza": "de la cámara de cabeza", "camara_a": "de la cámara A (mesa)",
+           "tablero": "del tablero fijo (calibración de la muñeca)"}          # «queda a X cm …»
 
 
 # ── geometría básica ──
@@ -259,8 +267,28 @@ def nubes_mjcf(ruta_xml, paso=0.006, semilla=0, paso_soporte=0.010):
             P = nube_body(cuerpos[nombre], np.eye(4), solo_este=True)
             nubes[nombre] = reducir(np.vstack(P), paso) if P else np.zeros((0, 3))
     if CUERPO_MANO in cuerpos:
-        P = nube_body(cuerpos[CUERPO_MANO], _T_local(cuerpos[CUERPO_MANO], grados))
-        nubes["mano"] = reducir(np.vstack(P), paso) if P else np.zeros((0, 3))
+        # la mano y, aparte y DETRÁS, lo de la muñeca (brida intermedia, soporte y cámara, PIEZAS_MUNECA): en
+        # "mano" van las dos (todo lo que va en la brida) y en "mano_muneca", solo lo de la muñeca. Cada parte reducida
+        # con la rejilla anclada en MANO_MOUNT_REFERENCIA (los puntos de la mano, los de antes de la brida intermedia)
+        mm = cuerpos[CUERPO_MANO]
+        T_mm = _T_local(mm, grados)
+        off = T_mm[:3, 3] - MANO_MOUNT_REFERENCIA
+
+        def partes(b, T, de_la_muneca=False):
+            mano_, mun_ = [], []
+            de_la_muneca = de_la_muneca or (b.get("name") in PIEZAS_MUNECA)
+            for P_ in nube_body(b, T, solo_este=True):
+                (mun_ if de_la_muneca else mano_).append(P_)
+            for h in b.findall("body"):
+                a_, b_ = partes(h, T @ _T_local(h, grados), de_la_muneca)
+                mano_ += a_
+                mun_ += b_
+            return mano_, mun_
+        P, Pm = partes(mm, T_mm)
+        H = (reducir(np.vstack(P) - off, paso) + off) if P else np.zeros((0, 3))
+        C = (reducir(np.vstack(Pm) - off, paso) + off) if Pm else np.zeros((0, 3))
+        nubes["mano"] = np.vstack([H, C])
+        nubes["mano_muneca"] = C
     P = []
     for wb in root.iter("worldbody"):
         for g in wb.findall("geom"):
@@ -339,8 +367,10 @@ def nube_mano(ruta_xml, postura=(), paso=0.006, semilla=0, solo=None):
         for h in b.findall("body"):
             out.extend(nube_body(h, T @ _T_local(h, grados)))
         return out
-    P = nube_body(cuerpos[CUERPO_MANO], _T_local(cuerpos[CUERPO_MANO], grados))
-    return reducir(np.vstack(P), paso) if P else np.zeros((0, 3))
+    T_mm = _T_local(cuerpos[CUERPO_MANO], grados)
+    P = nube_body(cuerpos[CUERPO_MANO], T_mm)
+    off = T_mm[:3, 3] - MANO_MOUNT_REFERENCIA            # (la rejilla, anclada como en nubes_mjcf)
+    return (reducir(np.vstack(P) - off, paso) + off) if P else np.zeros((0, 3))
 
 
 # Las yemas de los dedos (agarre en pinza): el último cuerpo de cada dedo.
@@ -470,6 +500,8 @@ class ChoqueManoBrazo:
         if "mano" not in nubes or len(nubes["mano"]) == 0:
             raise RuntimeError(f"{os.path.basename(ruta_xml)}: no encuentro las mallas de la mano")
         self.mano = nubes["mano"].copy()
+        # los últimos n_mano_muneca puntos de la mano son de la brida intermedia, el soporte y la cámara de la muñeca
+        self.n_mano_muneca = len(nubes.get("mano_muneca", ()))
         self.tablero = None
         if T_brida_tablero is not None:
             t = tablero or {}

@@ -176,7 +176,7 @@ class CadenaFR5:
         Cadena UR estándar (alpha = π/2, 0, 0, π/2, −π/2, 0) con los parámetros dados (por
         defecto los oficiales del FR5). El marco DH 6 se convierte al marco 'flange' del MJCF
         (girado +90° en Z) y de ahí a mano_mount con T_flange_tool (por defecto el del MJCF:
-        pos (0, 0.0099, 0.160), euler (π/2, 0, 0) respecto a la brida a d6).
+        pos (0, 0.0099, 0.168), euler (π/2, 0, 0) respecto a la brida a d6).
         """
         p = dict(DH_OFICIAL_FR5)
         if params:
@@ -197,9 +197,10 @@ class CadenaFR5:
         # tras joint6: Tz(d6) → brida (DH) · Rz(+90°) = brida del MJCF
         T_brida = T_de(p=[0, 0, p["d6"]]) @ T_de(rot_eje([0, 0, 1], math.pi / 2))
         if T_flange_tool is None:
-            # mano_mount según fairino_mjcf.xml: pos (0, 0.0099, 0.160) y euler (π/2,0,0) en wrist3,
-            # cuyo origen está d6 antes de la brida → respecto a la brida: z = 0.160 − d6
-            T_flange_tool = T_de(euler_xyz_a_mat([math.pi / 2, 0, 0]), [0.0, 0.0099, 0.160 - p["d6"]])
+            # mano_mount según fairino_mjcf.xml: pos (0, 0.0099, 0.168) y euler (π/2,0,0) en wrist3 (0.160 + los
+            # 8 mm de la brida intermedia de la cámara de la muñeca, 10-dic), cuyo origen está d6 antes de la brida
+            # → respecto a la brida: z = 0.168 − d6
+            T_flange_tool = T_de(euler_xyz_a_mat([math.pi / 2, 0, 0]), [0.0, 0.0099, 0.168 - p["d6"]])
         T_tool = T_brida @ T_flange_tool
         if limites is None:
             limites = [(-3.0543, 3.0543), (-4.6251, 1.4835), (-2.8274, 2.8274),

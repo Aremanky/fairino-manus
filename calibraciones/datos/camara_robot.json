@@ -45,7 +45,7 @@
       0.573896299378681,
       -0.8081954601590304,
       -0.1321481582837538,
-      0.3391705675932442
+      0.347171
     ],
     [
       0.0,
@@ -147,5 +147,6 @@
     "lado": 0.023,
     "marcador": 0.0165,
     "diccionario": "DICT_4X4_50"
-  }
+  },
+  "ajuste_10dic": "T_brida_tablero +8 mm en z de la brida: la brida intermedia de la cámara de la muñeca separa la mano (y el tablero pegado a ella) 8 mm más de la brida del FR5. T_mundo_cam no cambia (la cámara de cabeza no se ha movido). Se vuelve a medir con --verificar."
 }

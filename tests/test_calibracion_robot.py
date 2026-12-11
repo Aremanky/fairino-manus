@@ -49,7 +49,9 @@ Q0_DEG = [93.0, -17.0, 53.0, 43.0, 105.0, 25.0]
 # que antes: la de antes, (−26,1°, −27,7°, 56,4°, …), no era un destino bueno (el brazo, a 1 mm de la columna según las
 # mallas del gemelo; solo las cápsulas viejas, desplazadas del brazo, la daban por libre). Esta, a 9,4 cm del soporte
 # (mallas) y libre también con la cápsula recta de la mano con el tablero (CALIB_AUTO_RADIO_MANO).
-Q_OTRO_LADO_DEG = [-30.0, -67.0, 50.0, 43.0, 105.0, 25.0]
+# (10-dic: J6 25° → 55°. Con la cámara de la muñeca, a 11 cm del eje de la brida, con 25° quedaba a 3,4 cm de la
+# columna del soporte: la postura ya no era buena. Con 55° lo es y el camino desde Q0 sigue cruzando la columna)
+Q_OTRO_LADO_DEG = [-30.0, -67.0, 50.0, 43.0, 105.0, 55.0]
 
 MARCO = {"upperarm_Link": 1, "forearm_Link": 2, "wrist1_Link": 3}   # marco de fk_marcos de cada eslabón
 
@@ -780,8 +782,9 @@ def test_auto_no_arranca_con_la_mano_ya_pegada_al_antebrazo(calib, cadena, pieza
     """Si el operario deja el robot con la muñeca tan doblada que la mano está a menos de 3 cm del
     antebrazo, la calibración no empieza: lo dice y no llega a mover el robot."""
     crc_ = calib()
-    q_doblada = _doblar_j5_hasta_cerrar(cadena, piezas, np.radians(Q0_DEG), 0.045)
-    assert _hueco_mano_brazo(cadena, piezas, q_doblada, "forearm_Link") < 0.027
+    # (10-dic: con la brida intermedia la mano va 8 mm más lejos; doblando lo mismo queda a 2,70 cm: algo más)
+    q_doblada = _doblar_j5_hasta_cerrar(cadena, piezas, np.radians(Q0_DEG), 0.048)
+    assert _hueco_mano_brazo(cadena, piezas, q_doblada, "forearm_Link") < 0.028
     # un tablero colocado de modo que, en esa postura, la cámara lo vea de frente a medio metro
     T_cam_tablero = np.array([[1.0, 0, 0, -0.07], [0, 1.0, 0, -0.05], [0, 0, 1.0, 0.50], [0, 0, 0, 1.0]])
     T_brida_tablero = np.linalg.inv(cadena.fk_marcos(q_doblada)[5]) @ T_MUNDO_CAM @ T_cam_tablero

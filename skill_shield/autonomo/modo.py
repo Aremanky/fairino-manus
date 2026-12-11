@@ -23,8 +23,9 @@ Qué hace:
      solo se le pasa la pose real del brazo (para quitarlo) y se dibuja en la ventana.
   8. Herramientas con ArUco (herramientas.py): las detecta el proceso de la cámara; la web las
      lista y deja elegir la objetivo; aquí se dibujan en la ventana.
-  9. Cámara A (camara_a.py): OAK-D fija mirando la mesa de cerca, en su propio proceso
-     (camara.py --rol a, sin mapa). La tarea la usa para medir la pelota al planificar y al afinar.
+  9. Cámara A (camara_a.py): la OAK-D de la MUÑECA (desde el 10-dic; o fija en la mesa, AUTONOMO_CAM_A_MONTAJE), en
+     su propio proceso (camara.py --rol a, sin mapa; en la muñeca, con la pose real del brazo, canal qbrazo, para
+     saber dónde está y medir solo quieta). La tarea se acerca a mirar con ella lo que va a coger y lo mide de cerca.
      Con AUTONOMO_CAM_A_AL_MAPA su profundidad también va al mapa de la cabeza (canal CANAL_PROF_A).
 
 Mandos de la web (los decide ESTE proceso, la web solo los pide):
@@ -275,8 +276,11 @@ def ejecutar(cfg):
     canal_simcam = Canal(CANAL_SIMCAM, capacidad=2 << 20, crear=True)
     canal_qpos = None                                   # se crea al conocer nq (tras cargar el modelo)
     con_mapa = bool(cfg.get("AUTONOMO_MAPA", True))
+    # la cámara A en la muñeca necesita la pose del brazo (dónde está en cada imagen y si está quieta)
+    a_en_muneca = (bool(cfg.get("AUTONOMO_CAM_A", False)) and bool(cfg.get("AUTONOMO_CAM_A_MXID"))
+                   and str(cfg.get("AUTONOMO_CAM_A_MONTAJE", "muneca")) == "muneca")
     # pose del brazo + cápsulas de las piezas de la mano: hasta ~280 piezas
-    canal_qbrazo = Canal(CANAL_QBRAZO, capacidad=16 << 10, crear=True) if con_mapa else None
+    canal_qbrazo = Canal(CANAL_QBRAZO, capacidad=16 << 10, crear=True) if con_mapa or a_en_muneca else None
     canal_mapa = Canal(CANAL_MAPA, capacidad=16 + 12 * int(cfg.get("AUTONOMO_MAPA_MAX_DIBUJO", 6000)),
                        crear=True) if con_mapa else None
     canal_visto = Canal(CANAL_VISTO, capacidad=2 << 20, crear=True) if con_mapa else None
@@ -291,7 +295,8 @@ def ejecutar(cfg):
     canal_img_a = Canal(CANAL_IMG_A, capacidad=2 << 20, crear=True) if con_cam_a else None
     canal_info_a = Canal(CANAL_INFO_A, capacidad=64 << 10, crear=True) if con_cam_a else None
     canal_herr_a = Canal(CANAL_HERR_A, capacidad=256 << 10, crear=True) if con_cam_a else None
-    ruta_calib_a = cfg.get("AUTONOMO_CAM_A_CALIB_ARCHIVO", "calibraciones/datos/camara_a_robot.json")
+    ruta_calib_a = (cfg.get("AUTONOMO_CAM_A_MUNECA_ARCHIVO", "calibraciones/datos/camara_muneca.json") if a_en_muneca
+                    else cfg.get("AUTONOMO_CAM_A_CALIB_ARCHIVO", "calibraciones/datos/camara_a_robot.json"))
     # la profundidad de la A también va al mapa de la cabeza (la misma TSDF)
     con_prof_a = con_cam_a and con_mapa and bool(cfg.get("AUTONOMO_CAM_A_AL_MAPA", True))
     canal_prof_a = Canal(CANAL_PROF_A, capacidad=1 << 20, crear=True) if con_prof_a else None
@@ -344,16 +349,20 @@ def ejecutar(cfg):
     if con_cam_a:                                       # cámara A: el mismo programa, con --rol a
         cmd_cam_a = [py_vision, "-m", "skill_shield.autonomo.camara", "--rol", "a",
                      "--mxid", str(cfg["AUTONOMO_CAM_A_MXID"]), "--calibracion", str(ruta_calib_a),
+                     "--montaje", "muneca" if a_en_muneca else "mesa",
                      "--canal-img", CANAL_IMG_A, "--canal-info", CANAL_INFO_A,
                      "--canal-herramientas", CANAL_HERR_A, "--padre", pid]
+        if a_en_muneca:
+            cmd_cam_a += ["--canal-qbrazo", CANAL_QBRAZO]
         if con_mapa or con_herr:
             cmd_cam_a += ["--canal-mando", CANAL_MANDO]
         if con_prof_a:
             cmd_cam_a += ["--canal-prof-a", CANAL_PROF_A]
         if cfg.get("AUTONOMO_CAM_VENTANA", False):
             cmd_cam_a.append("--ventana")
-        vigilados.append(Vigilado("cámara A (mesa)", cmd_cam_a, raiz, senal=canal_img_a.tiempo, **vig_kw))
-        print(f"📷 Cámara A (mesa): {cfg['AUTONOMO_CAM_A_MXID']} · calibración {ruta_calib_a}")
+        nombre_a = "cámara de la muñeca (A)" if a_en_muneca else "cámara A (mesa)"
+        vigilados.append(Vigilado(nombre_a, cmd_cam_a, raiz, senal=canal_img_a.tiempo, **vig_kw))
+        print(f"📷 {nombre_a[0].upper() + nombre_a[1:]}: {cfg['AUTONOMO_CAM_A_MXID']} · calibración {ruta_calib_a}")
     vigilante = Vigilante(vigilados, activo=cfg.get("AUTONOMO_VIGILAR", True)).arrancar()
     avisados = set()
 

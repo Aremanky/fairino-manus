@@ -1,5 +1,6 @@
 """
-Pruebas (cámara A: OAK-D fija mirando la mesa de cerca), sin robot, sin cámaras y sin MuJoCo:
+Pruebas (cámara A: OAK-D FIJA mirando la mesa de cerca, AUTONOMO_CAM_A_MONTAJE = "mesa"), sin robot, sin cámaras y sin
+MuJoCo (desde el 10-dic va en la muñeca: tests/test_camara_muneca.py; esto sigue valiendo si se vuelve a la mesa):
 
     python -m pytest tests/test_camara_a.py -q
 
@@ -26,11 +27,13 @@ from skill_shield.hardware.fr5_servo import ACERCANDO, ENVIANDO      # noqa: E40
 from skill_shield.teleop_fr5.cinematica import cargar_cadena         # noqa: E402
 
 G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
-GA = dict(G, AUTONOMO_TAREA_MOVER_MANO=False, AUTONOMO_CAM_A=True, AUTONOMO_TAREA_PELOTA_CORRECCION_M=(0, 0, 0),
+GA = dict(G, AUTONOMO_TAREA_MOVER_MANO=False, AUTONOMO_CAM_A=True, AUTONOMO_CAM_A_MONTAJE="mesa",
+          AUTONOMO_TAREA_PELOTA_CORRECCION_M=(0, 0, 0),
           AUTONOMO_CAM_A_PELOTA_CORRECCION_M=(0, 0, 0), AUTONOMO_CAM_A_OBLIGATORIA=False)
 GA_OBLIGATORIA = dict(GA, AUTONOMO_CAM_A_OBLIGATORIA=True)       # la pelota solo se coge con la medida de la A
 Q0 = np.radians([93.0, -17.0, 53.0, 43.0, 105.0, 25.0])
-BOLA, DEJAR = np.array([0.35, -0.45, -0.15]), np.array([0.15, -0.45, -0.15])
+# (dejada 5 cm más allá que antes del 10-dic: ver DEJAR en test_tarea.py)
+BOLA, DEJAR = np.array([0.35, -0.45, -0.15]), np.array([0.20, -0.45, -0.15])
 T_A = np.eye(4)
 T_A[:3, 3] = [0.35, -0.95, 0.15]                                     # la A, delante de la mesa y algo por encima
 
@@ -193,6 +196,12 @@ def test_camara_a_es_obstaculo(cadena, tmp_path):
                        intrinsecos=dict(K=np.eye(3).tolist())), f)
     assert np.allclose(C.cargar(ruta)["T_mundo_cam"], T_A)
     nombres = lambda m: [c.nombre for c in m.entorno.cajas]           # noqa: E731
-    con = modelo_colision(cadena, dict(G, AUTONOMO_CAM_A=True, AUTONOMO_CAM_A_CALIB_ARCHIVO=ruta))
-    sin = modelo_colision(cadena, dict(G, AUTONOMO_CAM_A=False, AUTONOMO_CAM_A_CALIB_ARCHIVO=ruta))
+    con = modelo_colision(cadena, dict(G, AUTONOMO_CAM_A=True, AUTONOMO_CAM_A_MONTAJE="mesa",
+                                       AUTONOMO_CAM_A_CALIB_ARCHIVO=ruta))
+    sin = modelo_colision(cadena, dict(G, AUTONOMO_CAM_A=False, AUTONOMO_CAM_A_MONTAJE="mesa",
+                                       AUTONOMO_CAM_A_CALIB_ARCHIVO=ruta))
     assert "camara_a" in nombres(con) and "camara_a" not in nombres(sin)
+    # en la muñeca va con la mano (en sus mallas): no es una caja fija
+    muneca = modelo_colision(cadena, dict(G, AUTONOMO_CAM_A=True, AUTONOMO_CAM_A_MONTAJE="muneca",
+                                          AUTONOMO_CAM_A_CALIB_ARCHIVO=ruta))
+    assert "camara_a" not in nombres(muneca)

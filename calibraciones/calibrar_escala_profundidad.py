@@ -9,6 +9,8 @@ tablero, con la profundidad del estéreo (la misma tubería que el modo autónom
 
     python calibraciones/calibrar_escala_profundidad.py                       # tablero de CALIB_ROBOT_TABLERO
     python calibraciones/calibrar_escala_profundidad.py --tablero 7,5,0.040,0.030      # cuadros x, y, lado, marcador (m)
+    python calibraciones/calibrar_escala_profundidad.py --camara muneca       # la de la MUÑECA (A) → AUTONOMO_CAM_A_ESCALA_PROF,
+                                                                              # con su tablero (CALIB_MUNECA_TABLERO), de 0,2 a 0,6 m
 
 Mueve el tablero (plano y rígido) por la zona de trabajo, de ~0,5 a ~1,3 m, por el centro y por los lados de
 la imagen, despacio. Q o Esc para terminar. Al final dice el valor de AUTONOMO_CAM_ESCALA_PROF y si la escala
@@ -91,14 +93,19 @@ def resumen(medidas):
 
 def main():
     import config as cfg
-    ap = argparse.ArgumentParser(description="Escala de la profundidad del estéreo (cámara de cabeza)")
+    ap = argparse.ArgumentParser(description="Escala de la profundidad del estéreo (cámara de cabeza o de la muñeca)")
+    ap.add_argument("--camara", choices=("cabeza", "muneca"), default="cabeza",
+                    help="muneca = la OAK-D de la brida intermedia (A), con su tablero (CALIB_MUNECA_TABLERO)")
     ap.add_argument("--tablero", default=None, help="cuadros_x,cuadros_y,lado_m,marcador_m (por defecto CALIB_ROBOT_TABLERO)")
     ap.add_argument("--diccionario", default=None)
-    ap.add_argument("--mxid", default=getattr(cfg, "AUTONOMO_CAM_MXID", None))
+    ap.add_argument("--mxid", default=None, help="por defecto AUTONOMO_CAM_MXID (cabeza) o AUTONOMO_CAM_A_MXID (muneca)")
     ap.add_argument("--max", type=int, default=150, help="imágenes como mucho")
     a = ap.parse_args()
-    tb = dict(getattr(cfg, "CALIB_ROBOT_TABLERO", dict(cuadros=(5, 4), lado=0.023, marcador=0.0165,
-                                                        diccionario="DICT_4X4_50")))
+    muneca = a.camara == "muneca"
+    if a.mxid is None:
+        a.mxid = getattr(cfg, "AUTONOMO_CAM_A_MXID" if muneca else "AUTONOMO_CAM_MXID", None)
+    tb = dict(getattr(cfg, "CALIB_MUNECA_TABLERO" if muneca else "CALIB_ROBOT_TABLERO", None)
+              or dict(cuadros=(5, 4), lado=0.023, marcador=0.0165, diccionario="DICT_4X4_50"))
     if a.tablero:
         cx, cy, lado, marc = a.tablero.split(",")
         tb.update(cuadros=(int(cx), int(cy)), lado=float(lado), marcador=float(marc))
@@ -109,7 +116,8 @@ def main():
     from skill_shield.autonomo.camara import _texto_modo, abrir_como_autonomo, rol_de_mxid
     from skill_shield.vision.camara_oak import fijar_enfoque
     from skill_shield.vision.multicamara import activar_ir, intrinsecos_color
-    board, det = crear_tablero(tuple(tb["cuadros"]), float(tb["lado"]), float(tb["marcador"]), tb["diccionario"])
+    board, det = crear_tablero(tuple(tb["cuadros"]), float(tb["lado"]), float(tb["marcador"]), tb["diccionario"],
+                               int(tb.get("primer_id", 0) or 0))
     # la MISMA profundidad que el modo autónomo (sin rellenar huecos ni filtro temporal), sin escalar.
     # Y con el MISMO estéreo que usa el modo autónomo para ESTA cámara (cabeza o A: 800P, extendida…) y la
     # lente fija: la escala que se mide con otro modo del estéreo no vale para el que usa el robot
@@ -132,7 +140,8 @@ def main():
         qd = dev.getOutputQueue("depth", maxSize=1, blocking=False)
         prof = None
         print(f"Tablero {tb['cuadros'][0]}x{tb['cuadros'][1]} de {tb['lado'] * 1000:.1f} mm. Muévelo despacio; "
-              "Q o Esc para terminar.")
+              + ("con la cámara de la muñeca, entre 0,2 y 0,6 m (a la que mira las cosas antes de cogerlas); "
+                 if rol == "a" and muneca else "") + "Q o Esc para terminar.")
         while len(medidas) < a.max:
             pd = qd.tryGet()
             if pd is not None:

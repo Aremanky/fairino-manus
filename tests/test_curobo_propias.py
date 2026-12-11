@@ -44,7 +44,21 @@ def test_ajustar_propias_vuelve_a_mirar_la_mano_contra_el_J4():
     assert ajustar_propias({"kinematics": {}}, "mano_mount", 0.02) is None
 
 
-def test_la_holgura_de_config_cuadra_con_las_esferas_y_las_mallas():
+def _esferas_al_dia(tmp_path):
+    """¿Las esferas del repo son del robot de ahora? Lo mismo que mira robot.py: el URDF que sale del MJCF de ahora es
+    igual que el que hay junto a fr5_orca.yml (si no, ./arrancar_nivel6.sh las vuelve a ajustar en el PC de la GPU)."""
+    import config as cfg
+    from skill_shield.autonomo.curobo_fr5.urdf import generar_urdf, posturas_por_defecto
+    nuevo = generar_urdf(cfg.RUTA_XML, str(tmp_path / "fr5_orca.urdf"), raiz=RAIZ, posturas=posturas_por_defecto(cfg))
+    with open(nuevo, "rb") as a, open(os.path.join(RAIZ, "curobo_fr5", "fr5_orca.urdf"), "rb") as b:
+        return a.read() == b.read()
+
+
+def test_la_holgura_de_config_cuadra_con_las_esferas_y_las_mallas(tmp_path):
+    if not _esferas_al_dia(tmp_path):
+        pytest.skip("las esferas de cuRobo (curobo_fr5/fr5_orca.yml) son de un gemelo anterior (p. ej. sin la brida "
+                    "intermedia y la cámara de la muñeca, 10-dic): ./arrancar_nivel6.sh las vuelve a ajustar en el PC de "
+                    "la GPU; después, esta prueba dice si AUTONOMO_CUROBO_MANO_HOLGURA sigue valiendo")
     import config as cfg
     from skill_shield.autonomo.choque_mano import ChoqueManoBrazo, _dist_arbol
     from skill_shield.teleop_fr5.cinematica import cargar_cadena

@@ -189,6 +189,16 @@ class Tarea:
         # las dos cámaras ven la misma herramienta: sus nubes de puntos juntas para medirla (si no, la de la A)
         self.cam_a_fundir = bool(_g(self.cfg, "AUTONOMO_CAM_A_FUSIONAR_HERRAMIENTAS", True))
         self.cam_a_herr_max_dif = float(_g(self.cfg, "AUTONOMO_CAM_A_HERR_MAX_DIF_M", 0.10))
+        # 10-dic: la A va en la MUÑECA (AUTONOMO_CAM_A_MONTAJE = "muneca"). Mide solo con el brazo quieto, así que antes
+        # de coger se acerca a MIRAR lo que va a coger (a AUTONOMO_TAREA_MIRAR_MUNECA_DIST_M, quieta
+        # AUTONOMO_TAREA_MIRAR_MUNECA_S s) y vuelve a planificar con lo que mide (planificador.plan_mirar_muneca).
+        # Lo que mide la A desde ahí (a ~30 cm) manda: la cabeza no lo «corrige» al afinar ni se mezclan sus puntos.
+        self.cam_a_muneca = self.cam_a and str(_g(self.cfg, "AUTONOMO_CAM_A_MONTAJE", "muneca")) == "muneca"
+        self.mirar_muneca = bool(_g(self.cfg, "AUTONOMO_TAREA_MIRAR_MUNECA", True))
+        self.mirar_muneca_dist = float(_g(self.cfg, "AUTONOMO_TAREA_MIRAR_MUNECA_DIST_M", 0.32))
+        self.mirar_muneca_s = float(_g(self.cfg, "AUTONOMO_TAREA_MIRAR_MUNECA_S", 1.5))
+        self._mirado_muneca = set()                     # objetivos ya mirados de cerca en este intento
+        self._aviso_muneca_sin_calibrar = False
         # la pelota de la A tiene que estar apoyada en la mesa que ve la cabeza (a ± esto en altura): si no, la
         # A está descalibrada (el 2-dic la ponía 6,6 cm por debajo de la mesa → «no encuentro cómo llegar»)
         self.cam_a_max_dz = float(_g(self.cfg, "AUTONOMO_CAM_A_MAX_DIF_Z_M", 0.025))
@@ -370,6 +380,7 @@ class Tarea:
             self._reintentos, self._conservar_inicio = 0, False
         if nuevo_intento and not reintento:
             self._escaneo_hecho = False                  # un escaneo automático por intento como mucho
+            self._mirado_muneca = set()                  # mirar de cerca con la cámara de la muñeca: una vez por intento
         # ¿FR5 real o solo el gemelo? La continuación de una tarea sigue donde empezó.
         continuacion = reintento or not nuevo_intento
         if continuacion:
@@ -486,7 +497,9 @@ class Tarea:
                                 con_mango=ha.get("con_mango"), id_a=ha.get("id"),
                                 **{k: ha[k] for k in ("radio_mango_m", "largo_mango_m", "eje_mango", "de_pie")
                                    if ha.get(k) is not None})
-                    fundida = self._fundir_camaras(herr_cabeza, ha) if self.cam_a_fundir else None
+                    # (con la A en la muñeca, sus puntos a ~30 cm solos: los de la cabeza, a ~0,9 m, los empeoran)
+                    fundida = (self._fundir_camaras(herr_cabeza, ha) if self.cam_a_fundir and not self.cam_a_muneca
+                               else None)
                     if fundida is not None:              # las dos nubes de puntos juntas: la medida con las dos
                         herr = dict(herr, **fundida)
                     sitios[0] = herr
@@ -500,6 +513,8 @@ class Tarea:
                 elif self.cam_a and self.cam_a_herr and ctx.get("T_mundo_cam_a") is not None:
                     print("📷 Tarea: la cámara A no ve esta herramienta (o no cuadra con la cabeza): uso la de cabeza.")
             self._T_cam_pelota = None if tc_pelota is None else np.asarray(tc_pelota, float)
+            # la A en la muñeca no lo ha medido (no lo veía): primero acercarse a mirarlo de cerca con ella
+            mirar_m = self._mirar_con_la_muneca(herr, pelota)
             # la medida tal cual (sin correcciones) y de qué cámara: para ver luego si se ha movido
             self._c_plan_medida = np.asarray(medida["T_mundo"], float)[:3, 3].copy() if pelota else None
             self._pelota_id_plan = medida.get("id") if pelota else None
@@ -536,7 +551,10 @@ class Tarea:
                          apoyo_poligono=medida.get("apoyo_poligono") if pelota else None,
                          fuente=self._fuente_plan,
                          # con la cámara A, que el brazo no se la tape al pararse encima a afinar
-                         T_cam_afinar=self._T_cam_pelota if self._fuente_plan == "a" and self.cam_a_afinar else None,
+                         # (la de la muñeca no: va con el brazo, no hay «que no se la tape»)
+                         T_cam_afinar=self._T_cam_pelota if (self._fuente_plan == "a" and self.cam_a_afinar
+                                                             and not self.cam_a_muneca) else None,
+                         mirar_muneca=mirar_m,
                          # si el brazo tapa el objetivo, primero apartarse y mirar (no en simulacro:
                          # ahí el robot real no se mueve y la cámara seguiría viendo lo mismo)
                          mirar=bool(mirar and not self._sim() and self.mirar))
@@ -573,8 +591,17 @@ class Tarea:
                 pl.poner_visto(d.get("visto"))
             plan = (pl.plan_mirar(d["q"], d["T"][0][:3, 3])
                     if d.get("mirar") and not d["volver"] and hasattr(pl, "plan_mirar") else None)
+            mm = d.get("mirar_muneca")
+            if plan is None and mm and not d["volver"] and hasattr(pl, "plan_mirar_muneca"):
+                try:                                    # la cámara de la muñeca, a mirarlo de cerca
+                    plan = pl.plan_mirar_muneca(d["q"], mm["c"], mm["T_brida_cam"], dist=mm["dist"], radio=mm["r"],
+                                                dur=mm["dur"])
+                except ErrorPlan as e:
+                    print(f"📷 Tarea: no puedo ir a mirarlo con la cámara de la muñeca ({e}): planifico con la de "
+                          "cabeza.")
+                    plan = None
             if plan is not None:
-                pass                                    # primero apartarse; al acabar se vuelve a planificar
+                pass                                    # primero apartarse/mirar; al acabar se vuelve a planificar
             elif d["volver"]:
                 plan = pl.plan_volver(d["q"], d["q_inicio"])
             elif d.get("pelota"):
@@ -853,6 +880,14 @@ class Tarea:
                                toppra=self.toppra, toppra_tol_rad=self.toppra_tol).duracion
                 self.estado = "lista"
                 avisos = list(getattr(self._planificador, "avisos", None) or [])
+                if apartarse and getattr(x, "mirar_muneca", None):
+                    self.texto = (f"Primero me acerco a mirarlo de cerca con la cámara de la muñeca (unos {dur:.0f} s) "
+                                  "y después planifico con lo que mida. Pulsa «Ejecutar».")
+                    print(f"📷 Tarea: {self.texto}")
+                    if self._auto:                      # durante un reintento, sigue solo
+                        self._auto = False
+                        self._ejecutar(q_real)
+                    return None
                 if apartarse:
                     self.texto = (f"El brazo le tapa a la cámara la mesa alrededor del objetivo: primero me aparto "
                                   f"para mirar (unos {dur:.0f} s) y después planifico la tarea con el mapa al día. "
@@ -999,10 +1034,12 @@ class Tarea:
             # ya se ha apartado y ha mirado: ahora sí, el plan de la tarea con el mapa al día.
             # también al acabar de subir para reintentar el agarre
             reintento = bool(getattr(self.plan, "reintento", False))
+            mirado = getattr(self.plan, "mirar_muneca", None) is not None
             self._parar_fr5()
             q = self.ejec.q()
             self.ejec, self.plan = None, None
-            self.estado, self.texto = "terminada", "Ya veo la mesa: planificando la tarea…"
+            self.estado, self.texto = "terminada", ("Ya lo he mirado de cerca: planificando la tarea…" if mirado
+                                                    else "Ya veo la mesa: planificando la tarea…")
             try:
                 ctx = contexto() if callable(contexto) else contexto
             except Exception:
@@ -1602,8 +1639,8 @@ class Tarea:
             if res_a != "sin_a":
                 self.afinado_fuente = "a"
                 return res_a
-            if self.cam_a_obligatoria and self._fuente_plan == "a":
-                return None                 # la cabeza no recoloca una pelota medida con la A
+            if (self.cam_a_obligatoria or self.cam_a_muneca) and self._fuente_plan == "a":
+                return None                 # la cabeza no recoloca una pelota medida con la A (de cerca, en la muñeca)
         f = None
         if q_aqui is not None and hasattr(self._planificador, "fraccion_tapada"):
             try:
@@ -1650,6 +1687,49 @@ class Tarea:
         except ErrorPlan as e:
             return ("error", f"Al afinar (la pelota está {n * 100:.1f} cm desplazada) no puedo rehacer la bajada: {e}")
         return ("bajada", qs, c2, n, False)
+
+    def _mirar_con_la_muneca(self, herr, pelota):
+        """Si hay que acercarse a mirar 'herr' con la cámara de la muñeca antes de planificar: dict(c, r, T_brida_cam,
+        dist, dur) para el planificador (plan_mirar_muneca) o None. Solo si la A va en la muñeca, está calibrada y no
+        lo ha medido ya (pelotas y herramientas del YOLO: lo que la tarea mide con la A), con el FR5 real (en el
+        simulacro el robot no se mueve y la cámara seguiría viendo lo mismo) y una vez por objetivo e intento."""
+        if herr is None or not (self.cam_a_muneca and self.mirar_muneca) or self._sim():
+            return None
+        if pelota:
+            if self._fuente_plan == "a":
+                return None
+        elif herr.get("fuente") != "yolo" or self._fuente_herr == "a" or not self.cam_a_herr:
+            return None
+        clave = (herr.get("tipo"), herr.get("id"))
+        if clave in self._mirado_muneca:
+            return None
+        Tbc = self._T_brida_cam_muneca()
+        if Tbc is None:
+            if not self._aviso_muneca_sin_calibrar:
+                self._aviso_muneca_sin_calibrar = True
+                print("📷 Tarea: la cámara de la muñeca no está calibrada (calibraciones/calibrar_camara_robot.py "
+                      "--camara muneca): no me acerco a mirar, planifico con la de cabeza.")
+            return None
+        self._mirado_muneca.add(clave)
+        if pelota:
+            c = np.asarray(herr["T_mundo"], float)[:3, 3]
+            r = float(herr.get("diametro_m") or 0.07) / 2.0
+        else:
+            T_c = herr.get("T_caja_mundo") if herr.get("T_caja_mundo") is not None else herr.get("T_mundo")
+            c = np.asarray(T_c, float)[:3, 3]
+            r = min(float(max(herr.get("caja") or [0.04])), 0.10)
+        self._registrar("mirar_muneca", tipo=herr.get("tipo"), centro_mundo=np.round(c, 4).tolist())
+        return dict(c=c, r=r, T_brida_cam=Tbc, dist=self.mirar_muneca_dist, dur=self.mirar_muneca_s)
+
+    def _T_brida_cam_muneca(self):
+        """T_brida_cam de la cámara de la muñeca (AUTONOMO_CAM_A_MUNECA_ARCHIVO) o None si no está calibrada."""
+        from skill_shield.autonomo.camara_muneca import cargar_T_brida_cam
+        r = _g(self.cfg, "AUTONOMO_CAM_A_MUNECA_ARCHIVO", "calibraciones/datos/camara_muneca.json")
+        r = r if os.path.isabs(r) else os.path.join(self.raiz or ".", r)
+        try:
+            return cargar_T_brida_cam(r, None, con_modelo=False)[0]
+        except Exception:
+            return None
 
     def _pelota_a(self, ctx, c_ref, id_pref=None, max_dif=None):
         """(pelota de la cámara A que corresponde a la que está en c_ref, T_mundo_cam de la A) o (None, None)."""

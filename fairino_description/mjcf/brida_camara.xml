@@ -1,0 +1,27 @@
+<!--
+  GENERADO por crear_brida_camara.py (no editar a mano: cambiad sus parámetros y volved a ejecutarlo).
+  Brida intermedia (8 mm) + soporte + OAK-D Pro de la muñeca (cámara A), colgando de mano_mount.
+  Lengüeta a 248.0° en el marco de wrist3 (posiciones de tornillos: 68/158/248/338°);
+  imagen con el abajo hacia «fuera». Marco del cuerpo = el del STL de la brida: origen en su centro, z hacia
+  la mano, lengüeta hacia +y.
+  Site «camara_muneca»: la cámara de color con el convenio de OpenCV (x derecha, y abajo, z delante); lo usa el
+  programa como valor de partida hasta que se calibra (calibraciones/datos/camara_muneca.json).
+-->
+<mujoco model="brida_camara">
+  <body name="brida_camara" pos="0.000002 -0.066000 0.009897" quat="0.177045 -0.177046 -0.684585 -0.684583" gravcomp="1">
+    <geom name="brida_intermedia" type="mesh" mesh="brida_intermedia" material="brida_pla" mass="0.04"/>
+    <body name="soporte_camara_muneca" pos="0 0 0.0080" gravcomp="1">
+      <geom name="soporte_camara_muneca" type="mesh" mesh="soporte_camara_muneca" material="brida_pla" mass="0.06"/>
+    </body>
+    <body name="oakd_muneca" pos="0.0000 0.1130 0.0260" gravcomp="1">
+      <geom name="oakd_muneca" type="mesh" mesh="oakd_pro" material="oak_carcasa" mass="0.091"/>
+      <geom name="oak_cristal" type="box" size="0.0455 0.0118 0.0003"
+            pos="0 0 0.0232" material="oak_cristal" contype="0" conaffinity="0" mass="0"/>
+    </body>
+    <geom name="oak_lente_izq" type="cylinder" size="0.0045 0.0006" pos="-0.0375 0.1130 0.0495" material="oak_lente" contype="0" conaffinity="0" mass="0"/>
+    <geom name="oak_lente_color" type="cylinder" size="0.0055 0.0006" pos="0.0000 0.1130 0.0495" material="oak_lente" contype="0" conaffinity="0" mass="0"/>
+    <geom name="oak_lente_der" type="cylinder" size="0.0045 0.0006" pos="0.0375 0.1130 0.0495" material="oak_lente" contype="0" conaffinity="0" mass="0"/>
+    <site name="camara_muneca" pos="0.0000 0.1130 0.0489" quat="1.000000 0.000000 0.000000 0.000000" size="0.004" rgba="0 1 1 1" group="4"/>
+    <camera name="camara_muneca" pos="0.0000 0.1130 0.0489" quat="0.000000 1.000000 0.000000 0.000000" fovy="54.6"/>
+  </body>
+</mujoco>

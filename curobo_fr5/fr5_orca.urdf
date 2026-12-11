@@ -508,6 +508,42 @@
       </geometry>
     </collision>
     <visual>
+      <origin xyz="2e-06 -0.066 0.009897" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/brida_intermedia.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="2e-06 -0.066 0.009897" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/brida_intermedia.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="2.00528788e-06 -0.058 0.00989697526" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/soporte_camara_muneca.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="2.00528788e-06 -0.058 0.00989697526" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/soporte_camara_muneca.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.054785515 -0.0399997306 0.108728941" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/oakd_pro.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.054785515 -0.0399997306 0.108728941" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/oakd_pro.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
       <origin xyz="0 0 0" rpy="-0 1.57079633 0" />
       <geometry>
         <mesh filename="orcahand_description-main/v2/models/assets/right/ForeArmStructure-Model_Logo.stl" scale="0.001 0.001 0.001" />
@@ -868,6 +904,42 @@
       </geometry>
     </collision>
     <visual>
+      <origin xyz="2e-06 -0.066 0.009897" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/brida_intermedia.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="2e-06 -0.066 0.009897" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/brida_intermedia.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="2.00528788e-06 -0.058 0.00989697526" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/soporte_camara_muneca.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="2.00528788e-06 -0.058 0.00989697526" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/soporte_camara_muneca.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.054785515 -0.0399997306 0.108728941" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/oakd_pro.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.054785515 -0.0399997306 0.108728941" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/oakd_pro.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
       <origin xyz="0 0 0" rpy="-0 1.57079633 0" />
       <geometry>
         <mesh filename="orcahand_description-main/v2/models/assets/right/ForeArmStructure-Model_Logo.stl" scale="0.001 0.001 0.001" />
@@ -1225,11 +1297,47 @@
       <origin xyz="-0.00626574307 0.195454148 -0.0512593257" rpy="-2.13557014 0.191021806 0.0151349535" />
       <geometry>
         <mesh filename="orcahand_description-main/v2/models/assets/right/P-FingerTipAssembly_P-DP-Skin.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="2e-06 -0.066 0.009897" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/brida_intermedia.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="2e-06 -0.066 0.009897" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/brida_intermedia.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="2.00528788e-06 -0.058 0.00989697526" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/soporte_camara_muneca.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="2.00528788e-06 -0.058 0.00989697526" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/soporte_camara_muneca.stl" scale="1 1 1" />
+      </geometry>
+    </collision>
+    <visual>
+      <origin xyz="0.054785515 -0.0399997306 0.108728941" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/oakd_pro.stl" scale="1 1 1" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.054785515 -0.0399997306 0.108728941" rpy="1.57079986 -0.506145592 3.14159028" />
+      <geometry>
+        <mesh filename="fairino_description/meshes/oakd_pro.stl" scale="1 1 1" />
       </geometry>
     </collision>
   </link>
   <joint name="brida_a_mano" type="fixed">
-    <origin xyz="0.00769 0.00623 0.16" rpy="1.57079949 -5.87780131e-08 -0.890118602" />
+    <origin xyz="0.00769 0.00623 0.168" rpy="1.57079949 -5.87780131e-08 -0.890118602" />
     <parent link="wrist3_Link" />
     <child link="mano_mount" />
   </joint>

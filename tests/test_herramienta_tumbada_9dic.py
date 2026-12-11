@@ -24,6 +24,7 @@ sys.path.insert(0, RAIZ)
 sys.path.insert(0, os.path.join(RAIZ, "herramientas_diagnostico"))
 
 CASO = os.path.join(RAIZ, "tests", "datos", "plan_destornillador_tumbado_9dic.npz")
+CAM_A_MESA = os.path.join(RAIZ, "tests", "datos", "camara_a_mesa_9dic.json")   # la cámara A cuando estaba en la mesa
 RADIO = 0.012
 
 
@@ -32,7 +33,10 @@ def _planificador(**cambios):
     from skill_shield.autonomo import tarea as TA
     from skill_shield.teleop_fr5.cinematica import cargar_cadena
     G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
-    G.update(AUTONOMO_TAREA_PLANIFICADOR="propio", **cambios)
+    # (los casos del 9-dic se grabaron con la cámara A FIJA en la mesa, junto a la zona de agarre: un obstáculo más.
+    # El 10-dic pasó a la muñeca; su calibración de la mesa se guarda en tests/datos/ para estos casos)
+    G.update(AUTONOMO_TAREA_PLANIFICADOR="propio", AUTONOMO_CAM_A_MONTAJE="mesa", AUTONOMO_CAM_A_CALIB_ARCHIVO=CAM_A_MESA,
+             **cambios)
     d = dict(np.load(CASO, allow_pickle=False))
     info = json.loads(str(d["info"]))
     info["geo"].update(clase="destornillador")
@@ -88,7 +92,10 @@ def _caso_de(ruta, **cambios):
     from skill_shield.autonomo import tarea as TA
     from skill_shield.teleop_fr5.cinematica import cargar_cadena
     G = {k: getattr(config, k) for k in dir(config) if k.isupper()}
-    G.update(AUTONOMO_TAREA_PLANIFICADOR="propio", **cambios)
+    # (los casos del 9-dic se grabaron con la cámara A FIJA en la mesa, junto a la zona de agarre: un obstáculo más.
+    # El 10-dic pasó a la muñeca; su calibración de la mesa se guarda en tests/datos/ para estos casos)
+    G.update(AUTONOMO_TAREA_PLANIFICADOR="propio", AUTONOMO_CAM_A_MONTAJE="mesa", AUTONOMO_CAM_A_CALIB_ARCHIVO=CAM_A_MESA,
+             **cambios)
     d = dict(np.load(ruta, allow_pickle=False))
     info = json.loads(str(d["info"]))
     pl = TA.Planificador(cargar_cadena(G["RUTA_XML"], verbose=False), G, np.asarray(info["T_mundo_cam"], float))
@@ -167,7 +174,8 @@ def test_eje_del_mango_a_un_radio_del_apoyo():
 # ── 9-dic, 11:53: J4-J6 con los límites de la teleoperación, los dedos sin poder rozar la caja y la escena fija ──
 # Con los límites «humanos» de la muñeca (FR5_LIMITES_BLANDOS_DEG) el 94 % de las formas de coger el destornillador se
 # descartaban por J4-J6. En el modo autónomo, J4-J6 llevan los del FR5 (AUTONOMO_FR5_LIMITES_DEG) y una zona prohibida
-# medida con los sliders (J5 150-170° con J6 30-105°: la mano da con el giro del J4). Al cogerla, los dedos pueden rozar
+# medida con los sliders (J5 150-170° con J6 30-105°: la mano da con el giro del J4; el 10-dic se añaden la de la brida
+# y la cámara de la muñeca y el espejo de esta con J5 negativo). Al cogerla, los dedos pueden rozar
 # el apoyo; y una tapa de la escena fija que atraviesa la herramienta se baja en el plan.
 CASO_1153 = os.path.join(RAIZ, "tests", "datos", "plan_destornillador_1153_9dic.npz")
 
@@ -176,9 +184,14 @@ def test_limites_del_modo_autonomo_y_zona_prohibida():
     import config
     from skill_shield.hardware.fr5_servo import en_zona_prohibida, limites_autonomo_deg
     zonas = config.FR5_ZONAS_PROHIBIDAS_DEG
-    assert en_zona_prohibida([0, 0, 0, 0, 160, 60], zonas) and not en_zona_prohibida([0, 0, 0, 0, 160, 120], zonas)
-    assert not en_zona_prohibida([0, 0, 0, 0, 140, 60], zonas)
-    assert list(en_zona_prohibida(np.array([[0, 0, 0, 0, 155, 31], [0, 0, 0, 0, 171, 60]]), zonas)) == [True, False]
+    # la de la mano (medida): J5 150-170° con J6 30-105°
+    assert en_zona_prohibida([0, 0, 0, 0, 160, 40], zonas) and not en_zona_prohibida([0, 0, 0, 0, 160, 20], zonas)
+    assert not en_zona_prohibida([0, 0, 0, 0, 140, 40], zonas)
+    assert list(en_zona_prohibida(np.array([[0, 0, 0, 0, 155, 31], [0, 0, 0, 0, 171, 40]]), zonas)) == [True, False]
+    # 10-dic: la brida y la cámara de la muñeca (|J5| ≥ 130° con J6 55-175°) y el espejo de la de la mano
+    assert en_zona_prohibida([0, 0, 0, 0, 140, 120], zonas) and en_zona_prohibida([0, 0, 0, 0, -140, 120], zonas)
+    assert not en_zona_prohibida([0, 0, 0, 0, 120, 120], zonas) and not en_zona_prohibida([0, 0, 0, 0, 140, -60], zonas)
+    assert en_zona_prohibida([0, 0, 0, 0, -160, 40], zonas) and not en_zona_prohibida([0, 0, 0, 0, -160, 20], zonas)
     assert limites_autonomo_deg({"FR5_LIMITES_BLANDOS_DEG": [(0, 1)] * 6, "AUTONOMO_FR5_LIMITES_DEG": None}) == [(0, 1)] * 6
     TA, pl, d, info = _caso_de(CASO_1153)
     lo, hi = np.degrees(pl._lim_herr[0]), np.degrees(pl._lim_herr[1])

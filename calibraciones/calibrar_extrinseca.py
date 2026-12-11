@@ -1,6 +1,11 @@
 """
-Calibración EXTRÍNSECA entre las dos OAK-D: dónde está la cámara B respecto a la A.
-Genera calibraciones/datos/camaras_extrinsecas.json (p_A = R_ab · p_B + t_ab), que lee Skill_Shield_Nivel_6.py.
+Calibración EXTRÍNSECA entre las dos OAK-D de la TELEOPERACIÓN: dónde está la secundaria respecto a la principal.
+Genera calibraciones/datos/camaras_extrinsecas.json (p_A = R_ab · p_B + t_ab; «A» = principal, «B» = secundaria),
+que lee Skill_Shield_Nivel_6.py.
+10-dic: la teleoperación usa las cámaras físicas B (principal, TELEOP_CAM_PRINCIPAL_MXID) y C (secundaria,
+TELEOP_CAM_SECUNDARIA_MXID; sin ella, la primera libre); la A va en la muñeca del robot y aquí nunca se abre.
+Por defecto se calibra ese par (--mxid-a / --mxid-b para otro). La teleoperación también la calcula sola con el
+cuerpo al pulsar [A] si no hay una que valga para las cámaras abiertas.
 
   python calibraciones/calibrar_extrinseca.py --generar-tablero       # guarda calibraciones/tableros/tablero_charuco.png
   python calibraciones/calibrar_extrinseca.py                         # calibra con el tablero ChArUco (recomendado)
@@ -40,9 +45,16 @@ TABLEROS = os.path.join(RAIZ, "calibraciones", "tableros")    # PNG de los table
 
 # ═════════════ funciones puras (probadas con datos sintéticos) ═════════════
 
-def crear_tablero(cuadros=(7, 5), lado=0.04, marcador=0.03, diccionario="DICT_4X4_50"):
+def crear_tablero(cuadros=(7, 5), lado=0.04, marcador=0.03, diccionario="DICT_4X4_50", primer_id=0):
+    """primer_id: id del primer marcador (los demás, seguidos). 0 = el tablero de siempre; otro (p. ej. 40, el de la
+    cámara de la muñeca) para que no se confunda con otro tablero ni con las herramientas si se ven a la vez."""
     dic = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, diccionario))
-    board = cv2.aruco.CharucoBoard(tuple(cuadros), float(lado), float(marcador), dic)
+    if int(primer_id):
+        n = int(cuadros[0]) * int(cuadros[1]) // 2
+        board = cv2.aruco.CharucoBoard(tuple(cuadros), float(lado), float(marcador), dic,
+                                       np.arange(int(primer_id), int(primer_id) + n, dtype=np.int32))
+    else:
+        board = cv2.aruco.CharucoBoard(tuple(cuadros), float(lado), float(marcador), dic)
     # Parámetros del detector de marcadores pensados para marcadores PEQUEÑOS e INCLINADOS
     # (el tablero lejos y visto de lado): por defecto OpenCV descarta todo marcador cuyo
     # perímetro sea < 3 % del lado mayor de la imagen, y eso a 2-3 m es casi todo.
@@ -356,10 +368,17 @@ def _abrir_las_dos(args):
     from skill_shield.vision.camara_oak import crear_pipeline_oak
     from skill_shield.vision.multicamara import (abrir_dispositivo, comprobar_usb, activar_ir,
                                                  intrinsecos_color, listar_camaras, mxid_de)
-    libres = listar_camaras()
-    print("OAK-D disponibles:", libres)
+    import config as _cfg
+    muneca = getattr(_cfg, "AUTONOMO_CAM_A_MXID", None) or getattr(_cfg, "CAM_A_MXID", None)   # la de la muñeca: nunca
+    if args.mxid_a is None:
+        args.mxid_a = getattr(_cfg, "TELEOP_CAM_PRINCIPAL_MXID", None)
+    if args.mxid_b is None:
+        args.mxid_b = getattr(_cfg, "TELEOP_CAM_SECUNDARIA_MXID", None)
+    libres = [m for m in listar_camaras() if m != muneca]
+    print("OAK-D disponibles (sin la de la muñeca):", libres)
     if len(libres) < 2 and not (args.mxid_a and args.mxid_b):
-        sys.exit("Hacen falta 2 OAK-D conectadas (y libres: cierra Skill_Shield_Nivel_6.py).")
+        sys.exit("Hacen falta 2 OAK-D de la teleoperación conectadas (y libres: cierra Skill_Shield_Nivel_6.py y el modo "
+                 "autónomo). La de la muñeca (A) no cuenta.")
     hd = args.metodo == "charuco" and not args.sin_hd
     if hd:
         (pa, w, h), (pb, _, _) = _pipeline_charuco_hd(), _pipeline_charuco_hd()
@@ -368,8 +387,8 @@ def _abrir_las_dos(args):
     else:
         pa = crear_pipeline_oak(con_hd=False); pb = crear_pipeline_oak(con_hd=False)
         w, h, cola = ANCHO_CAM, ALTO_CAM, "color"
-    dev_a = abrir_dispositivo(pa, args.mxid_a, excluir=[args.mxid_b])
-    dev_b = abrir_dispositivo(pb, args.mxid_b, excluir=[mxid_de(dev_a)])
+    dev_a = abrir_dispositivo(pa, args.mxid_a, excluir=[args.mxid_b, muneca])
+    dev_b = abrir_dispositivo(pb, args.mxid_b, excluir=[mxid_de(dev_a), muneca])
     cams = []
     for nombre, dev in (("A", dev_a), ("B", dev_b)):
         comprobar_usb(dev, nombre)
@@ -539,7 +558,8 @@ def main():
     ap.add_argument("--sin-hd", action="store_true",
                     help="detectar el tablero en el preview (640x480) en vez de en la imagen del ISP")
     ap.add_argument("--brazo", choices=("derecho", "izquierdo"), default="derecho")
-    ap.add_argument("--mxid-a"); ap.add_argument("--mxid-b")
+    ap.add_argument("--mxid-a", help="principal (por defecto TELEOP_CAM_PRINCIPAL_MXID, la B)")
+    ap.add_argument("--mxid-b", help="secundaria (por defecto TELEOP_CAM_SECUNDARIA_MXID, la C; sin ella, la primera libre)")
     ap.add_argument("--salida", default=None,
                     help="archivo de salida (por defecto EXTRINSECAS_ARCHIVO de config.py); "
                          "un nombre suelto se guarda en calibraciones/datos/")

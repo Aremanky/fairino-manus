@@ -12,10 +12,13 @@ sobre la imagen; cada cosa a su canal. Y las herramientas SIN marcadores con el 
 (herramientas_yolo.py, AUTONOMO_YOLO*), en su propio hilo, en la misma lista que las de ArUco. Va en su propio proceso
 para que, si hiciera falta, se pueda lanzar con OTRO entorno virtual (AUTONOMO_PYTHON_PERCEPCION en config.py).
 
-El mismo proceso sirve para la CÁMARA A (OAK-D fija mirando la mesa de cerca, camara_a.py): con
---rol a, su MxId y su calibración (--calibracion camara_a_robot.json), sin mapa de obstáculos propio (el mapa lo hace
-la cabeza): imagen, pelotas y herramientas. Con --canal-prof-a, además manda su profundidad preparada a la
-cabeza, que la funde en su mapa (AUTONOMO_CAM_A_AL_MAPA).
+El mismo proceso sirve para la CÁMARA A (camara_a.py): con --rol a, su MxId y su calibración, sin mapa de obstáculos
+propio (el mapa lo hace la cabeza): imagen, pelotas y herramientas. Con --canal-prof-a, además manda su profundidad
+preparada a la cabeza, que la funde en su mapa (AUTONOMO_CAM_A_AL_MAPA).
+Desde el 10-dic la A va en la MUÑECA (--montaje muneca, AUTONOMO_CAM_A_MONTAJE): su pose en el mundo cambia con el
+brazo. Con --canal-qbrazo (la pose real del brazo que publica el modo autónomo) y su calibración en la brida
+(camara_muneca.json; sin ella, la del gemelo) se sabe dónde está en cada imagen; solo detecta y manda profundidad con
+el brazo QUIETO, y al moverse olvida lo que veía (camara_muneca.py).
 
 Profundidad más fina: mono a 800P, disparidad extendida y más bits de subpíxel (AUTONOMO_CAM_MONO_800P…,
 AUTONOMO_CAM_A_MONO_800P…). Si la OAK no acepta la combinación, se reintenta sin la extendida y luego como antes.
@@ -41,7 +44,10 @@ def _parsear():
     import config as cfg
     ap = argparse.ArgumentParser(description="Cámara de cabeza (o cámara A de la mesa) del modo autónomo")
     ap.add_argument("--rol", choices=("cabeza", "a"), default="cabeza",
-                    help="cabeza = la de siempre · a = la OAK-D fija que mira la mesa de cerca")
+                    help="cabeza = la de siempre · a = la cámara A (en la muñeca o fija en la mesa, --montaje)")
+    ap.add_argument("--montaje", choices=("muneca", "mesa"), default=None,
+                    help="con --rol a: muneca = en la brida intermedia (se mueve con el brazo; necesita --canal-qbrazo) · "
+                         "mesa = fija. Por defecto AUTONOMO_CAM_A_MONTAJE")
     ap.add_argument("--mxid", default=None, help="por defecto, AUTONOMO_CAM_MXID (cabeza) o AUTONOMO_CAM_A_MXID (a)")
     ap.add_argument("--calibracion", default=None,
                     help="calibración cámara→robot de ESTA cámara; por defecto, CALIB_ROBOT_ARCHIVO "
@@ -69,18 +75,76 @@ def _parsear():
                          "(con el modo autónomo cerrado), para revisar el mapa fuera del robot")
     args = ap.parse_args()
     a = args.rol == "a"
+    if args.montaje is None:
+        args.montaje = str(getattr(cfg, "AUTONOMO_CAM_A_MONTAJE", "muneca")) if a else None
+    args.muneca = a and args.montaje == "muneca"
     if args.mxid is None:
         args.mxid = getattr(cfg, "AUTONOMO_CAM_A_MXID" if a else "AUTONOMO_CAM_MXID", None)
     if args.calibracion is None:
-        args.calibracion = (getattr(cfg, "AUTONOMO_CAM_A_CALIB_ARCHIVO", "calibraciones/datos/camara_a_robot.json") if a
-                            else getattr(cfg, "CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json"))
+        if args.muneca:
+            args.calibracion = getattr(cfg, "AUTONOMO_CAM_A_MUNECA_ARCHIVO", "calibraciones/datos/camara_muneca.json")
+        else:
+            args.calibracion = (getattr(cfg, "AUTONOMO_CAM_A_CALIB_ARCHIVO", "calibraciones/datos/camara_a_robot.json")
+                                if a else getattr(cfg, "CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json"))
     if args.escala_prof is None:
         args.escala_prof = float(getattr(cfg, "AUTONOMO_CAM_A_ESCALA_PROF" if a else "AUTONOMO_CAM_ESCALA_PROF",
                                          1.0) or 1.0)
     if args.ir_ma is None:
         args.ir_ma = int(getattr(cfg, "AUTONOMO_CAM_A_IR_MA" if a else "AUTONOMO_CAM_IR_MA", 800))
-    args.nombre = "cámara A (mesa)" if a else "cámara de cabeza"
+    args.nombre = ("cámara de la muñeca (A)" if args.muneca else "cámara A (mesa)") if a else "cámara de cabeza"
     return args
+
+
+class EstadoMuneca:
+    """Con la cámara en la MUÑECA: cuándo se puede medir y con qué T_mundo_cam. Solo con el brazo quieto (y quieto
+    QUIETA_S s): en cada parada nueva se olvida lo que veían los detectores (lo siguen en el marco de la cámara) y se
+    les pone la pose de esa parada; en marcha no detectan. detectores: los que haya (DetectorHerramientas,
+    DetectorPelotas, DetectorYOLO), con calib_externa = True."""
+
+    def __init__(self, pose, detectores, tol_m=0.002, tol_deg=0.3):
+        self.pose = pose
+        self.dets = [d for d in detectores if d is not None]
+        self.tol_m, self.tol_deg = float(tol_m), float(tol_deg)
+        self.T = None                     # T_mundo_cam de la parada actual (None = en marcha o sin pose)
+        self.q = None
+        self.medir = False
+        self.motivo = "sin pose del brazo"
+        for d in self.dets:
+            d.calib_externa = True
+            d.T_mundo_cam = None
+
+    def _otra(self, T):
+        if self.T is None:
+            return True
+        dt = float(np.linalg.norm(T[:3, 3] - self.T[:3, 3]))
+        c = float(np.clip((np.trace(self.T[:3, :3].T @ T[:3, :3]) - 1.0) / 2.0, -1.0, 1.0))
+        return dt > self.tol_m or np.degrees(np.arccos(c)) > self.tol_deg
+
+    def olvidar(self):
+        for d in self.dets:
+            d.olvidar()
+
+    def actualizar(self, t_img):
+        """¿Se puede detectar con la imagen de este instante? (y deja la pose en los detectores)"""
+        if self.pose.T_brida_cam is None:
+            T, quieta, q, self.motivo = None, False, None, "sin calibración ni gemelo"
+        else:
+            T, quieta, q = self.pose.en(t_img)
+            self.motivo = ("sin pose del brazo" if T is None else "" if quieta else "el brazo se mueve")
+        if T is None or not quieta:
+            if self.T is not None:
+                self.olvidar()
+                for d in self.dets:
+                    d.T_mundo_cam = None
+            self.T, self.q, self.medir = None, None, False
+            return False
+        if self._otra(T):                 # parada nueva: lo de antes, fuera
+            self.olvidar()
+            self.T, self.q = T, q
+            for d in self.dets:
+                d.T_mundo_cam = T
+        self.medir = True
+        return True
 
 
 def _modos_estereo(cfg, rol):
@@ -379,6 +443,8 @@ def main():
     g_det = {k: getattr(cfg_g, k) for k in dir(cfg_g) if k.isupper()}
     g_det["CALIB_ROBOT_ARCHIVO"] = args.calibracion
     constructor = None
+    if args.muneca and not args.canal_qbrazo:
+        print("ℹ️  [autónomo] Cámara de la muñeca sin --canal-qbrazo: no sabe dónde está el brazo → solo imagen, no mide.")
     if args.canal_mapa and args.rol == "a":
         print("ℹ️  [autónomo] Cámara A: sin mapa de obstáculos (lo hace la cámara de cabeza).")
         args.canal_mapa = None
@@ -426,6 +492,8 @@ def main():
                 # se quita del mapa) no es una herramienta: la mano salía como «taladro»
                 if constructor is not None and getattr(cfg, "AUTONOMO_YOLO_QUITAR_ROBOT", True):
                     yolo.robot = constructor.puntos_robot
+                elif args.muneca:
+                    pass                                 # (abajo: con las piezas de la mano de la pose del brazo)
                 elif args.rol == "a":
                     # la A no tiene mapa (no sabe dónde está el robot): la tarea solo usa lo que ve la A para
                     # MEDIR MEJOR la herramienta que ya ve la cabeza (misma clase y sitio), que sí descarta el robot
@@ -455,6 +523,37 @@ def main():
         if getattr(cfg_hd, "AUTONOMO_YOLO_ISP_ESCALA", None):
             kw_hd["isp_escala"] = tuple(cfg_hd.AUTONOMO_YOLO_ISP_ESCALA)
     t_herr, t_pub = 0.0, 0.0
+    # cámara en la MUÑECA: dónde está en cada imagen (pose real del brazo + calibración en la brida) y cuándo mide
+    muneca, lector_q = None, None
+    if args.muneca:
+        import config as cfg_m
+        from skill_shield.autonomo.camara_muneca import (HistorialPoses, LectorPoseBrazo, PoseMuneca,
+                                                         cargar_T_brida_cam, sobre_capsulas)
+        from skill_shield.teleop_fr5.cinematica import cargar_cadena
+        raiz_m = os.path.dirname(os.path.abspath(cfg_m.__file__))
+        ruta_m = args.calibracion if os.path.isabs(args.calibracion) else os.path.join(raiz_m, args.calibracion)
+        T_bc, fuente_bc = cargar_T_brida_cam(ruta_m, getattr(cfg_m, "RUTA_XML", None))
+        hist = HistorialPoses()
+        pose_m = PoseMuneca(cargar_cadena(getattr(cfg_m, "RUTA_XML", None), verbose=False), T_bc, fuente_bc,
+                            quieta_s=float(getattr(cfg_m, "AUTONOMO_CAM_A_QUIETA_S", 0.35)),
+                            quieta_deg_s=float(getattr(cfg_m, "AUTONOMO_CAM_A_QUIETA_DEG_S", 0.5)), historial=hist)
+        if args.canal_qbrazo:
+            lector_q = LectorPoseBrazo(Canal.esperar(args.canal_qbrazo), hist)
+        muneca = EstadoMuneca(pose_m, (detector, pelotas, yolo))
+        try:
+            mtime_m = os.path.getmtime(ruta_m)
+        except OSError:
+            mtime_m = None
+        t_calib_m = time.monotonic()
+        print("📷 [autónomo] Cámara de la muñeca: " + (
+            f"calibrada en la brida ({os.path.basename(ruta_m)})" if fuente_bc == "calibrada" else
+            "SIN CALIBRAR: con la pose del gemelo (se ve, pero la tarea no usa lo que mide; "
+            "calibraciones/calibrar_camara_robot.py --camara muneca)" if fuente_bc == "modelo" else
+            "sin calibración ni gemelo: no mide") + "; mide solo con el brazo quieto")
+        if yolo is not None and getattr(cfg_m, "AUTONOMO_YOLO_QUITAR_ROBOT", True) and lector_q is not None:
+            # los dedos salen en la imagen: lo que cae sobre las piezas de la mano (en su postura real) no es herramienta
+            yolo.robot = lambda P, margen: (None if lector_q.caps_recientes() is None
+                                            else sobre_capsulas(P, lector_q.caps_recientes(), margen))
 
     def _info(**kw):
         if canal_info is not None:
@@ -566,7 +665,10 @@ def main():
                 if canal_prof_a is not None and time.monotonic() - t_prof_a >= periodo_a:
                     t_prof_a = time.monotonic()
                     try:
-                        T_a = calib_a.actual()
+                        if muneca is not None:          # en la muñeca: solo quieta, calibrada y con su pose de ahora
+                            T_a = muneca.T if (muneca.medir and muneca.pose.calibrada) else None
+                        else:
+                            T_a = calib_a.actual()
                         if T_a is not None:
                             from skill_shield.autonomo.camara_a import empaquetar_prof, preparar_prof
                             halos_a = (pelotas.pixeles_halo() if pelotas is not None and getattr(
@@ -632,9 +734,30 @@ def main():
                                   f"{n_sin_sync} de {n_sync + n_sin_sync} imágenes (> {tol_sync * 1000:.0f} ms): se "
                                   "detecta con lo último de cada una")
                         t_aviso_sync, n_sync, n_sin_sync = ahora, 0, 0
+                medir = True
+                if muneca is not None:                  # en la muñeca: solo con el brazo quieto (y su pose de entonces)
+                    t_img = None
+                    try:
+                        t_img = _t_seq(c_s if (sincronizar and prof is not None and trio is not None) else pc)[0]
+                    except Exception:
+                        t_img = None
+                    medir = muneca.actualizar(t_img if t_img is not None else ahora)
+                    if ahora - t_calib_m >= 1.0:        # ¿se ha calibrado (o regenerado el gemelo) mientras tanto?
+                        t_calib_m = ahora
+                        try:
+                            m_ = os.path.getmtime(ruta_m)
+                        except OSError:
+                            m_ = None
+                        if m_ != mtime_m:
+                            mtime_m = m_
+                            T_bc, fuente_bc = cargar_T_brida_cam(ruta_m, getattr(cfg_m, "RUTA_XML", None))
+                            muneca.pose.T_brida_cam, muneca.pose.fuente = T_bc, fuente_bc
+                            muneca.olvidar()
+                            muneca.T = None
+                            print(f"📷 [autónomo] Cámara de la muñeca: calibración {'nueva' if fuente_bc == 'calibrada' else 'quitada'}")
                 if detector is not None:
                     try:
-                        if ahora - t_herr >= 1.0 / 15:          # detección a ~15 Hz
+                        if medir and ahora - t_herr >= 1.0 / 15:          # detección a ~15 Hz
                             t_herr = ahora
                             t_d = time.perf_counter()
                             detector.paso(img_det, K, dist, prof_mm=prof_det)
@@ -643,7 +766,7 @@ def main():
                                     cfg_, "AUTONOMO_PELOTAS_QUITAR_DISTORSION", True) else None)
                             ms_det = _media(ms_det, 1000.0 * (time.perf_counter() - t_d))
                         if yolo is not None:                    # no espera: va en su hilo (AUTONOMO_YOLO_HZ)
-                            if yolo.quiere():
+                            if medir and yolo.quiere():
                                 # la HD solo se convierte cuando YOLO la va a usar
                                 ph = hd_det if yolo_hd else None
                                 yolo.dar(ph.getCvFrame() if ph is not None else img_det, K, dist, prof_det,
@@ -663,10 +786,18 @@ def main():
                             lista_cn = [{k: v for k, v in h.items() if k not in ("puntos", "puntos_mango")}
                                         for h in lista] if caja_negra is not None else None
                             T_mc = detector.T_mundo_cam          # con la autocorrección: para afinar
+                            extra_m = {}
+                            if muneca is not None:              # en la muñeca: la pose de la parada y si está calibrada
+                                extra_m = dict(montaje="muneca", quieta=bool(muneca.medir),
+                                               q_brazo=None if muneca.q is None else
+                                               [round(float(v), 6) for v in muneca.q],
+                                               pose_fuente=muneca.pose.fuente, motivo=muneca.motivo)
                             canal_herr.escribir(json.dumps(dict(lista=lista, objetivo=objetivo,
-                                                                calibrada=T_mc is not None,
+                                                                calibrada=T_mc is not None and (
+                                                                    muneca is None or muneca.pose.calibrada),
                                                                 T_mundo_cam=None if T_mc is None else
-                                                                np.round(np.asarray(T_mc, float), 6).tolist())).encode())
+                                                                np.round(np.asarray(T_mc, float), 6).tolist(),
+                                                                **extra_m)).encode())
                             if constructor is not None:          # la herramienta a coger no es obstáculo
                                 caja = None
                                 if objetivo is not None:
@@ -689,6 +820,10 @@ def main():
                 cv2.drawMarker(img, (w // 2, h // 2), (0, 255, 255), cv2.MARKER_CROSS, 18, 1)
                 cv2.putText(img, f"{fps:4.1f} fps   centro: " + (f"{z:.0f} mm" if z else "sin profundidad"),
                             (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
+                if muneca is not None:
+                    cv2.putText(img, "QUIETA: mide" if muneca.medir else f"no mide: {muneca.motivo}",
+                                (8, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+                                (0, 220, 0) if muneca.medir else (0, 165, 255), 1, cv2.LINE_AA)
                 if caja_negra is not None:
                     try:
                         caja_negra.apuntar(ahora, img, prof_det, lista_cn)
@@ -730,7 +865,9 @@ def main():
                                    yolo_ms=None if yolo is None or yolo.ms is None else round(yolo.ms),
                                    jpeg_ms=None if ms_jpg is None else round(ms_jpg, 1))
                     _info(ok=True, mxid=mxid, usb=getattr(usb, "name", str(usb)), fps=round(fps, 1),
-                          ancho=w, alto=h, K=K.tolist(),
+                          ancho=w, alto=h, K=K.tolist(), montaje=args.montaje,
+                          quieta=None if muneca is None else bool(muneca.medir),
+                          calibrada_muneca=None if muneca is None else bool(muneca.pose.calibrada),
                           web_ancho=int(web_wh[0]) if canal_img is not None else None,
                           web_alto=int(web_wh[1]) if canal_img is not None else None, dist=np.asarray(dist).ravel().tolist(),
                           prof_centro_mm=z, t=time.monotonic(), mapa=est_mapa, tiempos=tiempos)
@@ -742,7 +879,8 @@ def main():
                               + (f" · {yolo.n_robot} detecciones descartadas por caer sobre el robot"
                                  if yolo is not None and yolo.n_robot else ""))
                 if args.ventana:
-                    cv2.imshow("Autonomo - " + ("camara A (mesa)" if args.rol == "a" else "camara de cabeza"), img)
+                    cv2.imshow("Autonomo - " + (("camara de la muneca" if args.muneca else "camara A (mesa)")
+                                                if args.rol == "a" else "camara de cabeza"), img)
                     if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                         break
         if hilo_mapa is not None:
@@ -751,6 +889,8 @@ def main():
             yolo.parar()
         if pub_web is not None:
             pub_web.parar()
+        if lector_q is not None:
+            lector_q.parar()
     return 0
 
 

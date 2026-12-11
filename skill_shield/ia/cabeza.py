@@ -1,8 +1,9 @@
 """
 Cámara de CABEZA dentro de la teleoperación — modo GRABACION del menú.
 
-La teleoperación de siempre (cámaras A y C cruzadas + guante) MÁS lo que ve el modo autónomo con
-la cámara de cabeza (AUTONOMO_CAM_MXID, la antigua B), para grabar demos con el mundo:
+La teleoperación de siempre (cámaras cruzadas + guante) MÁS lo que ve el modo autónomo con la cámara de cabeza
+(AUTONOMO_CAM_MXID, la B), para grabar demos con el mundo. Desde el 10-dic la teleoperación usa la B y la C (la A
+va en la muñeca del robot), así que con cámaras la de cabeza está ocupada y esto no se lanza (Skill_Shield_Nivel_6.py):
   · se lanza el MISMO proceso de cámara que en el autónomo (skill_shield.autonomo.camara) con las
     herramientas (ArUco), las pelotas y el mapa de obstáculos, y se habla con él por memoria
     compartida (canal.py);

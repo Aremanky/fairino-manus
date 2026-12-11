@@ -64,13 +64,18 @@ def catalogo(cfg):
 
 
 def ids_del_tablero(g, diccionario):
-    """Ids de los marcadores del tablero ChArUco de calibración si usa el MISMO diccionario que
-    las herramientas (un ChArUco de nx × ny cuadros lleva nx·ny // 2 marcadores: ids 0, 1, …)."""
-    t = g.get("CALIB_ROBOT_TABLERO") or {}
-    if t.get("diccionario") != diccionario:
-        return set()
-    nx, ny = t.get("cuadros", (0, 0))
-    return set(range(int(nx) * int(ny) // 2))
+    """Ids de los marcadores de los tableros ChArUco de calibración que usan el MISMO diccionario que las
+    herramientas (un ChArUco de nx × ny cuadros lleva nx·ny // 2 marcadores: ids primer_id, primer_id + 1, …): el de
+    la cabeza (CALIB_ROBOT_TABLERO, en la mano) y el de la cámara de la muñeca (CALIB_MUNECA_TABLERO, en la mesa)."""
+    out = set()
+    for clave in ("CALIB_ROBOT_TABLERO", "CALIB_MUNECA_TABLERO"):
+        t = g.get(clave) or {}
+        if t.get("diccionario") != diccionario:
+            continue
+        nx, ny = t.get("cuadros", (0, 0))
+        p0 = int(t.get("primer_id", 0) or 0)
+        out |= set(range(p0, p0 + int(nx) * int(ny) // 2))
+    return out
 
 
 def crear_detector(diccionario=DICCIONARIO):
@@ -228,8 +233,10 @@ class DetectorHerramientas(ConCorreccion):
         self.T_mundo_cam, self._mtime, self._t_calib = None, None, 0.0
         self.ultimas = []                                # detecciones de la última imagen (para dibujar)
 
+    calib_externa = False            # True: T_mundo_cam la pone quien lo usa (la cámara de la muñeca, en cada parada)
+
     def _recargar(self, ahora):
-        if ahora - self._t_calib < 1.0:
+        if self.calib_externa or ahora - self._t_calib < 1.0:
             return
         self._t_calib = ahora
         try:
@@ -243,6 +250,12 @@ class DetectorHerramientas(ConCorreccion):
             else:
                 from skill_shield.autonomo.calibracion import cargar
                 self.T_mundo_cam = cargar(self.ruta_calib)["T_mundo_cam"]
+
+    def olvidar(self):
+        """Olvida todo lo visto (la cámara de la muñeca se ha movido: lo seguido en su marco ya no vale)."""
+        self.seg.clear()
+        self.desconocidos.clear()
+        self.ultimas = []
 
     def paso(self, img_bgr, K, dist, ahora=None, prof_mm=None):
         """prof_mm: profundidad alineada con la imagen (mm). Si se da, corrige la distancia."""

@@ -1,5 +1,8 @@
 """
-Cámara A del modo autónomo: una OAK-D FIJA mirando la mesa de cerca.
+Cámara A del modo autónomo. Desde el 10-dic va en la MUÑECA (brida intermedia, AUTONOMO_CAM_A_MONTAJE = "muneca"):
+su pose en el mundo sale de la pose real del brazo en cada parada (camara_muneca.py) y la tarea se acerca a mirar
+con ella, de cerca, lo que va a coger (planificador_base.plan_mirar_muneca); lo de abajo vale igual con esa pose.
+Con "mesa", como antes: una OAK-D FIJA mirando la mesa de cerca.
 
 La cámara de cabeza ve todo el espacio, pero la pelota le queda a ~0,9 m y el error del estéreo (que va a lo largo
 del rayo, y crece con el cuadrado de la distancia) se come los últimos cm del agarre. Además, al pararse encima de
@@ -261,4 +264,6 @@ def leer_canal(canal, max_edad_s=2.0, ahora=None):
     except ValueError:
         return [], None
     T = d.get("T_mundo_cam")
+    if d.get("calibrada") is False:          # (la de la muñeca sin calibrar: con la pose del gemelo, solo para verla)
+        T = None
     return d.get("lista", []), (None if T is None else np.asarray(T, float))

@@ -55,7 +55,9 @@ def test_cubren_todas_las_mallas(muestras):
     rng = np.random.default_rng(11)
     for _ in range(6):                                   # posturas de la mano que no se usaron al ajustar
         P = muestras.mano({n: float(rng.uniform(*r)) for n, r in rangos.items()})
-        fuera = np.min([CM.fuera(P, a, b, r) for a, b, r in por_cuerpo["mano"]], axis=0)
+        # (con lo de la muñeca —brida intermedia y cámara, 10-dic— en sus propias cápsulas)
+        fuera = np.min([CM.fuera(P, a, b, r) for a, b, r in por_cuerpo["mano"] + por_cuerpo.get("mano_muneca", [])],
+                       axis=0)
         assert fuera.max() <= 0.012, f"mano: {fuera.max() * 1000:.1f} mm fuera"   # < MARGEN_MALLAS
 
 

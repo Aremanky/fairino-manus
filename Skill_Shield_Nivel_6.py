@@ -80,7 +80,7 @@ from concurrent.futures import ThreadPoolExecutor
 import config as _config
 from config import (
     ALTO_CAM, ANCHO_CAM, ANG_BRAZO_HOLD_S, ARM_JOINTS, ARM_Z_MINIMA, ARRIBA_REF, BRAZO_FUENTE_3D, BRAZO_HUMANO,
-    CALIB_HUESOS_FRAMES, CAM_A_IR_MA, CAM_C_MXID, CAM_FOV_COMPLETO, CODO_FLEX_MAX, DEBUG_ANGULOS_BRAZO,
+    CALIB_HUESOS_FRAMES, CAM_A_IR_MA, CAM_FOV_COMPLETO, CODO_FLEX_MAX, DEBUG_ANGULOS_BRAZO,
     DEBUG_ANGULOS_CADA_S, DEBUG_PINZA, DEBUG_PINZA_CADA_S, ESCALA_VENTANA, FILTRO_ONE_EURO, FINO_ESCALA,
     FINO_ESCALA_GIRO, FINO_SALIDA_VEL, FISICA_EN_HILO, FISICA_HZ, FISICA_RETRASO_MAX, FUSION_DIR_MAX_DEG, F_PX,
     HAND_GRAVCOMP, HIBRIDO_CODO_DUDOSO, HIBRIDO_CODO_SOLO_FIABLE, HIBRIDO_IK_ITER, HIBRIDO_IK_PASO, HIBRIDO_MODO,
@@ -108,6 +108,37 @@ def _cfg():
     return d
 
 
+def _camaras_teleop(cfg=None):
+    """(principal, secundaria, la de la muñeca) de la teleoperación (10-dic): la B y la C, nunca la A, que va en la
+    muñeca del robot. secundaria None = la primera OAK-D libre que no sea ni la principal ni la A."""
+    cfg = _cfg() if cfg is None else cfg
+    principal = cfg.get("TELEOP_CAM_PRINCIPAL_MXID", cfg.get("CAM_B_MXID"))
+    secundaria = cfg.get("TELEOP_CAM_SECUNDARIA_MXID", cfg.get("CAM_C_MXID"))
+    muneca = cfg.get("AUTONOMO_CAM_A_MXID") or cfg.get("CAM_A_MXID")
+    if muneca and muneca in (principal, secundaria):
+        print("⚠️  La cámara de la MUÑECA (A) está puesta como cámara de la teleoperación (TELEOP_CAM_*_MXID): no la "
+              "abro; la teleoperación usa la B y la C.")
+        principal = None if principal == muneca else principal
+        secundaria = None if secundaria == muneca else secundaria
+    return principal, secundaria, muneca
+
+
+def _hay_secundaria(principal, secundaria, muneca):
+    """¿Hay segunda cámara para la teleoperación? La configurada o, sin ella, alguna OAK-D libre que no sea ni la
+    principal ni la de la muñeca (si no, se teleopera con la principal sola)."""
+    if secundaria:
+        return True
+    try:
+        from skill_shield.vision.multicamara import listar_camaras
+        libres = [m for m in listar_camaras() if m not in (principal, muneca)]
+    except Exception:
+        libres = []
+    if not libres:
+        print("ℹ️  Teleoperación con UNA cámara (la B): no hay otra OAK-D libre que no sea la de la muñeca (A). Para "
+              "las dos cruzadas, conectad la C (TELEOP_CAM_SECUNDARIA_MXID / CAM_C_MXID).")
+    return bool(libres)
+
+
 from skill_shield.hardware.orca_hardware import OrcaHardwareWrapper
 
 # ── Módulos del proyecto (paquete skill_shield) ──────────────────────────────
@@ -117,7 +148,6 @@ from skill_shield.vision.detectores import (
 # — Dos cámaras OAK-D (MULTICAMARA_ACTIVA en config.py) —
 from skill_shield.vision.multicamara import (
     abrir_dispositivo, activar_ir, CamaraSecundaria, cargar_extrinsecas, comprobar_usb,
-    CAM_A_MXID, CAM_B_MXID,
 )
 from skill_shield.vision.fusion_brazo import FusorBrazo, calcular_angulos_brazo_multicamara
 from skill_shield.ia.act import (
@@ -453,7 +483,14 @@ def main():
     # (modo GRABACION): la cámara de cabeza del autónomo (herramientas, pelotas, mapa)
     cabeza_grab, mundo_grab = None, None
     agarre_grab = None      # agarre asistido (planificador → postura de agarre → relativo + pedal)
-    if modo_grabacion:
+    # la cámara de cabeza (AUTONOMO_CAM_MXID, la B) está libre solo si la teleoperación no la usa: desde el 10-dic
+    # la teleoperación usa la B y la C (la A va en la muñeca del robot), así que con cámaras está ocupada
+    _cab_mxid = _cfg().get("AUTONOMO_CAM_MXID")
+    _cab_ocupada = (not sin_camaras) and (_cab_mxid is None or _cab_mxid in _camaras_teleop()[:2])
+    if modo_grabacion and _cab_ocupada:
+        print("ℹ️  GRABACIÓN: la cámara de cabeza (B) la usa la teleoperación (B y C; la A va en la muñeca del "
+              "robot): se graba sin sus objetos ni su mapa.")
+    elif modo_grabacion:
         try:
             from skill_shield.ia.cabeza import CamaraCabeza
             cabeza_grab = CamaraCabeza.lanzar(_cfg(), os.path.dirname(os.path.abspath(__file__)),
@@ -473,9 +510,9 @@ def main():
                 # (guante se crea más abajo: hasta entonces, sin táctiles)
                 tactil=lambda: (guante.tactil.fuerzas()
                                 if guante is not None and getattr(guante, "tactil", None) is not None else None),
-                # cámara de cabeza solo en la teleoperación con cámaras y si no la usa (cámara A
-                # sola); en el gemelo con sliders no se abre ninguna cámara
-                objetos_sim=_obj_sim_ia, camara_libre=not sin_camaras and not MULTICAMARA_ACTIVA,
+                # cámara de cabeza solo en la teleoperación con cámaras y si no la usa (con la B y la C,
+                # la usa); en el gemelo con sliders no se abre ninguna cámara
+                objetos_sim=_obj_sim_ia, camara_libre=not sin_camaras and not _cab_ocupada,
                 hardware=mano_fisica and not modo_sliders,
                 objetos_camara=cabeza_grab.fuente_objetos if cabeza_grab is not None else None)
             grabador.fuentes = fuentes_ia
@@ -919,19 +956,16 @@ def main():
             else:
                 print("⚡ Conectando OAK-D (puede tardar ~2 s)...")
 
-            # (GRABACION): las cámaras cruzadas de la teleoperación son la A y la C; la B es la
-            # de cabeza (la abre otro proceso, skill_shield/ia/cabeza.py) y no se toca aquí
-            _mxid_sec = CAM_C_MXID if modo_grabacion else None
-            _abrir_sec = MULTICAMARA_ACTIVA and (not modo_grabacion or bool(CAM_C_MXID))
-            _ruta_ext_cam = _cfg().get("GRABACION_EXTRINSECAS_ARCHIVO") if modo_grabacion else None
-            if modo_grabacion and MULTICAMARA_ACTIVA and not CAM_C_MXID and not sin_camaras:
-                print("ℹ️  GRABACIÓN: sin CAM_C_MXID en config.py → teleoperación con la cámara A sola "
-                      "(la B es la de cabeza).")
+            # 10-dic: la A va en la MUÑECA del robot (brida intermedia): la teleoperación (también en GRABACION)
+            # usa la B y la C (TELEOP_CAM_PRINCIPAL_MXID y TELEOP_CAM_SECUNDARIA_MXID) y NUNCA abre la A. Sin C
+            # configurada, la segunda es la primera OAK-D libre que no sea la A; si no hay, la B sola.
+            # («A» y «B» en el resto de este bloque son la principal y la secundaria de la teleoperación.)
+            _cam_tel_p, _cam_tel_s, _cam_muneca = _camaras_teleop()
+            _abrir_sec = MULTICAMARA_ACTIVA and not sin_camaras and _hay_secundaria(_cam_tel_p, _cam_tel_s, _cam_muneca)
+            _ruta_ext_cam = None                       # B↔C: calibraciones/datos/camaras_extrinsecas.json
             with (nullcontext() if sin_camaras else
-                  abrir_dispositivo(pipeline, CAM_A_MXID,
-                                    excluir=(CAM_B_MXID, CAM_C_MXID if modo_grabacion else None))) as device, \
-                    (CamaraSecundaria(mxid=_mxid_sec,
-                                      excluir=(device.getMxId(), CAM_B_MXID if modo_grabacion else None))
+                  abrir_dispositivo(pipeline, _cam_tel_p, excluir=(_cam_muneca, _cam_tel_s))) as device, \
+                    (CamaraSecundaria(mxid=_cam_tel_s, excluir=(device.getMxId(), _cam_muneca), por_defecto=None)
                      if _abrir_sec and device is not None else nullcontext()) as cam_b:
                 # (estas no dependen de la cámara)
                 buf_hd  = deque(maxlen=6)

@@ -3,8 +3,8 @@ Límite del J4 para el modo «Gemelo con sliders».
 
 Si la muñeca se dobla mucho, la OrcaHand vuelve hacia atrás y se acerca al giro del J4 del FR5, y eso
 rompe una pieza de la mano. Aquí se comprueba SOLO eso: el hueco entre la mano (sus mallas reales del
-gemelo, skill_shield/autonomo/choque_mano.py) y el giro del J4 (wrist1_Link). Nada de soporte, mesa
-ni pedal: en este modo no hace falta.
+gemelo, skill_shield/autonomo/choque_mano.py, con la brida intermedia y la cámara de la muñeca desde el
+10-dic) y el giro del J4 (wrist1_Link). Nada de soporte, mesa ni pedal: en este modo no hace falta.
 
 Ese hueco solo depende de J5 y J6 (el giro del J4 va justo antes de ellos), así que se calcula una
 tabla J5 × J6 una vez al arrancar (unos segundos, en un hilo) y luego cada comprobación es inmediata.
@@ -22,7 +22,9 @@ import numpy as np
 
 
 class LimiteJ4:
-    def __init__(self, cadena, ruta_xml, holgura=0.05, paso_j5_deg=2.0, paso_j6_deg=30.0):
+    def __init__(self, cadena, ruta_xml, holgura=0.05, paso_j5_deg=2.0, paso_j6_deg=10.0):
+        # J6 cada 10° (antes 30°): con la cámara de la muñeca en su lengüeta, a 11 cm del eje, lo que va en la brida
+        # ya no es casi simétrico alrededor de J6 y su hueco cambia unos milímetros cada 10°
         self.cadena = cadena
         self.ruta_xml = ruta_xml
         self.holgura = float(holgura)

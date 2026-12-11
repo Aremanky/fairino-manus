@@ -458,8 +458,8 @@ def crear_fuentes_teleop(cfg, raiz, nombres_brazo, nombres_mano, fr5=None, mano_
             except Exception as e:
                 print(f"⚠️  IA: no se pudo lanzar la cámara de cabeza para ver los objetos ({e}).")
         else:
-            print("ℹ️  IA: la cámara de cabeza la usa la teleoperación (MULTICAMARA_ACTIVA = True): se "
-                  "grabará SIN objetos. Para grabar agarres con objetos: MULTICAMARA_ACTIVA = False.")
+            print("ℹ️  IA: la cámara de cabeza (B) la usa la teleoperación (con la C; la A va en la muñeca del "
+                  "robot): se grabará SIN objetos.")
     objetos = ObjetosCombinados([cam, objetos_sim]) if (cam is not None or objetos_sim is not None) else None
     return FuentesGrabacion(nombres_brazo, nombres_mano, cadena=cadena, brazo_real=brazo_real,
                             mano_real=lector, tactil=tactil, objetos=objetos,

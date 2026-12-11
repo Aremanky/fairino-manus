@@ -299,11 +299,16 @@ class PlanificadorBase:
         self._arbol, self._res = None, 0.02
         # la mano contra el mapa: con los puntos de sus mallas (marco de wrist3), no con su cápsula
         P = getattr(self.choque, "mano", None)
-        self._mano_pts0 = None if P is None else np.asarray(P, float)[::max(1, len(P) // 400)]
+        self._ruta_xml = g.get("RUTA_XML")
+        if P is None:
+            self._mano_pts0 = None
+        else:                                     # (los últimos n_mano_muneca, la brida y la cámara de la muñeca)
+            P = np.asarray(P, float)
+            n_c = int(getattr(self.choque, "n_mano_muneca", 0) or 0)
+            self._mano_pts0 = self._reducir_mano(P[:len(P) - n_c], P[len(P) - n_c:])
         self._mano_pts = self._mano_pts0          # la que se usa ahora (cambia con la postura de la fase)
         self._carga = None                         # puntos de lo que lleva la mano (marco de wrist3)
         self._que_carga = "la pelota que lleva"    # cómo se llama en los motivos (o «la herramienta que lleva»)
-        self._ruta_xml = g.get("RUTA_XML")
         self._posturas = {k: _postura_cfg(g, c, d) for k, c, d in (
             ("pelota_abierta", "AUTONOMO_TAREA_MANO_PELOTA_ABIERTA", MANO_PELOTA_ABIERTA),
             ("pelota_cerrada", "AUTONOMO_TAREA_MANO_PELOTA_CERRADA", MANO_PELOTA_CERRADA))}
@@ -929,10 +934,23 @@ class PlanificadorBase:
         if clave is None or self._ruta_xml is None or self._mano_pts0 is None:
             return self._mano_pts0
         if clave not in self._nubes:
-            from skill_shield.autonomo.choque_mano import nube_mano
-            P = nube_mano(self._ruta_xml, tuple(sorted(self._posturas[clave].items())))
-            self._nubes[clave] = P[::max(1, len(P) // 400)]
+            from skill_shield.autonomo.choque_mano import PIEZAS_MUNECA, nube_mano
+            post = tuple(sorted(self._posturas[clave].items()))
+            self._nubes[clave] = self._reducir_mano(
+                nube_mano(self._ruta_xml, post, solo=lambda n: n not in PIEZAS_MUNECA),
+                nube_mano(self._ruta_xml, post, solo=lambda n: n in PIEZAS_MUNECA))
         return self._nubes[clave]
+
+    @staticmethod
+    def _reducir_mano(H, C=None, n=400):
+        """~n puntos de la mano H, cogidos como siempre (uno de cada len/n), y los de la brida intermedia, el soporte y
+        la cámara de la muñeca (C) detrás, con el MISMO paso: la mano lleva los mismos puntos que antes de la cámara
+        (10-dic) y la cámara, los suyos con la misma densidad."""
+        H = np.asarray(H, float)
+        paso = max(1, len(H) // n)
+        if C is None or not len(C):
+            return H[::paso]
+        return np.vstack([H[::paso], np.asarray(C, float)[::paso]])
 
     def _dedos_postura(self, clave):
         """Máscara de los puntos de _nube_postura(clave) que son de los DEDOS (falanges y yemas)."""
@@ -944,6 +962,28 @@ class PlanificadorBase:
                           solo=es_dedo) if self._ruta_xml else np.zeros((0, 3))
             self._nubes_dedos[clave] = (cKDTree(D).query(P)[0] < 0.004) if len(D) and len(P) else np.zeros(len(P), bool)
         return self._nubes_dedos[clave]
+
+    def _mascara_camara(self, P):
+        """Máscara de los puntos P (marco de wrist3, los de la mano) que son de la brida intermedia, el soporte o la
+        cámara de la muñeca (no se mueven con los dedos); None si el gemelo no los tiene."""
+        if not hasattr(self, "_cam_arbol"):
+            self._cam_arbol, self._cam_mascaras = None, {}
+            if self._ruta_xml:
+                try:
+                    from scipy.spatial import cKDTree
+                    from skill_shield.autonomo.choque_mano import PIEZAS_MUNECA, nube_mano
+                    C = nube_mano(self._ruta_xml, (), 0.004, 0, solo=lambda n: n in PIEZAS_MUNECA)
+                    self._cam_arbol = cKDTree(C) if len(C) else None
+                except Exception:
+                    self._cam_arbol = None
+        if self._cam_arbol is None or not len(P):
+            return None
+        e = self._cam_mascaras.get(id(P))
+        if e is None or e[0] is not P:                   # (se guarda el array: su id no se reutiliza)
+            e = (P, self._cam_arbol.query(P, distance_upper_bound=0.005)[0] < 0.005)
+            if len(self._cam_mascaras) < 64:
+                self._cam_mascaras[id(P)] = e
+        return e[1]
 
     def con_mano(self, clave=None, carga=None, choque=False, holgura_mesa=None, holgura_dedos=None):
         """Contexto: comprobar las posturas con la mano en la postura «clave» y llevando «carga»
@@ -1008,7 +1048,8 @@ class PlanificadorBase:
             k = int(np.argmax(fuera))
             return f"J{k + 1} se sale de su recorrido ({math.degrees(q[k]):.0f}°)"
         if self._zonas and self._en_zona(q):
-            return "J5/J6 en una zona prohibida (FR5_ZONAS_PROHIBIDAS_DEG: la mano daría con el giro del J4)"
+            return ("J5/J6 en una zona prohibida (FR5_ZONAS_PROHIBIDAS_DEG: la mano o la cámara de la muñeca darían "
+                    "con el giro del J4)")
         marcos = self.c.fk_marcos(q)
         for a, b, pen in self.modelo.colisiones(q, marcos):
             if "mano" in (a, b):               # la mano la mira choque_mano, con sus mallas
@@ -1041,6 +1082,13 @@ class PlanificadorBase:
                     z0 = np.zeros(len(P_))
                     bajo = (self._mascara_suelo(P_ + np.c_[z0, z0, t_m], solo_discos=True).any()
                             or self._bajo_suelo(P_ + np.c_[z0, z0, t_p]))
+                    if bajo:
+                        # ¿es la cámara de la muñeca (en su lengüeta, a ~11 cm del eje de la brida)? Que se sepa
+                        cam = self._mascara_camara(pts)
+                        if cam is not None and cam.any() and not (
+                                self._mascara_suelo((P_ + np.c_[z0, z0, t_m])[~cam], solo_discos=True).any()
+                                or self._bajo_suelo((P_ + np.c_[z0, z0, t_p])[~cam])):
+                            que = "la cámara de la muñeca"
                 else:
                     bajo = self._bajo_suelo(P_ + np.array([0.0, 0.0, tol]))
                 if bajo:
@@ -2097,6 +2145,72 @@ class PlanificadorBase:
         plan.replanificar = True
         return plan
 
+    def plan_mirar_muneca(self, q0, c, T_brida_cam, dist=0.32, radio=0.04, dur=1.5,
+                          elevaciones_deg=(60.0, 45.0, 75.0, 35.0), n_azimut=10, n_giro=8, tapada_max=0.2):
+        """La cámara de la MUÑECA (en la brida intermedia; T_brida_cam: su pose en el marco de wrist3) mirando de
+        cerca el objetivo (centro c, radio) antes de cogerlo: un plan para llevarla a 'dist' m de él, mirándolo desde
+        arriba e inclinada (de elevaciones_deg, por orden de preferencia) y desde el lado del robot, y quedarse
+        quieta 'dur' s (mide solo con el brazo quieto). Al acabar, la tarea vuelve a planificar con lo que ha medido
+        la A (plan.replanificar). Se elige la postura que menos mueve el brazo desde q0 en la que la propia mano no le
+        tapa el objetivo a la cámara, sin choques y con un camino libre hasta ella.
+        None si no hay ninguna (se planifica con la medida de la cabeza)."""
+        q0 = self._empezar(q0)
+        c = np.asarray(c, float)
+        Tbc = np.asarray(T_brida_cam, float)
+        m0 = self.c.fk_marcos(q0)
+        T_mm_cam = np.linalg.inv(np.linalg.inv(m0[5]) @ m0[6]) @ Tbc      # cámara en el marco de mano_mount
+        T_cam_mm = np.linalg.inv(T_mm_cam)
+        h = c - np.asarray(m0[0][:3, 3], float)                            # del hombro al objetivo
+        az0 = math.atan2(-h[1], -h[0])                                     # desde el objetivo, hacia el robot
+        poses, meta = [], []
+        for k_e, elev in enumerate(elevaciones_deg):
+            e = math.radians(float(elev))
+            for k_a in range(int(n_azimut)):
+                az = az0 + math.radians(-80.0 + 160.0 * k_a / max(int(n_azimut) - 1, 1))
+                u = np.array([math.cos(e) * math.cos(az), math.cos(e) * math.sin(az), math.sin(e)])
+                zc = -u                                                     # eje óptico, hacia el objetivo
+                x0 = _unit(np.cross(zc, [0.0, 0.0, 1.0]))
+                y0 = np.cross(zc, x0)
+                for k_g in range(int(n_giro)):
+                    g = 2.0 * math.pi * k_g / int(n_giro)
+                    xc = math.cos(g) * x0 + math.sin(g) * y0
+                    T_w_cam = np.eye(4)
+                    T_w_cam[:3, :3] = np.column_stack([xc, np.cross(zc, xc), zc])
+                    T_w_cam[:3, 3] = c + float(dist) * u
+                    poses.append(T_w_cam @ T_cam_mm)
+                    meta.append((k_e, T_w_cam))
+        sols = self.ik_lote(poses, q0, n=1)
+        cands = []
+        for (k_e, T_w_cam), ss in zip(meta, sols):
+            for q in ss:
+                coste = float(np.max(np.abs(np.asarray(q) - q0))) + 0.15 * k_e
+                cands.append((coste, np.asarray(q, float), T_w_cam))
+        if not cands:
+            print(f"📷 Tarea: no encuentro desde dónde mirarlo con la cámara de la muñeca (a {dist * 100:.0f} cm, "
+                  "sin choques): planifico con la medida de la cámara de cabeza.")
+            return None
+        cands.sort(key=lambda x: x[0])
+        for _, q, T_w_cam in cands[:12]:
+            try:
+                f = self.fraccion_tapada(q, c, radio, T_cam=T_w_cam)
+            except Exception:
+                f = None
+            if f is not None and f > tapada_max:
+                continue                                                    # los dedos le tapan el objetivo
+            try:
+                qs = self.conectar(q0, q, None, "ir a mirar con la cámara de la muñeca")
+            except ErrorPlan:
+                continue
+            plan = Plan(q0, [Fase("Ir a mirar con la cámara de la muñeca", qs),
+                             Fase("Mirar con la cámara de la muñeca", dur=float(dur))],
+                        nombre="mirar con la cámara de la muñeca")
+            plan.replanificar = True
+            plan.mirar_muneca = dict(c=c.tolist(), T_mundo_cam=T_w_cam.tolist())
+            return plan
+        print("📷 Tarea: desde las posturas en las que la cámara de la muñeca lo vería, o los dedos se lo tapan o no "
+              "hay camino libre: planifico con la medida de la cámara de cabeza.")
+        return None
+
     def _aviso_lejos(self, p, accion="acércala"):
         """Si el sitio está lejos (del hombro o de la cámara), lo dice: suele ser la causa."""
         avisos = []
@@ -2188,10 +2302,13 @@ class PlanificadorBase:
         tapado = np.zeros(len(F), bool)
 
         def tapan(A, radio):
-            """¿Qué rayos pasan a menos de radio de algún punto de A (M x 3)?"""
+            """¿Qué rayos pasan a menos de radio de algún punto de A (M x 3)? Lo que está a menos de 3 cm de la
+            cámara no cuenta: es la propia cámara (la de la muñeca va en la mano y su cara de cristal está en el
+            origen de los rayos: si no, se «tapaba» siempre a sí misma)."""
             t = np.clip(np.einsum("mk,nk->nm", A - o, D) / L2[:, None], 0.0, 1.0)    # punto más cercano del rayo
             d = np.linalg.norm(o + t[..., None] * D[:, None, :] - A[None], axis=-1)
-            return (d < np.asarray(radio, float)).any(axis=1)
+            lejos = t * np.sqrt(L2)[:, None] > 0.03
+            return ((d < np.asarray(radio, float)) & lejos).any(axis=1)
         # la mano, con los puntos de sus mallas (bolitas de RADIO_PUNTO_MANO): sus cápsulas ajustadas envuelven
         # TODAS sus posturas y, al pararse encima a afinar, la pelota quedaba DENTRO de la envolvente («tapada» del
         # todo siempre: no se afinaba nunca con la cámara)

@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """
-Calibración cámara de cabeza → robot (paso 4 de la hoja de ruta)
+Calibración cámara de cabeza → robot (paso 4 de la hoja de ruta) y cámara de la MUÑECA → brida
 =========================================================================
-Tablero ChArUco en la brida/mano + cámara de cabeza fija en el soporte («ojo fuera de la mano»).
-Resultado: calibraciones/datos/camara_robot.json con T_mundo_cam (marco del MJCF, el del gemelo y la IK).
+Cámara de CABEZA (por defecto): tablero ChArUco en la brida/mano + cámara fija en el soporte («ojo fuera de la
+mano»). Resultado: calibraciones/datos/camara_robot.json con T_mundo_cam (marco del MJCF, el del gemelo y la IK).
+Cámara de la MUÑECA (--camara muneca, desde el 10-dic: la OAK-D «A» en la brida intermedia): al revés, la cámara va
+en el brazo y el tablero FIJO en la mesa («ojo en la mano»). Resultado: calibraciones/datos/camara_muneca.json con
+T_brida_cam (dónde va la cámara en la brida: con la pose del brazo da dónde está en cada momento). Las mismas
+cuentas (calibracion.poses_robot), los mismos modos (--auto, --repetir, --verificar, --manual…) y las mismas
+barreras de seguridad; su tablero es otro (CALIB_MUNECA_TABLERO: 7x5, marcadores desde el 30, para no confundirlo
+con el de la cabeza ni con las herramientas): python calibraciones/calibrar_camara_robot.py --camara muneca --generar-tablero
 
 La cámara viaja en la MISMA peana que el robot: al mover la peana la calibración NO cambia.
 Las posturas se guardan en ángulos de joint (calib_posturas.json), así que valen siempre.
@@ -30,9 +36,11 @@ Uso (cierra antes el modo autónomo / la teleoperación: la cámara y el robot t
   python calibraciones/calibrar_camara_robot.py --girar-posturas 180  # la mano se ha vuelto a montar girada 180° en la
                                                                     #   brida: adapta UNA VEZ las posturas guardadas
                                                                     #   (J6 ± 180°) y el tablero de camara_robot.json
-  python calibraciones/calibrar_camara_robot.py --camara a --auto   # la CÁMARA A (OAK-D fija de la mesa): igual,
-                                                                    #   con sus archivos (AUTONOMO_CAM_A_CALIB_ARCHIVO,
-                                                                    #   _POSTURAS, _MUESTRAS); vale con cualquier modo
+  python calibraciones/calibrar_camara_robot.py --camara muneca --auto   # la CÁMARA DE LA MUÑECA (A): tablero fijo en
+                                                                    #   la mesa; con sus archivos (AUTONOMO_CAM_A_MUNECA_ARCHIVO,
+                                                                    #   CALIB_MUNECA_POSTURAS/_MUESTRAS); vale con cualquier modo.
+                                                                    #   (--camara a = la A: en la muñeca con AUTONOMO_CAM_A_MONTAJE
+                                                                    #   = "muneca"; fija en la mesa, como antes, con "mesa")
 
 El robot solo se mueve MIENTRAS se mantiene el pedal de hombre muerto (TELEOP_FR5_PEDAL =
 "teclado": tecla P con la ventana delante, o "evdev"); al soltarlo se queda quieto. Velocidad
@@ -95,18 +103,37 @@ def _ruta(nombre_cfg, defecto):
 ARCHIVO = _ruta("CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json")
 POSTURAS = _ruta("CALIB_ROBOT_POSTURAS", "calibraciones/datos/calib_posturas.json")
 MUESTRAS = _ruta("CALIB_ROBOT_MUESTRAS", "calibraciones/datos/calib_muestras.json")
-# qué cámara se calibra: la de cabeza (por defecto) o la cámara A de la mesa (--camara a). Cada una con su
-# archivo, sus posturas y sus muestras; las dos con el mismo tablero
+# qué cámara se calibra: la de cabeza (por defecto), la de la muñeca (--camara muneca) o la A fija en la mesa (--camara
+# a con AUTONOMO_CAM_A_MONTAJE = "mesa"). Cada una con su archivo, sus posturas y sus muestras
 CAMARA = "cabeza"
 CAM_MXID = getattr(cfg, "AUTONOMO_CAM_MXID", None)
 CAM_NOMBRE = "Cámara de cabeza"
+EN_MANO = False                 # la cámara va en el brazo y el tablero fijo (--camara muneca)
 
 
 def elegir_camara(cual):
-    """Cambia archivos y MxId a los de la cámara 'cabeza' o 'a'."""
-    global CAMARA, CAM_MXID, CAM_NOMBRE, ARCHIVO, POSTURAS, MUESTRAS
+    """Cambia archivos, tablero y MxId a los de la cámara 'cabeza', 'muneca' o 'a' (la A: en la muñeca o en la mesa
+    según AUTONOMO_CAM_A_MONTAJE)."""
+    global CAMARA, CAM_MXID, CAM_NOMBRE, ARCHIVO, POSTURAS, MUESTRAS, EN_MANO, TABLERO, DISTANCIA, AMPLITUD
+    if cual == "a" and str(getattr(cfg, "AUTONOMO_CAM_A_MONTAJE", "muneca")) == "muneca":
+        cual = "muneca"
     CAMARA = cual
-    if cual == "a":
+    if cual == "muneca":
+        CAM_MXID = getattr(cfg, "AUTONOMO_CAM_A_MXID", None)
+        CAM_NOMBRE = "Cámara de la muñeca (A)"
+        ARCHIVO = _ruta("AUTONOMO_CAM_A_MUNECA_ARCHIVO", "calibraciones/datos/camara_muneca.json")
+        POSTURAS = _ruta("CALIB_MUNECA_POSTURAS", "calibraciones/datos/calib_posturas_muneca.json")
+        MUESTRAS = _ruta("CALIB_MUNECA_MUESTRAS", "calibraciones/datos/calib_muestras_muneca.json")
+        TABLERO = dict(getattr(cfg, "CALIB_MUNECA_TABLERO", None) or TABLERO)
+        DISTANCIA = tuple(getattr(cfg, "CALIB_MUNECA_DIST_M", (0.22, 0.60)))
+        AMPLITUD = tuple(getattr(cfg, "CALIB_MUNECA_AMPLITUD_DEG", AMPLITUD))
+        EN_MANO = True
+        if not CAM_MXID:
+            sys.exit("✗ Falta AUTONOMO_CAM_A_MXID en config.py (el MxId de la cámara de la muñeca).")
+        print(f"📷 Calibrando la CÁMARA DE LA MUÑECA {CAM_MXID} → {os.path.basename(ARCHIVO)} (tablero FIJO en la "
+              f"mesa: {TABLERO['cuadros'][0]}x{TABLERO['cuadros'][1]}, marcadores desde el "
+              f"{int(TABLERO.get('primer_id', 0) or 0)}; posturas en {os.path.basename(POSTURAS)})")
+    elif cual == "a":
         CAM_MXID = getattr(cfg, "AUTONOMO_CAM_A_MXID", None)
         CAM_NOMBRE = "Cámara A (mesa)"
         ARCHIVO = _ruta("AUTONOMO_CAM_A_CALIB_ARCHIVO", "calibraciones/datos/camara_a_robot.json")
@@ -116,6 +143,12 @@ def elegir_camara(cual):
             sys.exit("✗ Falta AUTONOMO_CAM_A_MXID en config.py (el MxId de la cámara A).")
         print(f"📷 Calibrando la CÁMARA A (mesa) {CAM_MXID} → {os.path.basename(ARCHIVO)} "
               f"(posturas en {os.path.basename(POSTURAS)})")
+
+
+def _poses(cadena, qs):
+    """Las poses del robot para las cuentas de la calibración (calibracion.poses_robot): la de la brida en el mundo
+    o, con la cámara en la muñeca, su inversa."""
+    return C.poses_robot(cadena, [np.asarray(q, float) for q in qs], en_mano=EN_MANO)
 MIN_MUESTRAS = int(getattr(cfg, "CALIB_ROBOT_MIN_MUESTRAS", 15))
 ERROR_MAX = float(getattr(cfg, "CALIB_ROBOT_ERROR_MAX_MM", 5.0))
 VEL_MAX = float(cfg.CALIB_ROBOT_VEL_MAX_DEG_S)
@@ -178,7 +211,8 @@ class FueraDeTrayecto(Exception):
 def generar_tablero():
     from calibrar_extrinseca import crear_tablero
     cuadros, lado = tuple(TABLERO["cuadros"]), float(TABLERO["lado"])
-    board, _ = crear_tablero(cuadros, lado, TABLERO["marcador"], TABLERO["diccionario"])
+    board, _ = crear_tablero(cuadros, lado, TABLERO["marcador"], TABLERO["diccionario"],
+                             int(TABLERO.get("primer_id", 0) or 0))
     px = int(round(lado * 1000 * 300 / 25.4))            # 300 ppp
     margen = int(px * 0.4)
     # OJO: generateImage mete el margen DENTRO del tamaño pedido y encoge el tablero para que quepa.
@@ -186,7 +220,8 @@ def generar_tablero():
     # en vez de 37,5 mm al imprimir a 300 ppp).
     img = board.generateImage((cuadros[0] * px + 2 * margen, cuadros[1] * px + 2 * margen),
                               marginSize=margen)
-    salida = os.path.join(RAIZ, "calibraciones", "tableros", "tablero_calib_robot.png")
+    salida = os.path.join(RAIZ, "calibraciones", "tableros",
+                          "tablero_calib_muneca.png" if EN_MANO else "tablero_calib_robot.png")
     os.makedirs(os.path.dirname(salida), exist_ok=True)
     try:                                   # con los 300 ppp dentro del PNG: al 100 % sale a su tamaño
         from PIL import Image
@@ -198,8 +233,12 @@ def generar_tablero():
           f"diccionario {TABLERO['diccionario']}): dibujo de {cuadros[0] * lado * 1000:.0f} x "
           f"{cuadros[1] * lado * 1000:.0f} mm, hoja de {mm(img.shape[1]):.0f} x {mm(img.shape[0]):.0f} mm con el borde blanco."
           f"\nImprímelo a 300 ppp al 100 % (sin «ajustar a página»), "
-          f"COMPRUEBA con una regla que cada cuadrado mide {lado * 1000:.0f} mm y móntalo plano y rígido "
-          f"en la brida/mano (pieza impresa). Si mide otra cosa, pon el valor real en CALIB_ROBOT_TABLERO.")
+          f"COMPRUEBA con una regla que cada cuadrado mide {lado * 1000:.0f} mm y "
+          + ("pégalo PLANO en algo rígido (cartón pluma, metacrilato) y déjalo FIJO en la mesa, de cara arriba, donde "
+             "la cámara de la muñeca lo vea a 25-50 cm sin que el robot tenga que estirarse. Si mide otra cosa, pon el "
+             "valor real en CALIB_MUNECA_TABLERO." if EN_MANO else
+             "móntalo plano y rígido en la brida/mano (pieza impresa). Si mide otra cosa, pon el valor real en "
+             "CALIB_ROBOT_TABLERO."))
 
 
 def _leer_json(ruta, defecto=None):
@@ -290,9 +329,9 @@ def _escalar_traslacion(T, k):
 def calcular_y_guardar(muestras, cadena, info_cam):
     """Calibra con las muestras (FK recalculada desde q), enseña el resultado y lo guarda."""
     P = C.puntos_tablero(TABLERO["cuadros"], TABLERO["lado"])
-    Tb = [cadena.fk_marcos(np.array(m["q"]))[5] for m in muestras]
+    Tb = _poses(cadena, [m["q"] for m in muestras])
     Tc = [np.array(m["T_cam_tablero"]) for m in muestras]
-    giro, recorrido = C.diversidad(Tb)
+    giro, recorrido = C.diversidad([cadena.fk_marcos(np.array(m["q"]))[5] for m in muestras])
     res, usadas = C.descartar_peores(Tb, Tc, P, umbral_mm=max(8.0, 1.6 * ERROR_MAX))
     print("\n── Resultado ──────────────────────────────────────────")
     for k, i in enumerate(usadas):
@@ -307,8 +346,13 @@ def calcular_y_guardar(muestras, cadena, info_cam):
           f"máx {res['error_max_mm']:.2f} mm · {len(usadas)} muestras")
     print(f"   diversidad: giro máx. entre posturas {giro:.0f}°, recorrido de la brida {recorrido:.0f} mm")
     T = res["T_mundo_cam"]
-    print(f"   cámara en el mundo (MJCF): x={T[0, 3]:+.3f} y={T[1, 3]:+.3f} z={T[2, 3]:+.3f} m, "
-          f"mirando hacia {np.round(T[:3, 2], 2).tolist()}")
+    if EN_MANO:                                          # T_brida_cam (ver calibracion.py)
+        print(f"   cámara en la brida (wrist3): x={T[0, 3] * 1000:+.1f} y={T[1, 3] * 1000:+.1f} z={T[2, 3] * 1000:+.1f} mm "
+              f"({math.hypot(T[0, 3], T[1, 3]) * 1000:.0f} mm del eje), mirando hacia {np.round(T[:3, 2], 2).tolist()}")
+        _comparar_con_gemelo(T)
+    else:
+        print(f"   cámara en el mundo (MJCF): x={T[0, 3]:+.3f} y={T[1, 3]:+.3f} z={T[2, 3]:+.3f} m, "
+              f"mirando hacia {np.round(T[:3, 2], 2).tolist()}")
     if giro < 30:
         print("⚠️  Poco giro entre posturas (< 30°): la calibración puede estar mal aunque el error "
               "parezca bajo. Añade posturas girando la muñeca.")
@@ -322,16 +366,48 @@ def calcular_y_guardar(muestras, cadena, info_cam):
               f"(config.py: {lado_mm:.1f} mm)")
         if abs(escala - 1.0) > 0.015:
             ok = False
-            print(f"⚠️  El cuadro no mide lo que dice CALIB_ROBOT_TABLERO ({(escala - 1) * 100:+.1f} %): corrige "
+            print(f"⚠️  El cuadro no mide lo que dice {'CALIB_MUNECA_TABLERO' if EN_MANO else 'CALIB_ROBOT_TABLERO'} "
+                  f"({(escala - 1) * 100:+.1f} %): corrige "
                   f"lado y marcador en config.py y lanza --repetir (las poses de la cámara se miden con el tamaño del tablero).")
     except (ValueError, np.linalg.LinAlgError):
         pass
-    C.guardar(ARCHIVO, res, mxid=info_cam["mxid"], K=info_cam["K"], dist=info_cam["dist"],
-              ancho=info_cam["ancho"], alto=info_cam["alto"], tablero=TABLERO,
-              n_muestras=len(muestras), usadas=usadas)
+    if EN_MANO:
+        C.guardar_muneca(ARCHIVO, res, mxid=info_cam["mxid"], K=info_cam["K"], dist=info_cam["dist"],
+                         ancho=info_cam["ancho"], alto=info_cam["alto"], tablero=TABLERO,
+                         n_muestras=len(muestras), usadas=usadas)
+    else:
+        C.guardar(ARCHIVO, res, mxid=info_cam["mxid"], K=info_cam["K"], dist=info_cam["dist"],
+                  ancho=info_cam["ancho"], alto=info_cam["alto"], tablero=TABLERO,
+                  n_muestras=len(muestras), usadas=usadas)
     print(("✅" if ok else "⚠️ ") + f" Guardado {ARCHIVO}" +
           ("" if ok else f" — NO cumple el criterio (≤ {ERROR_MAX:.0f} mm y giro ≥ 30°): repite"))
+    if ok and EN_MANO:
+        print("👉 Ahora, con la cámara ya medida:\n"
+              "     python fairino_description/mjcf/crear_brida_camara.py --desde-calibracion   (el gemelo, donde está)\n"
+              "     python calibraciones/comprobar_zonas_j5j6.py                                (zonas prohibidas J5-J6)")
     return res, ok
+
+
+def _comparar_con_gemelo(T_brida_cam):
+    """Dónde dice la calibración que va la cámara de la muñeca frente a donde la tiene el gemelo (site
+    «camara_muneca»): si se va más de 1-2 cm o no apunta igual, el gemelo (crear_brida_camara.py --desde-calibracion)
+    o el montaje no son los que se creía."""
+    try:
+        from skill_shield.autonomo.camara_muneca import T_brida_cam_modelo, angulo_desde_eje
+        Tm = T_brida_cam_modelo(getattr(cfg, "RUTA_XML", None))
+    except Exception:
+        Tm = None
+    if Tm is None:
+        return
+    d = float(np.linalg.norm(T_brida_cam[:3, 3] - Tm[:3, 3])) * 1000
+    ang = float(np.degrees(np.arccos(np.clip(T_brida_cam[:3, 2] @ Tm[:3, 2], -1, 1))))
+    a_c, _ = angulo_desde_eje(T_brida_cam)
+    a_m, _ = angulo_desde_eje(Tm)
+    print(f"   frente al gemelo: {d:.0f} mm de distancia, el eje óptico {ang:.0f}° girado; alrededor de la brida, "
+          f"{a_c:.0f}° (el gemelo, {a_m:.0f}°)")
+    if d > 15 or ang > 8:
+        print("⚠️  La cámara no está donde la pone el gemelo: si la calibración es buena (error bajo), es el gemelo el que "
+              "está mal → python fairino_description/mjcf/crear_brida_camara.py --desde-calibracion")
 
 
 # ═════════════ cámara, robot, pedal y colisiones ═════════════
@@ -461,6 +537,13 @@ def modelo_colision(cadena, T_mundo_cam=None):
     """El de la teleoperación (soporte, suelo, mesa/obstáculos de config) con la mano más gorda
     (lleva el tablero) y, si ya se sabe, la cámara de cabeza como obstáculo."""
     from skill_shield.autonomo.mapa import modelo_colision as _mc
+    if EN_MANO:
+        # la cámara de la muñeca va en la mano (en su nube de puntos y en sus cápsulas: no es un obstáculo aparte); la
+        # de cabeza, si está calibrada, sí. Sin tablero en la mano: la mano con su tamaño de verdad (radio del gemelo)
+        from skill_shield.autonomo.mapa import _centro_calibrada
+        c_cab = _centro_calibrada({k: getattr(cfg, k) for k in dir(cfg) if k.isupper()},
+                                  "CALIB_ROBOT_ARCHIVO", "calibraciones/datos/camara_robot.json")
+        return _mc(cadena, cfg, None, otras_camaras=[("camara_cabeza", c_cab)] if c_cab is not None else [])
     if CAMARA == "a":
         # calibrando la A: ella es «la cámara» del modelo y la de cabeza, si está calibrada, otra caja más
         from skill_shield.autonomo.mapa import _centro_calibrada
@@ -513,10 +596,32 @@ def limites_articulares(cadena):
 def crear_seguridad(cadena, q_inicio, T_brida_tablero=None, T_mundo_cam=None):
     """Comprobador de choques para que el robot se mueva solo, con q_inicio como referencia:
     cápsulas de la teleoperación + piezas reales de la mano (y del tablero y la cámara, si ya se
-    sabe dónde están). Devuelve un calibracion.Colisiones."""
+    sabe dónde están). Devuelve un calibracion.Colisiones.
+    Con la cámara en la muñeca (EN_MANO) los dos últimos son T_mundo_tablero y T_brida_cam (lo que da calibrar()):
+    el tablero no va en la mano sino fijo, y entra como un obstáculo más (con lo que lo sujeta debajo)."""
+    if EN_MANO:
+        modelo = modelo_colision(cadena, None)
+        if T_brida_tablero is not None:
+            modelo.entorno.cajas.append(caja_tablero_fijo(T_brida_tablero))
+        mano = choque_mano(cadena, None, modelo.entorno).fijar_inicio(q_inicio)
+        return C.Colisiones(modelo, q_inicio, mano=mano)
     modelo = modelo_colision(cadena, T_mundo_cam)
     mano = choque_mano(cadena, T_brida_tablero, modelo.entorno).fijar_inicio(q_inicio)
     return C.Colisiones(modelo, q_inicio, mano=mano)
+
+
+def caja_tablero_fijo(T_mundo_tablero, margen=0.03, debajo=0.10, encima=0.005):
+    """El tablero fijo de la cámara de la muñeca como obstáculo (ik_teleop.Caja): su dibujo + 'margen' por cada lado,
+    'encima' m por delante de la cara (el cartón) y 'debajo' m por detrás (lo que lo sostiene: la mesa, una caja).
+    Marco del tablero (el de OpenCV): origen en una esquina, x e y por el dibujo y z hacia DENTRO del tablero (se aleja
+    de la cámara que lo ve)."""
+    from skill_shield.teleop_fr5.ik_teleop import Caja
+    T = np.asarray(T_mundo_tablero, float)
+    nx, ny = TABLERO["cuadros"]
+    lx, ly = nx * float(TABLERO["lado"]), ny * float(TABLERO["lado"])
+    c_local = np.array([lx / 2, ly / 2, (debajo - encima) / 2])
+    return Caja("tablero", T[:3, :3] @ c_local + T[:3, 3],
+                (lx / 2 + margen, ly / 2 + margen, (debajo + encima) / 2), R=T[:3, :3])
 
 
 def posturas_exploracion(cadena, q0, col):
@@ -530,9 +635,14 @@ def planificar_medida(cadena, q0, T_mundo_cam, T_brida_tablero, K, ancho, alto):
     Devuelve (plan, info, comprobador de choques con el que se ha planificado)."""
     col = crear_seguridad(cadena, q0, T_brida_tablero, T_mundo_cam)   # ya con el tablero
     P = C.puntos_tablero(TABLERO["cuadros"], TABLERO["lado"])
+    oculto = None
+    if EN_MANO and getattr(col, "mano", None) is not None:
+        # con la cámara en la muñeca, los dedos (la mano va recta) salen en la imagen: que no tapen el tablero
+        oculto = C.tapado_por_la_mano(np.asarray(col.mano.mano, float), T_mundo_cam, K, P)
     plan, info = C.planificar_posturas(q0, cadena, col, T_mundo_cam, T_brida_tablero, K, ancho, alto, P,
                                        n=N_AUTO, amplitud_deg=AMPLITUD, v_max_deg=VEL_MAX,
-                                       limites=limites_articulares(cadena), distancia=DISTANCIA)
+                                       limites=limites_articulares(cadena), distancia=DISTANCIA,
+                                       en_mano=EN_MANO, oculto=oculto)
     return plan, info, col
 
 
@@ -607,7 +717,8 @@ class Sesion:
         self.pedal = crear_pedal() if mover else None
         self.cadena = cargar_cadena(getattr(cfg, "RUTA_XML", None))
         self.board, self.det = crear_tablero(tuple(TABLERO["cuadros"]), float(TABLERO["lado"]),
-                                             float(TABLERO["marcador"]), TABLERO["diccionario"])
+                                             float(TABLERO["marcador"]), TABLERO["diccionario"],
+                                             int(TABLERO.get("primer_id", 0) or 0))
         self._pose_tablero = pose_tablero
         self.dev, self.cola, self.info = abrir_camara()
         self.K, self.dist = self.info["K"], self.info["dist"]
@@ -1079,13 +1190,14 @@ def _texto_revision(rev):
             lineas.append(f"     Mide con regla una FILA ENTERA de {n} cuadros (de borde a borde del ajedrezado, no un "
                           f"cuadro suelto): con lo que pone config.py mediría {n * lado_mm:.1f} mm; según el robot, "
                           f"≈ {n * lado_mm * rev['escala']:.0f} mm.")
-            lineas.append("     Pon en CALIB_ROBOT_TABLERO (config.py) lado = lo medido / "
-                          f"{n} y marcador = el lado del cuadrado NEGRO de un ArUco, medido igual (en metros).")
+            lineas.append(f"     Pon en {'CALIB_MUNECA_TABLERO' if EN_MANO else 'CALIB_ROBOT_TABLERO'} (config.py) lado = "
+                          f"lo medido / {n} y marcador = el lado del cuadrado NEGRO de un ArUco, medido igual (en metros).")
             lineas.append("     Si la regla da justo lo de config.py, avisa: con solo la exploración (movimientos "
                           "pequeños) esta estimación tiene ±2 % de incertidumbre.")
         elif codigo == "error":
-            lineas.append("     Comprueba que el tablero está rígido y bien sujeto a la mano (que no se mueva "
-                          "respecto a ella) y que la cámara lo ve entero y nítido.")
+            lineas.append("     Comprueba que el tablero está rígido y bien sujeto " + (
+                "a la mesa (que no se mueva) y la cámara bien atornillada a su soporte" if EN_MANO else
+                "a la mano (que no se mueva respecto a ella)") + " y que la cámara lo ve entero y nítido.")
     lineas.append("   El robot solo ha hecho los movimientos pequeños de la exploración. Corrígelo y vuelve a "
                   "lanzar --auto.")
     return "\n".join(lineas)
@@ -1094,7 +1206,11 @@ def _texto_revision(rev):
 def modo_auto(s=None):
     s = s or Sesion(mover=True)
     try:
-        print("\n① Pon el robot (arrastre en la WebApp) donde la cámara vea el tablero entero y de frente.")
+        if EN_MANO:
+            print("\n① Pon el robot (arrastre en la WebApp) con la cámara de la muñeca a 30-40 cm del tablero de la mesa, "
+                  "mirándolo de frente y con el tablero en el centro de la imagen (que no lo tapen los dedos).")
+        else:
+            print("\n① Pon el robot (arrastre en la WebApp) donde la cámara vea el tablero entero y de frente.")
         s.esperar_tablero(["AUTO: coloca el robot donde la camara vea el tablero", "Q = salir"])
         q0 = np.array(s.q)
         print("   Tablero a la vista. Midiendo los huecos de la mano en esta postura (unos segundos)…")
@@ -1118,12 +1234,13 @@ def modo_auto(s=None):
             sys.exit(f"✗ Solo {len(m1)} muestras al explorar (último motivo: {getattr(s, 'motivo_captura', '') or '?'}): "
                      "¿se ve bien el tablero? Acércalo o ponlo más de frente. Si dice «reproy … px», el tablero no "
                      "está plano (cartón doblado, plástico encima que brilla).")
-        Tb = [s.cadena.fk_marcos(np.array(m["q"]))[5] for m in m1]
+        Tb = _poses(s.cadena, [m["q"] for m in m1])
         Tc = [np.array(m["T_cam_tablero"]) for m in m1]
         rev = C.revisar_exploracion(Tb, Tc, s.P, float(TABLERO["lado"]))
         aprox = rev["aprox"]
         print(f"   calibración aproximada: error medio {aprox['error_medio_mm']:.1f} mm "
-              f"(cámara en {np.round(aprox['T_mundo_cam'][:3, 3], 3).tolist()} m) · cuadrado del tablero "
+              f"(cámara en {np.round(aprox['T_mundo_cam'][:3, 3], 3).tolist()} m"
+              + (" de la brida" if EN_MANO else "") + ") · cuadrado del tablero "
               f"≈ {rev['lado_estimado'] * 1000:.1f} mm")
         if not rev["ok"]:                                # con esto no se puede planificar nada seguro
             sys.exit(_texto_revision(rev))
@@ -1212,7 +1329,8 @@ def modo_repetir_o_verificar(verificar, aqui=False, s=None):
         titulo += " (MANTEN EL PEDAL: P)"
     if aqui and SIN_PEDAL:
         print("ℹ️  --sin no hace nada con --aqui: el robot no se mueve.")
-    calib = C.cargar(ARCHIVO) if verificar else None
+    _cargar = C.cargar_muneca if EN_MANO else C.cargar
+    calib = _cargar(ARCHIVO) if verificar else None
     posturas, col = [], None
     if not aqui:
         posturas = _normalizar_posturas(_leer_json(POSTURAS, []))
@@ -1224,7 +1342,7 @@ def modo_repetir_o_verificar(verificar, aqui=False, s=None):
         print("🔎 Comprobando las posturas guardadas con el modelo de choques (unos segundos)…")
         cadena = s.cadena if s is not None else cargar_cadena(getattr(cfg, "RUTA_XML", None))
         try:                                             # para contar con el tablero y con la cámara
-            guardada = calib if calib is not None else C.cargar(ARCHIVO)
+            guardada = calib if calib is not None else _cargar(ARCHIVO)
             T_bt, T_mc = guardada["T_brida_tablero"], guardada["T_mundo_cam"]
         except Exception:
             T_bt = T_mc = None
@@ -1257,7 +1375,7 @@ def modo_repetir_o_verificar(verificar, aqui=False, s=None):
                         s.avisar("no se puede medir: robot moviéndose o tablero no visible")
                         continue
                     muestras.append(m)
-                    e = C.verificar(calib, [s.cadena.fk_marcos(np.array(m["q"]))[5]],
+                    e = C.verificar(calib, _poses(s.cadena, [m["q"]]),
                                     [np.array(m["T_cam_tablero"])], s.P)[0]
                     s.avisar(f"medida {len(muestras)}: error {e:.1f} mm")
             except Cancelado:
@@ -1311,7 +1429,7 @@ def modo_repetir_o_verificar(verificar, aqui=False, s=None):
     if not muestras:
         print("❌ Verificación sin medidas: no se pudo capturar en ninguna postura (mira arriba el motivo de cada una).")
         return False
-    Tb = [s.cadena.fk_marcos(np.array(m["q"]))[5] for m in muestras]
+    Tb = _poses(s.cadena, [m["q"] for m in muestras])
     Tc = [np.array(m["T_cam_tablero"]) for m in muestras]
     e_guardado = C.verificar(calib, Tb, Tc, s.P)
     e = e_guardado
@@ -1320,10 +1438,12 @@ def modo_repetir_o_verificar(verificar, aqui=False, s=None):
         # forma), el T_brida_tablero guardado ya no vale aunque la cámara esté perfecta. Se vuelve
         # a medir dónde está el tablero en la mano con estas mismas muestras y la cámara guardada:
         # si con eso cuadran, la CÁMARA está bien (lo que se movió fue el tablero).
+        # (Con la cámara en la muñeca, lo mismo con el tablero de la mesa: si se ha movido, no importa.)
         T_bt = C.promediar([C.inv_T(b) @ calib["T_mundo_cam"] @ c for b, c in zip(Tb, Tc)])
         e = C.verificar(dict(calib, T_brida_tablero=T_bt), Tb, Tc, s.P)
         print(f"   con el tablero como estaba guardado: error medio {np.mean(e_guardado):.1f} mm · "
-              f"con el tablero medido ahora en la mano: {np.mean(e):.1f} mm (esto es lo que mide la cámara)")
+              f"con el tablero medido ahora {'en la mesa' if EN_MANO else 'en la mano'}: {np.mean(e):.1f} mm "
+              "(esto es lo que mide la cámara)")
     ok = float(np.max(e)) <= ERROR_MAX
     _escribir_json(os.path.splitext(ARCHIVO)[0] + "_verificacion.json",
                    dict(fecha=datetime.datetime.now().isoformat(timespec="seconds"),
@@ -1523,9 +1643,11 @@ def modo_manual_sliders(s=None, sliders=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Calibración cámara de cabeza (o cámara A) → robot (paso 4)")
-    ap.add_argument("--camara", choices=("cabeza", "a"), default="cabeza",
-                    help="cabeza = la de siempre · a = la OAK-D fija de la mesa (AUTONOMO_CAM_A_*)")
+    ap = argparse.ArgumentParser(description="Calibración cámara de cabeza → robot o cámara de la muñeca → brida")
+    ap.add_argument("--camara", choices=("cabeza", "muneca", "a"), default="cabeza",
+                    help="cabeza = la de siempre (tablero en la mano) · muneca = la OAK-D de la brida intermedia "
+                         "(tablero fijo en la mesa) · a = la A: la de la muñeca o, con AUTONOMO_CAM_A_MONTAJE = "
+                         "\"mesa\", fija en la mesa como antes")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--generar-tablero", action="store_true")
     g.add_argument("--auto", action="store_true", help="calibración automática (el robot elige y recorre las posturas)")
@@ -1546,7 +1668,7 @@ def main():
     global SIN_PEDAL
     SIN_PEDAL = bool(args.sin)
     if args.sliders and not args.manual:
-        sys.exit("✗ --sliders va con --manual:  python calibraciones/calibrar_camara_robot.py [--camara a] --manual --sliders")
+        sys.exit("✗ --sliders va con --manual:  python calibraciones/calibrar_camara_robot.py [--camara muneca] --manual --sliders")
     if args.camara != "cabeza":
         elegir_camara(args.camara)
 
@@ -1564,11 +1686,12 @@ def main():
         # reescalan (con solvePnP, la traslación es proporcional al tamaño del tablero; el giro no cambia)
         lado_usado = float((d.get("tablero") or {}).get("lado", TABLERO["lado"]))
         if args.ajustar_lado:
-            Tb = [cadena.fk_marcos(np.array(m["q"]))[5] for m in muestras]
+            Tb = _poses(cadena, [m["q"] for m in muestras])
             Tc = [np.array(m["T_cam_tablero"]) for m in muestras]
             escala = C.estimar_escala(Tb, Tc)
+            lado_cfg = float((getattr(cfg, "CALIB_MUNECA_TABLERO", None) if EN_MANO else cfg.CALIB_ROBOT_TABLERO)["lado"])
             TABLERO["lado"] = lado_usado * escala
-            TABLERO["marcador"] = float(TABLERO["marcador"]) * TABLERO["lado"] / float(cfg.CALIB_ROBOT_TABLERO["lado"])
+            TABLERO["marcador"] = float(TABLERO["marcador"]) * TABLERO["lado"] / lado_cfg
             print(f"📏 Según el robot, el cuadro mide {TABLERO['lado'] * 1000:.2f} mm (se midió con "
                   f"{lado_usado * 1000:.2f} mm). Recalculo con ese tamaño.")
         if abs(float(TABLERO["lado"]) - lado_usado) > 1e-7:
@@ -1586,6 +1709,9 @@ def main():
                   "cámara —enfoque/intrínsecos— y no del tablero: no lo cambies).")
         return 0 if ok else 1
     if args.girar_posturas is not None:
+        if EN_MANO:
+            sys.exit("✗ --girar-posturas es para el tablero montado en la mano (cámara de cabeza). Con la cámara de la "
+                     "muñeca, si la brida o la cámara se montan de otra forma, vuelve a calibrar con --auto.")
         return 0 if modo_girar_posturas(args.girar_posturas) else 1
     if args.verificar and not os.path.exists(ARCHIVO):
         sys.exit(f"✗ No hay calibración ({ARCHIVO}): calibra primero con --auto.")

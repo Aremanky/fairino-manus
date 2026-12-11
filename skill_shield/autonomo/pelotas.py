@@ -363,8 +363,15 @@ class DetectorPelotas(ConCorreccion):
         self.T_mundo_cam, self._mtime, self._t_calib = None, None, 0.0
         self.ultimas = []
 
+    calib_externa = False            # True: T_mundo_cam la pone quien lo usa (la cámara de la muñeca, en cada parada)
+
+    def olvidar(self):
+        """Olvida todo lo visto (la cámara de la muñeca se ha movido: lo seguido en su marco ya no vale)."""
+        self.pistas.clear()
+        self.ultimas = []
+
     def _recargar(self, ahora):
-        if ahora - self._t_calib < 1.0:
+        if self.calib_externa or ahora - self._t_calib < 1.0:
             return
         self._t_calib = ahora
         try:

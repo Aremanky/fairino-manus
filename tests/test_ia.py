@@ -244,7 +244,10 @@ def test_fuentes_de_objetos_simulador_camara_y_teleop(capsys):
     obs = f.observacion(Q0, np.zeros(17))
     assert obs["q_brazo_real"] is None and obs["tactil"] is None
     f2 = crear_fuentes_teleop(dict(RUTA_XML=config.RUTA_XML), "/tmp", BRAZO, MANO, hardware=True, camara_libre=False)
-    assert f2.objetos is None and "MULTICAMARA_ACTIVA = False" in capsys.readouterr().out
+    # (10-dic: la teleoperación usa la B y la C, así que la de cabeza siempre está ocupada con cámaras: ya no sirve
+    # «MULTICAMARA_ACTIVA = False» para liberarla, porque la principal de la teleoperación es la B)
+    salida = capsys.readouterr().out
+    assert f2.objetos is None and "la usa la teleoperación" in salida and "SIN objetos" in salida
     assert "objeto ✗ (ni cámara" in f2.resumen(Q0)
     # táctiles: nombres de SENSOR de orca_core → dedos FÍSICOS con el mapa del cableado
     sensores = {s: [0.0, 0.0, float(k)] for k, s in enumerate(("thumb", "index", "middle", "ring", "pinky"))}

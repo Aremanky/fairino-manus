@@ -569,12 +569,17 @@ PERFIL_BUCLE_CADA_S = 3.0
 # ═══════════════════════════════════════════════════════════════════════════
 # DOS CÁMARAS OAK-D — pega este bloque al final de config.py
 # ═══════════════════════════════════════════════════════════════════════════
-MULTICAMARA_ACTIVA  = True   # True → abre la cámara B y fusiona el brazo (False = comportamiento de siempre)
-CAM_A_MXID          = "1944301001AAFA1700"    # MxId de la cámara principal (None = la primera libre). Fíjalos cuando ya funcione.
-CAM_C_MXID          = None                    # TERCERA OAK-D (modo GRABACION): con la A, las cámaras cruzadas de la
-                                              # teleoperación; la B queda de cámara de cabeza. None = sin C (teleoperación con la A sola)
-CAM_B_MXID          = "1944301081B5FA4800"    # MxId de la cámara secundaria. Se ven con:  python -c "from skill_shield.vision.multicamara import listar_camaras as l; print(l())"
-EXTRINSECAS_ARCHIVO = "calibraciones/datos/camaras_extrinsecas.json"   # lo genera calibraciones/calibrar_extrinseca.py
+MULTICAMARA_ACTIVA  = True   # True → abre la segunda cámara de la teleoperación y fusiona el brazo (False = solo una)
+# 10-dic: la A va en la MUÑECA del robot (brida intermedia: AUTONOMO_CAM_A_MONTAJE) y la teleoperación usa la B y la C.
+# La A nunca se abre en la teleoperación (ni en la grabación). CAM_A/B/C son las OAK-D físicas; TELEOP_CAM_* dicen
+# cuáles son las dos cámaras cruzadas de la teleoperación («principal» y «secundaria» en su código y sus mensajes).
+CAM_A_MXID          = "1944301001AAFA1700"    # la de la MUÑECA del robot (modo autónomo: cámara A)
+CAM_C_MXID          = None                    # TERCERA OAK-D: la segunda cámara de la teleoperación. None = la primera
+                                              # libre que no sea ni la A ni la B (si no hay, teleoperación con la B sola)
+CAM_B_MXID          = "1944301081B5FA4800"    # la de CABEZA del modo autónomo y principal de la teleoperación. Se ven con:  python -c "from skill_shield.vision.multicamara import listar_camaras as l; print(l())"
+TELEOP_CAM_PRINCIPAL_MXID  = CAM_B_MXID       # cámaras cruzadas de la teleoperación (antes A y B)
+TELEOP_CAM_SECUNDARIA_MXID = CAM_C_MXID
+EXTRINSECAS_ARCHIVO = "calibraciones/datos/camaras_extrinsecas.json"   # B↔C (principal↔secundaria): calibraciones/calibrar_extrinseca.py
 MULTICAM_SYNC_MAX_S = 0.04    # máx. desfase (s) entre el fotograma de A y el de B para emparejarlos
 MULTICAM_MOSTRAR_B  = True    # ventana de depuración "Camara B"
 CAM_A_IR_MA         = 800     # proyector IR de la A (mA, máx. ~1200 en la OAK-D Pro; 0 = apagado)
@@ -1017,11 +1022,21 @@ FR5_LIMITES_BLANDOS_DEG = (
     (   5.0, 175.0),    # joint5 (muñeca 2)
     (-175.0, 175.0),    # joint6 (brida)
 )
-# Posturas que NUNCA, en cualquier modo: la mano da con el giro del J4 y se rompe una pieza. Medido con los
-# sliders (9-dic): con J5 entre 150° y 170°, J6 nunca entre 30° y 105°. [((joint, mín, máx), (joint, mín, máx))]
-# en grados de la controladora; prohibida si TODOS los joints de una zona están a la vez dentro. fr5_servo no deja
-# entrar (se para) y el planificador no planifica por ahí
-FR5_ZONAS_PROHIBIDAS_DEG = [((5, 150.0, 170.0), (6, 30.0, 105.0))]
+# Posturas que NUNCA, en cualquier modo. [((joint, mín, máx), (joint, mín, máx))] en grados de la controladora;
+# prohibida si TODOS los joints de una zona están a la vez dentro. fr5_servo no deja entrar (se para) y el
+# planificador no planifica por ahí. Con la muñeca muy doblada lo que va en la brida se acerca al giro del J4:
+#  · la MANO (su caja de electrónica, que no está en el gemelo) da con él y se rompe una pieza: medido con los
+#    sliders (9-dic), con J5 entre 150° y 170°, J6 entre 30° y 105°. Con J5 negativo (solo en el modo autónomo) pasa
+#    lo mismo con J6 ~10° más arriba (simetría del gemelo, 10-dic): su espejo, con J6 hasta 115°.
+#  · la BRIDA INTERMEDIA y la CÁMARA de la muñeca (10-dic): con |J5| ≥ 135° y J6 entre ~60° y ~165° quedan a menos
+#    de 3 cm del giro del J4 (en el gemelo, contando el conector USB por los dos extremos de la cámara); con 5° de más
+#    por cada lado. Se recalculan con calibraciones/comprobar_zonas_j5j6.py si la cámara cambia de sitio.
+FR5_ZONAS_PROHIBIDAS_DEG = [
+    ((5, 150.0, 170.0), (6, 30.0, 105.0)),        # mano (medida, 9-dic)
+    ((5, -170.0, -150.0), (6, 30.0, 115.0)),      # mano, su espejo con J5 negativo
+    ((5, 130.0, 175.0), (6, 55.0, 175.0)),        # brida + cámara de la muñeca
+    ((5, -175.0, -130.0), (6, 55.0, 175.0)),      # brida + cámara de la muñeca, J5 negativo
+]
 
 # Fusión de cámaras (ver fusion_muneca_codo.Parametros): ángulo del antebrazo respecto al rayo
 # de la cámara por debajo del cual esa cámara NO ve bien codo y muñeca (escorzo / palma delante)
@@ -1147,7 +1162,8 @@ FR5_PAR_SIGNO_GRAVEDAD  = None    # None = detectarlo solo · +1 / −1 si la de
 # (mano_mount + OFFSET_LOCAL_PALMA_CENTRO pasado al marco de la brida): ~195 mm a lo largo del eje
 # de la brida. Comprobadlo con un metro (cara de la brida → centro de la palma) y corregid z.
 # None = no tocar el que tenga la controladora. Como la carga, solo se escribe fuera de SIMULACRO.
-FR5_TCP_MM              = (0.0, 2.9, 195.0, 0.0, 0.0, 0.0)   # (x, y, z) mm, (rx, ry, rz) °
+# 10-dic: +8 mm (la brida intermedia de la cámara de la muñeca va entre la brida del FR5 y la mano): 195 → 203.
+FR5_TCP_MM              = (0.0, 2.9, 203.0, 0.0, 0.0, 0.0)   # (x, y, z) mm, (rx, ry, rz) °
 FR5_HERRAMIENTA_ID      = 1       # nº del sistema de herramienta en la controladora (1-14)
 FR5_ANGULO_INSTALACION  = None    # (inclinación, giro) en grados, p. ej. (135.0, 90.0)
 # Niveles y estrategia de colisión: None = no tocar los de la controladora. Los que tiene se imprimen al conectar y se
@@ -1244,15 +1260,13 @@ IA_MAX_FRENADO      = 0.2     # al entrenar, fuera los episodios con el brazo fr
 
 # ── MODO GRABACION: teleoperación + lo que ve el modo autónomo, para grabar demos ──
 # Menú «Grabación (teleoperación + objetos)»: la teleoperación de «Mano Física + Gemelo» (pedal, FR5
-# con TELEOP_REAL_*) con las cámaras A y C cruzadas + guante, y la cámara de CABEZA (B,
-# AUTONOMO_CAM_MXID) haciendo lo mismo que en el autónomo: herramientas (ArUco), pelotas y mapa de
-# obstáculos. El objeto a coger es el más cercano a la palma (el fijado, mientras se graba); los
-# objetos y los obstáculos se ven en la ventana de MuJoCo y el brazo FRENA contra los obstáculos.
-# Cada episodio lleva el objeto y si el brazo iba frenado (skill_shield/ia/cabeza.py).
-GRABACION_EXTRINSECAS_ARCHIVO = "calibraciones/datos/camaras_extrinsecas_ac.json"   # A↔C (no pisa la de A↔B del modo normal).
-                              # Con la extrínseca automática se calcula sola al pulsar [A]; o con el tablero:
-                              # python calibraciones/calibrar_extrinseca.py --mxid-b <MxId de C> --salida camaras_extrinsecas_ac.json
-                              # (un nombre suelto en --salida va a calibraciones/datos/)
+# con TELEOP_REAL_*) con las cámaras cruzadas + guante y, si está libre, la cámara de CABEZA (AUTONOMO_CAM_MXID)
+# haciendo lo mismo que en el autónomo: herramientas (ArUco), pelotas y mapa de obstáculos. El objeto a coger es el
+# más cercano a la palma (el fijado, mientras se graba); los objetos y los obstáculos se ven en la ventana de MuJoCo
+# y el brazo FRENA contra los obstáculos. Cada episodio lleva el objeto y si el brazo iba frenado (skill_shield/ia/cabeza.py).
+# 10-dic: la teleoperación (también aquí) usa la B y la C (la A va en la muñeca del robot) con la misma extrínseca
+# B↔C que el modo normal (EXTRINSECAS_ARCHIVO): la cámara de cabeza (B) está ocupada y se graba sin sus objetos ni
+# su mapa. (GRABACION_EXTRINSECAS_ARCHIVO, la de A↔C, ya no se usa.)
 GRABACION_MAPA      = True    # mapa de obstáculos con la cámara de cabeza (y frenar contra él)
 GRABACION_FRENAR    = True    # True = el brazo no entra en los obstáculos del mapa · False = solo se ven
 GRABACION_MAPA_MARGEN_M = 0.02  # holgura extra de las cápsulas del robot contra los cubos del mapa
@@ -1451,7 +1465,8 @@ AUTONOMO_ESCENA_FIJA_CAJAS    = []
 # caja = semi-lados de la herramienta en su marco (para dibujarla y quitarla del mapa al cogerla).
 # Marcadores para imprimir:  python -m skill_shield.autonomo.herramientas --generar
 AUTONOMO_HERRAMIENTAS = [
-    # ids desde el 20: del 0 al 16 son los del tablero de calibración (mismo diccionario 4x4)
+    # ids del 20 al 29 (y del 47 en adelante): del 0 al 16 son los de los tableros de la cabeza y del 30 al 46 los del
+    # tablero de la cámara de la muñeca (mismo diccionario 4x4)
     dict(id=20, nombre="Destornillador",  tipo="herramienta",  lado=0.093,
          desplazamiento=(0.0, 0.0, -0.015), giro_deg=(0, 0, 0), caja=(0.10, 0.016, 0.016),
          hoja=(1.2, 1.3, 2.4)),                   # la hoja cuelga de una pinza: llega más abajo
@@ -1763,6 +1778,14 @@ AUTONOMO_TAREA_MIRAR = True
 AUTONOMO_TAREA_MIRAR_RADIO = 0.15      # m alrededor del objetivo que la cámara tiene que ver
 AUTONOMO_TAREA_MIRAR_S = 2.0           # s quieto mirando (el mapa se pone al día) antes de planificar
 AUTONOMO_TAREA_POSTURA_MIRAR_DEG = None   # postura fija para mirar (J1..J6 en grados) o None = la busca sola
+# Con la cámara A en la MUÑECA (AUTONOMO_CAM_A_MONTAJE = "muneca", calibrada): si no ha medido ya lo que se va a coger
+# (pelota o herramienta del YOLO), el primer plan es ACERCARSE A MIRARLO: la cámara a DIST_M del objetivo, desde
+# arriba e inclinada, del lado del robot, sin que los dedos se lo tapen; quieta MUNECA_S s (mide solo quieta) y se
+# vuelve a planificar con su medida (a ~30 cm el estéreo se equivoca 4-5 veces menos que la cabeza a ~0,9 m).
+# Una vez por objetivo e intento; si no encuentra desde dónde, planifica con la cabeza, como antes.
+AUTONOMO_TAREA_MIRAR_MUNECA = True
+AUTONOMO_TAREA_MIRAR_MUNECA_DIST_M = 0.32  # m cámara ↔ objetivo (la A, a 400P con extendida, mide desde ~0,20 m)
+AUTONOMO_TAREA_MIRAR_MUNECA_S = 1.5        # s quieta mirando (0,35 s para darla por quieta + ~0,4 s para que sea estable)
 # Altura de la mesa medida con un plano alrededor de la pelota: el centro de la pelota = mesa + radio
 AUTONOMO_PELOTAS_MEDIR_APOYO = True
 AUTONOMO_PELOTAS_MESA_RADIO = 0.35       # m alrededor de la pelota donde se mide hasta dónde llega la mesa
@@ -1905,43 +1928,55 @@ AUTONOMO_PELOTAS_QUITAR_DISTORSION = True
 AUTONOMO_FR5_CMD_TYPE = 1
 
 # ═══════════════════════════════════════════════════════════════════════════
-# CÁMARA A del modo autónomo — OAK-D FIJA mirando la mesa de cerca (skill_shield/autonomo/camara_a.py)
+# CÁMARA A del modo autónomo — OAK-D EN LA MUÑECA (skill_shield/autonomo/camara_a.py, camara_muneca.py)
 # ═══════════════════════════════════════════════════════════════════════════
-# La de cabeza ve todo, pero la pelota le queda a ~0,9 m (el error del estéreo crece con la distancia²) y, al
-# pararse encima a afinar, el antebrazo se la tapa. La A va fija en la mesa (o en la peana), a ~0,4-0,5 m de la
-# zona de agarre, mirándola desde OTRO lado (de frente o de lado al robot, inclinada ~45° hacia abajo).
-# Su proceso es el mismo camara.py con --rol a: pelotas y herramientas, SIN mapa (el mapa lo hace la cabeza).
-#   1. Montarla FIJA (si se mueve, hay que recalibrar). Mejor otro controlador USB3 que el de la cabeza.
-#   2. Calibrarla: python calibraciones/calibrar_camara_robot.py --camara a --auto  → AUTONOMO_CAM_A_CALIB_ARCHIVO
-#      (el mismo tablero en la mano y el mismo proceso que la de cabeza; el tablero, de cara a la cámara A)
-#      Comprobarla: python calibraciones/calibrar_camara_robot.py --camara a --verificar
-#   3. Probarla sola: python -m skill_shield.autonomo.camara --rol a --ventana
-#   4. AUTONOMO_CAM_A = True. En la web sale la pestaña «Cámara A».
-# Si la A ve la MISMA pelota que la cabeza (a ≤ MAX_DIF_M), estable y reciente, el plan y el afinado la usan; si
-# no, todo sigue con la cabeza, como antes. En la terminal y en diagnosticos/intentos.jsonl sale con cuál se midió.
+# La de cabeza ve todo, pero las cosas le quedan a ~0,9 m (el error del estéreo crece con la distancia²) y, al
+# pararse encima a afinar, el antebrazo se las tapa. Desde el 10-dic la A va en la BRIDA INTERMEDIA, entre el FR5 y
+# la mano, en el lado del pulgar y mirando hacia donde apuntan los dedos (gemelo: fairino_description/mjcf/
+# brida_camara.xml). Se mueve con el brazo: dónde está en cada imagen sale de la pose REAL del brazo y de su
+# calibración en la brida (T_brida_cam). Antes de coger, el brazo se acerca a MIRAR de cerca lo que va a coger
+# (a ~30 cm, AUTONOMO_TAREA_MIRAR_MUNECA_*), se para, la A lo mide y se vuelve a planificar con esa medida.
+# Solo mide con el brazo QUIETO (en marcha, lo que ve iría desplazado).
+# Su proceso es el mismo camara.py con --rol a: pelotas y herramientas, SIN mapa propio (su profundidad, con el brazo
+# quieto, va al mapa de la cabeza).
+#   1. Montada en la brida intermedia (si se desmonta o se gira, hay que recalibrar).
+#   2. Calibrarla: python calibraciones/calibrar_camara_robot.py --camara muneca --auto → AUTONOMO_CAM_A_MUNECA_ARCHIVO
+#      (tablero FIJO en la mesa, CALIB_MUNECA_TABLERO). Comprobarla: … --camara muneca --verificar
+#      Sin calibrar, se usa donde la pone el gemelo: vale para verla en la web, NO para coger (la tarea no la usa).
+#   3. Probarla sola: python -m skill_shield.autonomo.camara --rol a --ventana (sin brazo no mide: no sabe dónde está)
+# Si la A ve la MISMA pelota/herramienta que la cabeza (a ≤ MAX_DIF_M), estable y reciente, el plan la usa; si no,
+# todo sigue con la cabeza, como antes. En la terminal y en diagnosticos/intentos.jsonl sale con cuál se midió.
 AUTONOMO_CAM_A          = True               # True cuando esté montada y calibrada
-AUTONOMO_CAM_A_MXID     = CAM_A_MXID          # la cámara A de la teleoperación (en este modo está libre)
-AUTONOMO_CAM_A_CALIB_ARCHIVO = "calibraciones/datos/camara_a_robot.json"   # su T_mundo_cam (calibraciones/calibrar_camara_robot.py --camara a)
-AUTONOMO_CAM_A_POSTURAS = "calibraciones/datos/calib_posturas_a.json"      # posturas de SU calibración (no pisan las de la cabeza)
+AUTONOMO_CAM_A_MXID     = CAM_A_MXID          # la OAK-D de la muñeca (la teleoperación ya no la usa)
+# "muneca" = en la brida intermedia (desde el 10-dic) · "mesa" = fija en la mesa, como antes (calibrada con el tablero
+# en la mano: calibrar_camara_robot.py --camara a con "mesa", AUTONOMO_CAM_A_CALIB_ARCHIVO)
+AUTONOMO_CAM_A_MONTAJE  = "muneca"
+AUTONOMO_CAM_A_MUNECA_ARCHIVO = "calibraciones/datos/camara_muneca.json"   # su T_brida_cam (--camara muneca)
+# con el brazo quieto: ningún joint a más de QUIETA_DEG_S °/s durante QUIETA_S s (la mano y la cámara siguen
+# oscilando un poco al pararse)
+AUTONOMO_CAM_A_QUIETA_S     = 0.35
+AUTONOMO_CAM_A_QUIETA_DEG_S = 0.5
+# (solo con "mesa") calibración de la A fija en la mesa y sus posturas
+AUTONOMO_CAM_A_CALIB_ARCHIVO = "calibraciones/datos/camara_a_robot.json"
+AUTONOMO_CAM_A_POSTURAS = "calibraciones/datos/calib_posturas_a.json"
 AUTONOMO_CAM_A_MUESTRAS = "calibraciones/datos/calib_muestras_a.json"
 AUTONOMO_CAM_A_IR_MA    = 800                 # proyector IR; si las dos OAK-D Pro se molestan (huecos en la
                                               # profundidad donde se cruzan los puntos), bajad una o ponedla a 0
 AUTONOMO_CAM_A_ESCALA_PROF = 1.0              # como AUTONOMO_CAM_ESCALA_PROF, para la A
 AUTONOMO_CAM_A_PARA_PLANIFICAR = True         # medir la pelota con la A al planificar (si la ve)
-AUTONOMO_CAM_A_PARA_AFINAR = True             # afinar con la A al pararse encima (si la ve y el brazo no se la tapa)
+AUTONOMO_CAM_A_PARA_AFINAR = True             # afinar con la A al pararse encima (con "mesa"; en la muñeca, al
+                                              # pararse encima no ve la pelota: se mira ANTES, ver MIRAR_MUNECA)
 # herramientas del YOLO (con «a» en AUTONOMO_YOLO_ROLES): si la A ve la MISMA (misma clase, centro a menos de
-# AUTONOMO_CAM_A_HERR_MAX_DIF_M de donde la ve la cabeza, estable), se coge con la medida de la A (más cerca de la
-# mesa). Si la cabeza ve el mango y la A no, se queda la de la cabeza. Solo se usan las que ve también la cabeza: la
-# A no tiene mapa y no sabe dónde está el robot (su mano podría salir como una herramienta).
+# AUTONOMO_CAM_A_HERR_MAX_DIF_M de donde la ve la cabeza, estable), se coge con la medida de la A (más cerca).
+# Si la cabeza ve el mango y la A no, se queda la de la cabeza. Solo se usan las que ve también la cabeza (las de la
+# A sobre la propia mano se descartan con las piezas de la mano en su postura real).
 AUTONOMO_CAM_A_PARA_HERRAMIENTAS = True
-# La A está FIJA EN LA MESA y la cabeza va en la peana (y se corrige sola con el brazo): si se mueve la peana,
-# la mesa o la A, la calibración de la A deja de valer y TODO lo que mide sale desplazado (el 2-dic: 7 cm, la pelota
-# 6,6 cm por debajo de la mesa → «no encuentro cómo llegar a la pelota»). Dos comprobaciones:
+# Si la calibración de la A (o la de la cabeza) deja de valer, TODO lo que mide la A sale desplazado. Dos comprobaciones:
 #   · la pelota de la A tiene que estar apoyada en la mesa que ve la cabeza (± AUTONOMO_CAM_A_MAX_DIF_Z_M);
 #   · se vigila todo el rato lo que ven las dos (pelotas, herramientas del YOLO, marcadores): si la A pone las cosas a
 #     más de AUTONOMO_CAM_A_ALINEACION_MAX_M de la cabeza (mediana de AUTONOMO_CAM_A_ALINEACION_VENTANA_S s), está
 #     DESALINEADA: no se usa (ni para medir ni en el mapa) y la píldora «Calibración» de la web lo dice.
-#     Arreglo: python calibraciones/calibrar_camara_robot.py --camara a --verificar --sin (y --repetir si da cm).
+#     Arreglo: python calibraciones/calibrar_camara_robot.py --camara muneca --verificar --sin (y --repetir si da cm).
 AUTONOMO_CAM_A_MAX_DIF_Z_M = 0.025
 AUTONOMO_CAM_A_VIGILAR_ALINEACION = True
 AUTONOMO_CAM_A_ALINEACION_MAX_M = 0.04
@@ -1973,7 +2008,9 @@ AUTONOMO_CAM_A_PELOTA_CORRECCION_M = (0.0, 0.0, 0.0)   # como AUTONOMO_TAREA_PEL
 AUTONOMO_CAM_MONO_800P      = True
 AUTONOMO_CAM_EXTENDIDA      = True
 AUTONOMO_CAM_SUBPIXEL_BITS  = 5
-AUTONOMO_CAM_A_MONO_800P    = True
+# la A, en la muñeca, mira las cosas a 25-40 cm: a 800P (con extendida) no mide por debajo de ~35 cm; a 400P con
+# extendida, desde ~20 cm (y a 30 cm el error ya es de ~0,5 mm)
+AUTONOMO_CAM_A_MONO_800P    = False
 AUTONOMO_CAM_A_EXTENDIDA    = True
 AUTONOMO_CAM_A_SUBPIXEL_BITS = 5
 # B) La CÁMARA A también ALIMENTA EL MAPA: su proceso manda su profundidad (sin sus pelotas, sin lo poco fiable y a
@@ -2024,6 +2061,14 @@ CALIB_CAM_ENFOQUE  = "calibrado"  # lente fija donde se midieron los intrínseco
 CALIB_CAM_EXPOSICION = None       # None = automática · (µs, ISO), p. ej. (8000, 400), si el tablero brilla o parpadea
 CALIB_CAM_NITIDEZ  = None         # 0-4 (None = la de la cámara)
 CALIB_CAM_RUIDO    = None         # reducción de ruido de luminancia 0-4 (None = la de la cámara); 0-1 = bordes más finos
+# Cámara de la MUÑECA (--camara muneca): su tablero va FIJO en la mesa (no en la mano) y es más grande (la cámara lo ve
+# a 25-60 cm). Marcadores desde el 30 (30-46): ni los del tablero de la cabeza (0-9) ni los de las herramientas (20-22);
+# el detector de herramientas los ignora. Generarlo: … --camara muneca --generar-tablero (A4 a 300 ppp, al 100 %)
+CALIB_MUNECA_TABLERO = dict(cuadros=(7, 5), lado=0.030, marcador=0.022, diccionario="DICT_4X4_50", primer_id=30)
+CALIB_MUNECA_POSTURAS = "calibraciones/datos/calib_posturas_muneca.json"
+CALIB_MUNECA_MUESTRAS = "calibraciones/datos/calib_muestras_muneca.json"
+CALIB_MUNECA_DIST_M = (0.22, 0.60)            # el tablero entre estas distancias de la cámara al planificar
+CALIB_MUNECA_AMPLITUD_DEG = (25, 15, 20, 30, 30, 45)   # cuánto se aleja cada joint de la postura de inicio
 CALIB_ROBOT_ARCHIVO   = "calibraciones/datos/camara_robot.json"     # resultado (T_mundo_cam, en el marco del MJCF)
 CALIB_ROBOT_POSTURAS  = "calibraciones/datos/calib_posturas.json"   # posturas enseñadas (joints): se reutilizan siempre
 CALIB_ROBOT_MUESTRAS  = "calibraciones/datos/calib_muestras.json"   # datos brutos de la última calibración (--recalcular)

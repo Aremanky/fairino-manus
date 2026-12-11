@@ -52,7 +52,9 @@ def test_al_afinar_la_mano_no_tapa_la_pelota_a_la_camara(cadena):
     T_cam = cargar(os.path.join(RAIZ, "calibraciones/datos/camara_robot.json"))["T_mundo_cam"]
     pl = TA.Planificador(cadena, G, T_cam)
     bola = np.array([0.35, -0.45, -0.15])
-    plan = pl.planificar_pelota(Q0, _plano(bola), 0.067, _plano(bola + [-0.2, 0.0, 0.0]))
+    # (dejada 15 cm al lado, no 20: ahí la mano 8 mm más lejos de la brida intermedia queda justo en el límite
+    # de la holgura con la mesa, ver DEJAR en test_tarea.py)
+    plan = pl.planificar_pelota(Q0, _plano(bola), 0.067, _plano(bola + [-0.15, 0.0, 0.0]))
     nombres = [f.nombre for f in plan.fases]
     i = nombres.index("Afinar con la cámara")
     q = next(f.qs[-1] for f in reversed(plan.fases[:i]) if f.qs is not None)

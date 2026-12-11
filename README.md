@@ -49,9 +49,9 @@ python Skill_Shield_Nivel_6.py
 | OrcaHand | mano, por USB (`skill_shield/hardware/orca_hardware.py`, `orca_mano/`) | `PUERTO_HARDWARE`, `ORCA_HW_*` |
 | Táctiles de la OrcaHand | fuerza en las yemas (`skill_shield/hardware/puente_tactil.py`) | `ORCA_TACTIL_*` |
 | Guante MANUS Core 3 | dedos del operario (`skill_shield/mano/manus_guante.py`, `calibraciones/calibrar_manus.py`) | `FUENTE_DEDOS`, `MANUS_*` |
-| OAK-D Pro **A** | teleoperación y, en el modo autónomo, cámara fija de la mesa | `CAM_A_MXID`, `AUTONOMO_CAM_A_*` |
-| OAK-D Pro **B** | cámara de cabeza del robot (objetos y obstáculos) | `CAM_B_MXID`, `AUTONOMO_CAM_MXID` |
-| OAK-D Pro **C** | teleoperación (cruzada con la A) en «Grabación» | `CAM_C_MXID` |
+| OAK-D Pro **A** | en la **muñeca** del robot (brida intermedia, lado del pulgar, mirando hacia los dedos): en el modo autónomo mira de cerca lo que va a coger. No se usa para teleoperar | `CAM_A_MXID`, `AUTONOMO_CAM_A_*` |
+| OAK-D Pro **B** | cámara de cabeza del robot (objetos y obstáculos) y principal de la teleoperación | `CAM_B_MXID`, `AUTONOMO_CAM_MXID`, `TELEOP_CAM_PRINCIPAL_MXID` |
+| OAK-D Pro **C** | teleoperación (cruzada con la B) | `CAM_C_MXID`, `TELEOP_CAM_SECUNDARIA_MXID` |
 | Pedal | hombre muerto; de momento la tecla **P** mantenida | `TELEOP_FR5_PEDAL` |
 
 Varias OAK-D a la vez: cada una en un puerto USB3, mejor en controladores distintos. Para ver sus MxId:
@@ -64,8 +64,8 @@ Varias OAK-D a la vez: cada una en un puerto USB3, mejor en controladores distin
 |---|---|---|---|
 | 💻 Simulación Virtual | solo MuJoCo | cámaras | no (salvo `FR5_REAL_ACTIVO`) |
 | 🎚️ Gemelo Digital (sliders) | guante → OrcaHand | ventana de sliders | sí, con ARMAR (`SLIDERS_*`) |
-| 🤖 Mano Física + Gemelo Digital | guante → OrcaHand | cámaras (A + `CAM_B_MXID`) | sí, con el pedal (`TELEOP_REAL_*`) |
-| 🎥 Grabación | guante → OrcaHand | cámaras A + C; B = cabeza | sí, con el pedal (`TELEOP_REAL_*`) |
+| 🤖 Mano Física + Gemelo Digital | guante → OrcaHand | cámaras B + C | sí, con el pedal (`TELEOP_REAL_*`) |
+| 🎥 Grabación | guante → OrcaHand | cámaras B + C (la cabeza queda ocupada) | sí, con el pedal (`TELEOP_REAL_*`) |
 | 🧠 Funcionamiento autónomo | la mueve la tarea | lo mueve la tarea | sí, con el pedal de la web (`AUTONOMO_*`) |
 | ✖ Salir | | | |
 
@@ -96,10 +96,10 @@ objetivo. La seta física sigue siendo la parada de verdad.
 
 ### Grabación (teleoperación + objetos)
 La teleoperación de arriba más lo que ve el modo autónomo con la cámara de cabeza (`skill_shield/ia/cabeza.py`):
-- **Cámaras:** A y C cruzadas para teleoperar (sin `CAM_C_MXID`, solo la A) y la B como cabeza:
-  herramientas con ArUco, pelotas y mapa de obstáculos. Extrínseca A↔C en `GRABACION_EXTRINSECAS_ARCHIVO`
-  (sola con el cuerpo al pulsar `[A]`, o con el tablero: `python calibraciones/calibrar_extrinseca.py
-  --mxid-b <MxId de C> --salida camaras_extrinsecas_ac.json`, que se guarda en `calibraciones/datos/`).
+- **Cámaras:** B y C cruzadas para teleoperar, como en «Mano Física» (la A va en la muñeca del robot; sin
+  `CAM_C_MXID`, la primera OAK-D libre que no sea la A, y si no hay, la B sola), con la misma extrínseca B↔C
+  (`EXTRINSECAS_ARCHIVO`). La cámara de cabeza (B) queda ocupada: se graba sin sus objetos ni su mapa (con
+  una cámara de cabeza libre en `AUTONOMO_CAM_MXID`: herramientas con ArUco, pelotas y mapa de obstáculos).
 - **Objetivo:** el objeto que se puede coger más cercano a la palma (`[O]` cambia de objeto).
 - **El brazo frena** contra los obstáculos del mapa (`GRABACION_FRENAR`), salvo alrededor del objetivo.
 - **Agarre asistido** (`GRABACION_AGARRE_ASISTIDO`): `[L]` lleva la mano a la postura de agarre con el
@@ -167,8 +167,14 @@ si se caen (cámaras, web, gemelo de la web).
   así nunca mueve el robot real, aunque luego se conecte.
 - **OrcaHand:** en solo lectura hasta la primera tarea; entonces se conecta con par y, si se cae, se
   reconecta sola (`AUTONOMO_MANO_REINTENTO_S`). Si se cae con una tarea en marcha, la tarea se aborta.
-- **Cámaras:** cabeza = B (`AUTONOMO_CAM_MXID`); A fija mirando la mesa (`AUTONOMO_CAM_A`), que mide la
-  pelota de cerca al planificar y al afinar y aporta su profundidad al mapa.
+- **Cámaras:** cabeza = B (`AUTONOMO_CAM_MXID`); A en la **muñeca** (`AUTONOMO_CAM_A_MONTAJE = "muneca"`,
+  `skill_shield/autonomo/camara_muneca.py`): su pose sale de la del brazo y de su calibración en la brida, y solo
+  mide con el brazo quieto. Antes de coger una pelota o una herramienta del YOLO que no ha medido, el brazo se
+  acerca a mirarla con ella (a ~30 cm, `AUTONOMO_TAREA_MIRAR_MUNECA_*`), se para y se vuelve a planificar con su
+  medida; con el brazo quieto también aporta su profundidad al mapa.
+- **Zonas prohibidas J5-J6** (`FR5_ZONAS_PROHIBIDAS_DEG`, en todos los modos): la de la mano (medida el 9-dic),
+  su espejo con J5 negativo y las de la brida intermedia y la cámara de la muñeca
+  (`calibraciones/comprobar_zonas_j5j6.py`).
 - **Mapa de obstáculos** (`mapa.py`): TSDF de la profundidad, sin el robot, el suelo ni el objetivo.
   **Escena fija** (`escena_fija.py`): mesas y muebles escaneados una vez como cajas (`escena_fija.json`).
 - **Planificador:** comprueba siempre la mano entera contra el brazo (giro del J4 incluido), el soporte,
@@ -182,15 +188,17 @@ si se caen (cámaras, web, gemelo de la web).
 
 Todo lo de calibración está en `calibraciones/`: los scripts, sus resultados en `calibraciones/datos/` y los
 tableros para imprimir en `calibraciones/tableros/`. Qué es cada uno y cuándo repetirlo: `calibraciones/Leeme.txt`.
-Se lanzan desde la raíz del repo:
+Se lanzan desde la raíz del repo. Tras montar la brida intermedia con la cámara de la muñeca (10-dic), el orden de
+las que hay que hacer y por qué está al principio de `calibraciones/Leeme.txt`:
 
 | Qué | Cómo | Resultado (en `calibraciones/datos/`) |
 |---|---|---|
 | Cámara de cabeza → robot | `python calibraciones/calibrar_camara_robot.py --auto` (tablero ChArUco 5x4 en la mano, P mantenida) · comprobar con `--verificar` | `camara_robot.json` |
-| Cámara A → robot | `python calibraciones/calibrar_camara_robot.py --camara a --auto` | `camara_a_robot.json` |
+| Cámara de la muñeca → brida | `python calibraciones/calibrar_camara_robot.py --camara muneca --auto` (tablero ChArUco 7x5 FIJO en la mesa) · luego `python fairino_description/mjcf/crear_brida_camara.py --desde-calibracion` | `camara_muneca.json` |
+| Zonas prohibidas J5-J6 | `python calibraciones/comprobar_zonas_j5j6.py` (con el gemelo: brida intermedia + cámara contra el giro del J4) | zonas para `FR5_ZONAS_PROHIBIDAS_DEG` |
 | Calibración a mano | `--manual` (arrastre en la WebApp + ESPACIO) o `--manual --sliders` (con la ventana de sliders y el pedal) · `--recalcular` con las muestras guardadas | |
-| Escala de la profundidad | `python calibraciones/calibrar_escala_profundidad.py` | valor de `AUTONOMO_CAM_ESCALA_PROF` (se copia a `config.py`) |
-| Extrínseca entre cámaras | `python calibraciones/calibrar_extrinseca.py` (tablero ChArUco 7x5) | `camaras_extrinsecas*.json` |
+| Escala de la profundidad | `python calibraciones/calibrar_escala_profundidad.py` (`--camara muneca` para la de la muñeca) | valor de `AUTONOMO_CAM_ESCALA_PROF` / `AUTONOMO_CAM_A_ESCALA_PROF` (se copia a `config.py`) |
+| Extrínseca entre cámaras (teleoperación, B↔C) | `python calibraciones/calibrar_extrinseca.py` (tablero ChArUco 7x5) | `camaras_extrinsecas.json` |
 | Guante MANUS | `python calibraciones/calibrar_manus.py` | `manus_calibracion.json` |
 | Carga de la brida | la mide el FR5 y la escribe el modo autónomo (`AUTONOMO_FR5_CARGA_DINAMICA`); para medirla en varias posturas: `python calibraciones/identificar_carga.py` (`--leer` = la de la controladora) | `FR5_CARGA_*` (None = la que mide el FR5) |
 | Gemelo = robot montado | `python calibraciones/ajustar_gemelo.py` (giro de la base, instalación) | valores para `config.py` |
@@ -245,11 +253,12 @@ Skill_Shield_Nivel_6.py      programa principal: menú y bucle de teleoperación
 config.py                    TODOS los ajustes
 arrancar_nivel6.sh           instala lo que falte y arranca
 calibraciones/               scripts de calibración y ajuste (sus resultados en datos/) + Leeme.txt
-  datos/                     sus resultados: camara_robot.json, camaras_extrinsecas.json, manus_calibracion.json…
-  tableros/                  tableros ChArUco para imprimir (5x4 de la palma, 7x5 de la extrínseca)
+  datos/                     sus resultados: camara_robot.json, camara_muneca.json, camaras_extrinsecas.json,
+                             manus_calibracion.json…
+  tableros/                  tableros ChArUco para imprimir (5x4 de la palma, 7x5 de la muñeca, 7x5 de la extrínseca)
 skill_shield/
   autonomo/                  modo autónomo: modo.py (bucle), tarea.py, ejecucion.py, planificador,
-                             choque_mano.py, mapa.py, camara.py, camara_a.py, web.py + estatico/
+                             choque_mano.py, mapa.py, camara.py, camara_a.py, camara_muneca.py, web.py + estatico/
   autonomo/curobo_fr5/       integración con cuRobo
   teleop_fr5/                teleoperación del FR5: cinemática, IK, colisiones, pedal
   hardware/                  fr5_servo (proceso ServoJ), orca_hardware (OrcaHand por USB: envío continuo,
@@ -263,7 +272,8 @@ herramientas_diagnostico/    scripts de diagnóstico y pruebas con hardware
 utilidades/                  episodio por poses (episodio_poses.py + .txt)
 yolo_herramientas/           YOLO de herramientas y mango: datasets, conversión, entrenamiento (LEEME.md)
 tests/                       pruebas sin hardware
-fairino_description/         modelo MJCF del FR5 + soporte + OrcaHand (lo usa todo)
+fairino_description/         modelo MJCF del FR5 + soporte + OrcaHand (lo usa todo); la brida intermedia con la
+                             cámara de la muñeca: mjcf/brida_camara.xml (lo genera mjcf/crear_brida_camara.py)
 orcahand_description-main/, taladro/   mallas de la OrcaHand y del taladro (las incluye el MJCF)
 curobo_fr5/                  URDF y configuración del robot para cuRobo (generados desde el MJCF)
 orca_mano/                   config.yaml + calibration.yaml de la OrcaHand (los lee orca_hardware)

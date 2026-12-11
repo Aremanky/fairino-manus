@@ -738,7 +738,8 @@ def modelo_colision(cadena, cfg, T_mundo_cam=None, radio_mano=None, nombre_camar
     TELEOP_FR5_OBSTACULOS de config) y, si se sabe, la cámara de cabeza como obstáculo.
     cfg: el módulo config o un dict.
     otras_camaras: [(nombre, centro)] que también son obstáculo. Por defecto, la cámara A de la mesa si
-    está activa (AUTONOMO_CAM_A) y calibrada: está fija al lado de la zona de agarre."""
+    está activa (AUTONOMO_CAM_A), fija en la mesa (AUTONOMO_CAM_A_MONTAJE = "mesa") y calibrada: está al lado de la
+    zona de agarre. En la muñeca va con la mano (en sus mallas): no es un obstáculo."""
     from skill_shield.teleop_fr5.ik_teleop import Caja, Entorno, ModeloColision, entorno_soporte_hombros
     from skill_shield.teleop_fr5.obstaculos import cajas_desde_config
     g = cfg if isinstance(cfg, dict) else {k: getattr(cfg, k) for k in dir(cfg) if k.isupper()}
@@ -749,7 +750,7 @@ def modelo_colision(cadena, cfg, T_mundo_cam=None, radio_mano=None, nombre_camar
         ent.cajas.append(Caja(nombre_camara, np.asarray(T_mundo_cam)[:3, 3], (0.07, 0.07, 0.07)))
     if otras_camaras is None:
         c_a = _centro_calibrada(g, "AUTONOMO_CAM_A_CALIB_ARCHIVO", "calibraciones/datos/camara_a_robot.json") \
-            if g.get("AUTONOMO_CAM_A", False) else None
+            if g.get("AUTONOMO_CAM_A", False) and str(g.get("AUTONOMO_CAM_A_MONTAJE", "muneca")) == "mesa" else None
         otras_camaras = [("camara_a", c_a)] if c_a is not None else []
     for nombre, c in otras_camaras:
         if c is not None and (T_mundo_cam is None or np.linalg.norm(np.asarray(T_mundo_cam)[:3, 3] - c) > 0.02):

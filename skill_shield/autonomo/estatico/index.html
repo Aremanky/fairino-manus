@@ -265,7 +265,7 @@ footer b{color:var(--azul)}
     <section class="tarjeta o1">
       <header><h2>Visión</h2>
         <div class="seg" role="tablist" aria-label="Qué ver">
-          <button type="button" data-modo="cam" class="act">Cámara</button><button type="button" data-modo="sim">Gemelo</button><button type="button" data-modo="dos">Las dos</button><button type="button" data-modo="todo" id="btnTodo" hidden title="Cámara de cabeza, cámara A (mesa) y gemelo a la vez">Todo</button><button type="button" data-modo="a" id="btnCamA" hidden title="OAK-D fija que mira la mesa de cerca: con ella se mide la pelota al cogerla">Cámara A</button>
+          <button type="button" data-modo="cam" class="act">Cámara</button><button type="button" data-modo="sim">Gemelo</button><button type="button" data-modo="dos">Las dos</button><button type="button" data-modo="todo" id="btnTodo" hidden title="Cámara de cabeza, cámara de la muñeca (A) y gemelo a la vez">Todo</button><button type="button" data-modo="a" id="btnCamA" hidden title="OAK-D de la muñeca (A): antes de coger, el brazo se acerca a mirar con ella lo que va a coger. Mide solo con el brazo quieto">Cámara A</button>
         </div>
         <span class="meta" id="camMeta">—</span></header>
       <div class="paneles" id="paneles" data-modo="cam">
@@ -279,9 +279,9 @@ footer b{color:var(--azul)}
         </div>
         <div class="panel-cam-a">
           <div class="marco sin" id="marcoA">
-            <img id="videoA" alt="Imagen en directo de la cámara A (mesa)">
+            <img id="videoA" alt="Imagen en directo de la cámara de la muñeca (A)">
             <div class="vacio"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h3l2-3h8l2 3h3v13H3z"/><circle cx="12" cy="13" r="4"/></svg><span id="camAVacio">Esperando a la cámara A…</span></div>
-            <span class="etq-marco">Cámara A (mesa)</span>
+            <span class="etq-marco">Cámara de la muñeca (A)</span>
           </div>
         </div>
         <div class="panel-sim">
@@ -652,7 +652,7 @@ function actualizarFuentes(){
   fuente($("video"), verCam ? (camA ? "/video_a.mjpg" : "/video.mjpg") : null);
   fuente($("videoA"), todo ? "/video_a.mjpg" : null);            // (23-nov) «Todo»: la A en su propio marco
   fuente($("sim"), verSim ? "/sim.mjpg" : null);
-  $("etqCam").textContent = camA ? "Cámara A (mesa)" : "Cámara de cabeza";
+  $("etqCam").textContent = camA ? "Cámara de la muñeca (A)" : "Cámara de cabeza";
   const sup = verCam && !camA && $("chkSup").checked;
   fuente($("simcam"), sup ? "/simcam.mjpg" : null);
   $("simcam").style.display = sup ? "block" : "none";

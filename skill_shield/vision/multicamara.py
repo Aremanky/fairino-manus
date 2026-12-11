@@ -148,8 +148,9 @@ class CamaraSecundaria:
             ent_b = cam_b.recoger(fut)            # (pose_lm, pose_world_lm, depth, f_px) o None
     """
 
-    def __init__(self, mxid=None, excluir=(), ancho=ANCHO_CAM, alto=ALTO_CAM):
-        self.mxid_pedido = mxid or CAM_B_MXID
+    def __init__(self, mxid=None, excluir=(), ancho=ANCHO_CAM, alto=ALTO_CAM, por_defecto=CAM_B_MXID):
+        # por_defecto: la que se abre si no se pide ninguna (None = la primera libre que no esté en 'excluir')
+        self.mxid_pedido = mxid or por_defecto
         self.excluir     = tuple(excluir)
         self.ancho, self.alto = ancho, alto
         self.device = None

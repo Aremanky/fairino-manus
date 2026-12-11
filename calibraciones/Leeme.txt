@@ -3,16 +3,20 @@ CALIBRACIONES · Skill Shield Nivel 6 (FR5 + OrcaHand + OAK-D)
 
 Qué hay aquí
 ------------
-  calibrar_camara_robot.py         dónde está la cámara respecto al robot (cámara de cabeza o cámara A)
-  calibrar_extrinseca.py           dónde está una cámara respecto a otra (teleoperación)
-  calibrar_escala_profundidad.py   si la profundidad de la OAK-D mide de más o de menos
+  calibrar_camara_robot.py         dónde está una cámara respecto al robot: la de cabeza (fija en el soporte) o la
+                                   de la MUÑECA (en la brida intermedia, --camara muneca)
+  comprobar_zonas_j5j6.py          si las zonas prohibidas J5-J6 de config.py protegen la brida intermedia y la
+                                   cámara de la muñeca (con el gemelo; propone otras si no)
+  calibrar_extrinseca.py           dónde está una cámara de la teleoperación respecto a la otra (la B y la C)
+  calibrar_escala_profundidad.py   si la profundidad de una OAK-D mide de más o de menos
   calibrar_manus.py                del guante MANUS a los dedos de la OrcaHand
   identificar_carga.py             masa y centro de masas de lo que cuelga de la brida, en varias posturas (el
                                    modo autónomo ya la mide y la escribe sola: sirve para comparar o fijarla
                                    en FR5_CARGA_*)
   ajustar_gemelo.py                que el gemelo coincida con el robot montado (giro de la base, instalación)
   medir_punto_pinza.py             punto de pinza de la mano real → AUTONOMO_TAREA_PINZA_PUNTO_BRIDA_M
-  estimar_cdm_mano.py              centro de masas de la mano solo con el modelo (primera aproximación)
+  estimar_cdm_mano.py              centro de masas de lo que cuelga de la brida solo con el modelo (primera
+                                   aproximación; ya cuenta la brida intermedia y la cámara)
   datos/                           lo que guardan los scripts; lo lee el resto del programa (no se edita a mano)
   tableros/                        los tableros ChArUco para imprimir
 
@@ -20,106 +24,254 @@ Cómo se lanzan
 --------------
   Desde la RAÍZ del repo y con el entorno del proyecto (source venv_nivel6/bin/activate), por ejemplo:
       python calibraciones/calibrar_camara_robot.py --verificar
-  Antes, cierra Skill_Shield_Nivel_6.py y el modo autónomo: la cámara, el robot, la mano y el guante
+  Antes, cierra Skill_Shield_Nivel_6.py y el modo autónomo: las cámaras, el robot, la mano y el guante
   tienen que estar libres.
   Si quedan calibraciones antiguas en la raíz del repo, ./arrancar_nivel6.sh las mueve solo a datos/.
 
-Los dos tableros
-----------------
-  tableros/tablero_calib_robot.png   5x4 cuadros (marcadores 0-9). Cabe en la palma de la OrcaHand.
-                                     Es el de calibrar_camara_robot.py y, por defecto, el de
-                                     calibrar_escala_profundidad.py. Medidas reales en config.py
-                                     (CALIB_ROBOT_TABLERO).
-  tableros/tablero_charuco.png       7x5 cuadros (marcadores 0-16). Es el de calibrar_extrinseca.py.
-                                     No cabe en la palma.
-  Los dos usan el diccionario ArUco 4x4: por eso los marcadores de las herramientas empiezan en el 20.
-  Se imprimen al 100 % (sin «ajustar a página»), se mide un cuadro con calibre y se pegan PLANOS sobre
-  algo rígido. Para sacar otra copia: --generar-tablero en su script (se guarda en tableros/).
+Las cámaras (desde el 10-dic)
+-----------------------------
+  A   OAK-D Pro en la MUÑECA del robot: en la brida intermedia (8 mm) que va entre la brida del FR5 y la mano,
+      atornillada a una lengüeta en el lado del pulgar y mirando hacia donde apuntan los dedos. Es la «cámara A»
+      del modo autónomo (AUTONOMO_CAM_A_MONTAJE = "muneca"). Se mueve con el brazo: su calibración no dice dónde
+      está en el mundo sino en la brida (T_brida_cam); con la pose del brazo se sabe dónde está en cada momento.
+  B   la de CABEZA (fija en el soporte, se mueve con la peana): mapa, herramientas, pelotas. En la teleoperación
+      es la principal.
+  C   la segunda cámara de la teleoperación (con la B). La A ya no se usa para teleoperar.
+
+Los tres tableros
+-----------------
+  tableros/tablero_calib_robot.png    5x4 cuadros (marcadores 0-9). Cabe en la palma de la OrcaHand. Es el de la
+                                      cámara de CABEZA (va pegado en la mano). Medidas en config.py:
+                                      CALIB_ROBOT_TABLERO.
+  tableros/tablero_calib_muneca.png   7x5 cuadros de 30 mm (marcadores 30-46). Es el de la cámara de la MUÑECA: va
+                                      FIJO en la mesa (no en la mano) y la cámara lo ve a 25-60 cm, así que puede ser
+                                      más grande (más esquinas, mejor calibración). Cabe en un A4. Medidas en
+                                      config.py: CALIB_MUNECA_TABLERO.
+  tableros/tablero_charuco.png        7x5 cuadros (marcadores 0-16). Es el de calibrar_extrinseca.py.
+  Los tres usan el diccionario ArUco 4x4: por eso los marcadores de las herramientas van del 20 al 29 (el
+  detector de herramientas ignora los de los tableros). Se imprimen al 100 % (sin «ajustar a página»), se mide
+  un cuadro con calibre y se pegan PLANOS sobre algo rígido. Para sacar otra copia: --generar-tablero en su
+  script (se guarda en tableros/).
 
 
-1. calibrar_camara_robot.py · CÁMARA → ROBOT
---------------------------------------------
-  Qué calcula: dónde está la cámara de cabeza (OAK-D B) respecto al FR5, en el marco del gemelo de
-  MuJoCo (T_mundo_cam). Con --camara a, lo mismo para la cámara A (la fija de la mesa). El tablero 5x4
-  va pegado en la palma y el robot se lo enseña a la cámara en unas 30 posturas.
+QUÉ CALIBRAR, Y EN QUÉ ORDEN, TRAS MONTAR LA BRIDA INTERMEDIA CON LA CÁMARA (10-dic)
+===================================================================================
+  El orden importa: cada paso usa lo que deja el anterior. Los que mueven el robot lo hacen con el pedal y
+  comprobando choques con el gemelo, que ya lleva la brida, el soporte y la cámara.
 
-  Para qué lo usamos: para pasar lo que ve la cámara (herramientas con ArUco, pelotas, mapa de
-  obstáculos) a coordenadas del robot. Lo usan el modo autónomo, la grabación con objetos, el agarre
-  asistido y el gemelo de la web. Sin ella el robot ve las cosas pero no sabe dónde están.
+  1. CARGA DE LA BRIDA (identificar_carga.py, o la identificación de la WebApp)
+     Por qué: ahora cuelgan de la brida la brida intermedia, el soporte y la cámara (~0,2 kg más) y el centro de
+     masas se ha movido hacia el lado de la cámara. Con la carga de antes (1,42 kg, 9-dic) la controladora espera
+     otros pares en la muñeca y salta la detección de colisiones sin choque, justo en los pasos siguientes, que
+     mueven el robot solos. El TCP ya está corregido en config.py (FR5_TCP_MM: 195 → 203 mm, los 8 mm de la
+     brida intermedia; se escribe en la controladora al conectar).
+         python calibraciones/identificar_carga.py            (o la de la WebApp; estimar_cdm_mano.py da una
+                                                                primera aproximación sin mover nada)
+     Resultado: FR5_CARGA_KG / FR5_CARGA_CDM_MM en config.py (el modo autónomo, además, la mide sola).
 
-  Cuándo repetirla: si la cámara se mueve en su soporte o si --verificar da más de
-  CALIB_ROBOT_ERROR_MAX_MM (5 mm). Mover la peana no la estropea: la cámara y el robot van juntos.
+  2. CÁMARA DE CABEZA → ROBOT: comprobarla (calibrar_camara_robot.py --verificar)
+     Por qué: la cámara de cabeza no se ha movido, pero el tablero de su calibración va pegado a la mano y la mano
+     está ahora 8 mm más lejos de la brida del FR5. En datos/camara_robot.json ya se ha corrido el tablero esos
+     8 mm (T_brida_tablero; la cámara, T_mundo_cam, no cambia). La de la muñeca la usa como obstáculo al moverse
+     y TODO lo del modo autónomo (mapa, herramientas, pelotas) depende de ella.
+         python calibraciones/calibrar_camara_robot.py --verificar --sin
+     Si da más de 5 mm: --repetir (o --auto). Detalle en la sección 1 de abajo.
+
+  3. CÁMARA DE LA MUÑECA → BRIDA (calibrar_camara_robot.py --camara muneca)
+     Por qué: es la medida que usa el modo autónomo para pasar lo que ve la cámara de la muñeca a coordenadas del
+     robot. Sin ella la cámara se ve en la web (con la pose del gemelo), pero la tarea NO usa lo que mide.
+         python calibraciones/calibrar_camara_robot.py --camara muneca --generar-tablero   (imprimirlo y pegarlo)
+         python calibraciones/calibrar_camara_robot.py --camara muneca --auto
+         python calibraciones/calibrar_camara_robot.py --camara muneca --verificar
+     Detalle en la sección 2 de abajo.
+
+  4. EL GEMELO, DONDE ESTÁ LA CÁMARA DE VERDAD (fairino_description/mjcf/crear_brida_camara.py)
+     Por qué: la lengüeta de la brida intermedia solo puede ir en 4 sitios (los tornillos de la brida del FR5,
+     cada 90°); el gemelo la pone en el más cercano al pulgar (248° en la brida). La calibración dice en cuál va
+     de verdad y cómo está girada la cámara; con esto el gemelo (choques con el brazo, zonas prohibidas, la cámara
+     sin calibrar) queda igual que el robot.
+         python fairino_description/mjcf/crear_brida_camara.py --desde-calibracion
+     Si dice que la cámara está a más de 12° de cualquiera de los 4 sitios, el montaje no es el que se cree:
+     revisadlo antes de seguir. (Se repite cada vez que se recalibre la de la muñeca o cambie mano_mount.)
+
+  5. ZONAS PROHIBIDAS J5-J6 (comprobar_zonas_j5j6.py)
+     Por qué: con la muñeca muy doblada (|J5| ≥ 135°) la lengüeta y la cámara pasan a 2,5-3 cm del giro del J4, y
+     según J6 podrían darle. config.py ya trae zonas para la cámara en 248° (FR5_ZONAS_PROHIBIDAS_DEG); si el paso
+     4 la ha cambiado de sitio, hay que recalcularlas.
+         python calibraciones/comprobar_zonas_j5j6.py
+     Si sale «✗», copia las zonas que propone a FR5_ZONAS_PROHIBIDAS_DEG (sin quitar las de la mano). Detalle en
+     la sección 3.
+
+  6. ESCALA DE LA PROFUNDIDAD DE LA CÁMARA DE LA MUÑECA (calibrar_escala_profundidad.py --camara muneca)
+     Por qué: la A trabaja ahora de cerca (mira lo que va a coger a ~30 cm) y su estéreo ha cambiado a 400P con
+     disparidad extendida (AUTONOMO_CAM_A_MONO_800P = False: a 800P no mide por debajo de ~35 cm). La escala
+     medida con otro modo del estéreo no vale.
+         python calibraciones/calibrar_escala_profundidad.py --camara muneca
+     Resultado: AUTONOMO_CAM_A_ESCALA_PROF en config.py. Detalle en la sección 5.
+
+  7. EXTRÍNSECA DE LA TELEOPERACIÓN B ↔ C (calibrar_extrinseca.py)
+     Por qué: la teleoperación ya no usa la A (va en el robot) sino la B y la C; la extrínseca de antes era A↔B y
+     no vale para la pareja nueva. Se calcula sola con el cuerpo al pulsar [A] en la teleoperación; con el
+     tablero, si la automática no sale:
+         python calibraciones/calibrar_extrinseca.py
+     Detalle en la sección 4.
+
+  No hace falta repetir: la escala de la cámara de cabeza (no ha cambiado su estéreo), ajustar_gemelo.py (base e
+  instalación, no cambian), calibrar_manus.py (el guante) ni medir_punto_pinza.py (el gemelo ya tiene la mano
+  8 mm más lejos; solo si estaba puesto AUTONOMO_TAREA_PINZA_PUNTO_BRIDA_M, que ahora es None).
+
+
+1. calibrar_camara_robot.py · CÁMARA DE CABEZA → ROBOT
+------------------------------------------------------
+  Qué calcula: dónde está la cámara de cabeza (OAK-D B) respecto al FR5, en el marco del gemelo de MuJoCo
+  (T_mundo_cam). El tablero 5x4 va pegado en la palma y el robot se lo enseña a la cámara en unas 30 posturas.
+
+  Para qué lo usamos: para pasar lo que ve la cámara (herramientas con ArUco, pelotas, mapa de obstáculos) a
+  coordenadas del robot. Lo usan el modo autónomo, la grabación con objetos, el agarre asistido y el gemelo de la
+  web. Sin ella el robot ve las cosas pero no sabe dónde están.
+
+  Cuándo repetirla: si la cámara se mueve en su soporte o si --verificar da más de CALIB_ROBOT_ERROR_MAX_MM
+  (5 mm). Mover la peana no la estropea: la cámara y el robot van juntos.
 
   Cómo:
     python calibraciones/calibrar_camara_robot.py --auto              automática, con el pedal (P mantenida)
     python calibraciones/calibrar_camara_robot.py --verificar         comprobarla en unas pocas posturas
     python calibraciones/calibrar_camara_robot.py --repetir           rehacerla con las posturas guardadas
-    python calibraciones/calibrar_camara_robot.py --camara a --auto   la de la cámara A
     Otros modos (--manual, --manual --sliders, --recalcular, --sin…): --help.
 
-  Guarda en datos/: camara_robot.json (la de la cámara A, camara_a_robot.json), calib_posturas*.json
-  (las posturas), calib_muestras*.json (las muestras, para --recalcular) y *_verificacion.json (la
-  última comprobación). El modo autónomo deja al lado camara_robot.correccion.json: la corrección que
-  va midiendo con el propio brazo, que se olvida sola al volver a calibrar.
+  Guarda en datos/: camara_robot.json, calib_posturas.json (las posturas), calib_muestras.json (las muestras,
+  para --recalcular) y camara_robot_verificacion.json (la última comprobación). El modo autónomo deja al lado
+  camara_robot.correccion.json: la corrección que va midiendo con el propio brazo, que se olvida sola al volver a
+  calibrar.
 
-  Seguridad: el robot solo se mueve con el pedal, despacio (CALIB_ROBOT_VEL_MAX_DEG_S), y cada trayecto
-  se comprueba antes contra el soporte, la cabeza, la mesa y el suelo.
+  Seguridad: el robot solo se mueve con el pedal, despacio (CALIB_ROBOT_VEL_MAX_DEG_S), y cada trayecto se
+  comprueba antes contra el soporte, la cabeza, la mesa y el suelo (y la mano, con la brida y la cámara de la
+  muñeca, contra el propio brazo).
 
 
-2. calibrar_extrinseca.py · CÁMARA ↔ CÁMARA
--------------------------------------------
-  Qué calcula: dónde está la cámara B respecto a la A (p_A = R_ab · p_B + t_ab), con el tablero 7x5
-  donde lo vean LAS DOS a la vez (orientado a medio camino entre las dos). Sin tablero, con
-  --metodo cuerpo: moviendo la muñeca delante de las dos cámaras.
+2. calibrar_camara_robot.py --camara muneca · CÁMARA DE LA MUÑECA → BRIDA («ojo en la mano»)
+--------------------------------------------------------------------------------------------
+  Qué calcula: dónde está la cámara de la muñeca en el marco de la brida del FR5 (T_brida_cam: wrist3 del gemelo;
+  en cada postura, T_mundo_cam = pose de la brida · T_brida_cam). Al revés que la de cabeza: la cámara va en el
+  brazo y el tablero 7x5 FIJO en la mesa; el robot mira el tablero desde unas 30 posturas. Son las mismas cuentas
+  que la de cabeza con las poses del robot invertidas (skill_shield/autonomo/calibracion.py, poses_robot), así que
+  valen los mismos modos y las mismas comprobaciones (error medio, giro entre posturas, tamaño del cuadro).
 
-  Para qué lo usamos: en la teleoperación, para juntar lo que ven las dos cámaras del brazo del
-  operario (hombro, codo y muñeca), de forma que el FR5 lo siga aunque una de ellas lo pierda. En
-  «Grabación» se usa la pareja A↔C. No dice dónde está el robot: eso es calibrar_camara_robot.py.
+  Para qué lo usamos: antes de coger una pelota o una herramienta del YOLO, el brazo se acerca a MIRARLA con esta
+  cámara (a ~30 cm, AUTONOMO_TAREA_MIRAR_MUNECA_*), se para, la cámara la mide y se vuelve a planificar con esa
+  medida (a 30 cm, y a 400P, el estéreo se equivoca 4-5 veces menos que la cabeza a 0,9 m y 800P). La cámara
+  solo mide con el brazo quieto. También manda su profundidad (quieta) al mapa de la cabeza.
 
-  Cuándo: casi nunca a mano. Al pulsar [A] en la teleoperación se comprueba sola con tu cuerpo y, si
-  una cámara se ha movido, se recalcula sola (TELEOP_FR5_AUTO_EXTRINSECA) y deja la anterior como
-  copia .bak_*. Con el tablero: al volver a montar las cámaras o si la automática no sale.
+  Cómo:
+    1. --camara muneca --generar-tablero, imprimirlo, comprobar con calibre que el cuadro mide 30 mm (si no, poner
+       lo medido en CALIB_MUNECA_TABLERO) y pegarlo PLANO en algo rígido. Dejarlo FIJO en la mesa, de cara arriba,
+       donde el robot llegue cómodo, sin nada alrededor más alto que él.
+    2. Llevar el robot (arrastre en la WebApp) con la cámara a 30-40 cm del tablero, mirándolo de frente y con él
+       en el centro de la imagen (que los dedos no lo tapen: la mano se pone recta al empezar).
+    3. python calibraciones/calibrar_camara_robot.py --camara muneca --auto      (con el pedal; --sin sin pedal)
+       Explora con giros pequeños, calcula una primera calibración, elige ~30 posturas en las que el tablero se ve
+       entero, de 22 a 60 cm (CALIB_MUNECA_DIST_M), sin que la mano lo tape y sin choques, y las recorre.
+    4. --camara muneca --verificar: comprobarla. Si el tablero se ha movido en la mesa no pasa nada (se vuelve a
+       medir dónde está); si da más de 5 mm, --repetir.
+    Otros modos (--manual, --manual --sliders, --recalcular, --sin…): --help. (--camara a es lo mismo mientras
+    AUTONOMO_CAM_A_MONTAJE = "muneca".)
+
+  Al acabar enseña dónde ha salido la cámara en la brida y cuánto se separa de la del gemelo: si son más de 1-2 cm
+  o el eje óptico va girado, toca el paso 4 (crear_brida_camara.py --desde-calibracion).
+
+  Guarda en datos/: camara_muneca.json (T_brida_cam y dónde estaba el tablero, T_mundo_tablero),
+  calib_posturas_muneca.json, calib_muestras_muneca.json y camara_muneca_verificacion.json.
+
+  Cuándo repetirla: si la cámara o la brida intermedia se desmontan, se giran o se golpean, o si --verificar da
+  más de 5 mm. Mover la peana o la mesa no la estropea (va en el robot).
+
+  Seguridad: como la de cabeza. Además el tablero fijo entra como obstáculo (con lo que lo sostiene debajo) en
+  cuanto se sabe dónde está, y la cámara de cabeza también.
+
+
+3. comprobar_zonas_j5j6.py · ZONAS PROHIBIDAS J5-J6 CON LA CÁMARA DE LA MUÑECA
+------------------------------------------------------------------------------
+  Qué hace: con las mallas del gemelo calcula, para cada pareja (J5, J6) cada 2,5°, cuánto queda entre la brida
+  intermedia + soporte + cámara (con el conector USB por los DOS extremos de la cámara, 30 mm: en el gemelo no
+  está y el cable puede salir por cualquiera) y el giro del J4. Ese hueco solo depende de J5 y J6. Mira que todas
+  las posturas a menos de 3 cm estén en alguna zona de FR5_ZONAS_PROHIBIDAS_DEG y, si no, propone zonas (con 5°
+  de más por cada lado).
+
+  Para qué: fr5_servo no deja entrar en esas zonas en NINGÚN modo (teleoperación, sliders, autónomo) y el
+  planificador no planifica por ellas. Con el gemelo de ahora (lengüeta a 248°): la cámara se acerca al giro del
+  J4 con |J5| ≥ 135° y J6 entre ~60° y ~165° (a 2,4 cm como mucho: no toca, pero el cable y el montaje dan poco
+  margen). Zonas en config.py: J5 130..175 y −175..−130 con J6 55..175. Se mantiene la medida el 9-dic para la
+  mano (J5 150..170 con J6 30..105) y se añade su espejo con J5 negativo (−170..−150 con J6 30..115), que el
+  modo autónomo sí puede alcanzar.
+
+  Cómo:
+    python calibraciones/comprobar_zonas_j5j6.py                    (≈1 min; --paso 5 para ir más rápido)
+    python calibraciones/comprobar_zonas_j5j6.py --umbral-cm 3.5    (más margen)
+  Sale con «✓» si las de config.py cubren todo; si no, «✗» y las zonas para copiar.
+
+  Cuándo: tras crear_brida_camara.py --desde-calibracion (si la cámara ha cambiado de sitio en el gemelo) o si se
+  cambia el soporte o la cámara.
+
+
+4. calibrar_extrinseca.py · CÁMARA ↔ CÁMARA (teleoperación: B ↔ C)
+-----------------------------------------------------------------
+  Qué calcula: dónde está la segunda cámara de la teleoperación respecto a la principal (p_A = R_ab · p_B + t_ab;
+  aquí «A» y «B» son la principal y la secundaria: las cámaras físicas B y C), con el tablero 7x5 donde lo vean
+  LAS DOS a la vez (orientado a medio camino entre las dos). Sin tablero, con --metodo cuerpo: moviendo la
+  muñeca delante de las dos cámaras. Por defecto abre las de la teleoperación (TELEOP_CAM_PRINCIPAL_MXID y
+  TELEOP_CAM_SECUNDARIA_MXID: la B y la C; sin C configurada, la primera libre) y NUNCA la de la muñeca.
+
+  Para qué lo usamos: en la teleoperación (y en la grabación), para juntar lo que ven las dos cámaras del brazo
+  del operario (hombro, codo y muñeca), de forma que el FR5 lo siga aunque una de ellas lo pierda. No dice dónde
+  está el robot: eso es calibrar_camara_robot.py.
+
+  Cuándo: casi nunca a mano. Al pulsar [A] en la teleoperación se comprueba sola con tu cuerpo y, si una cámara se
+  ha movido (o es otra pareja), se recalcula sola (TELEOP_FR5_AUTO_EXTRINSECA) y deja la anterior como copia
+  .bak_*. Con el tablero: al volver a montar las cámaras o si la automática no sale.
 
   Cómo (ESPACIO en 12 o más posiciones distintas del tablero, C para calcular y guardar, Q para salir):
-    python calibraciones/calibrar_extrinseca.py                    A↔B con el tablero 7x5
+    python calibraciones/calibrar_extrinseca.py                    B↔C con el tablero 7x5
     python calibraciones/calibrar_extrinseca.py --metodo cuerpo    sin tablero
-    python calibraciones/calibrar_extrinseca.py --mxid-b <MxId de C> --salida camaras_extrinsecas_ac.json
+    python calibraciones/calibrar_extrinseca.py --mxid-b <MxId>    con otra secundaria
 
-  Guarda en datos/: camaras_extrinsecas.json (la A↔C, camaras_extrinsecas_ac.json). Un nombre suelto
-  en --salida va siempre a datos/.
+  Guarda en datos/: camaras_extrinsecas.json (la misma para la teleoperación y la grabación). Un nombre suelto en
+  --salida va siempre a datos/.
 
 
-3. calibrar_escala_profundidad.py · ESCALA DE LA PROFUNDIDAD
+5. calibrar_escala_profundidad.py · ESCALA DE LA PROFUNDIDAD
 ------------------------------------------------------------
-  Qué calcula: compara la distancia que da el estéreo de la OAK-D con la del tablero visto en la
-  imagen en color (su tamaño real se conoce) y saca el factor que corrige la profundidad.
+  Qué calcula: compara la distancia que da el estéreo de la OAK-D con la del tablero visto en la imagen en color
+  (su tamaño real se conoce) y saca el factor que corrige la profundidad. Con el MISMO modo del estéreo que usa el
+  modo autónomo para esa cámara.
 
-  Para qué lo usamos: la profundidad puede salir un tanto por ciento larga o corta (calibración de
-  fábrica, golpes, temperatura); a ~1 m son 1-2 cm y la mano iría a coger «más lejos» de donde está
-  el objeto. Afecta a todo lo que mide distancias con la cámara: pelotas, herramientas y mapa.
+  Para qué lo usamos: la profundidad puede salir un tanto por ciento larga o corta (calibración de fábrica,
+  golpes, temperatura); a ~1 m son 1-2 cm y la mano iría a coger «más lejos» de donde está el objeto. Afecta a
+  todo lo que mide distancias con la cámara: pelotas, herramientas y mapa.
 
-  Cuándo: al cambiar el modo del estéreo de una cámara (AUTONOMO_CAM_MONO_800P…) o si las distancias
-  no cuadran.
+  Cuándo: al cambiar el modo del estéreo de una cámara (AUTONOMO_CAM_MONO_800P, AUTONOMO_CAM_A_MONO_800P…) o si
+  las distancias no cuadran.
 
-  Cómo: mueve el tablero, plano y despacio, por la zona de trabajo (de ~0,5 a ~1,3 m), por el centro y
-  por los lados de la imagen; Q o Esc para terminar.
-    python calibraciones/calibrar_escala_profundidad.py                      cámara de cabeza, tablero 5x4
-    python calibraciones/calibrar_escala_profundidad.py --mxid <MxId de A>   la cámara A
+  Cómo: mueve el tablero, plano y despacio, por la zona de trabajo de esa cámara, por el centro y por los lados de
+  la imagen; Q o Esc para terminar.
+    python calibraciones/calibrar_escala_profundidad.py                      cámara de cabeza (~0,5 a ~1,3 m)
+    python calibraciones/calibrar_escala_profundidad.py --camara muneca      la de la muñeca, con su tablero 7x5
+                                                                             (de 0,2 a 0,6 m: mueve el tablero o
+                                                                             el robot, con la WebApp)
     python calibraciones/calibrar_escala_profundidad.py --tablero 7,5,LADO,MARCADOR
-        con el tablero 7x5 (LADO y MARCADOR medidos con calibre, en metros): el 5x4 solo se detecta
+        la de cabeza con un tablero 7x5 (LADO y MARCADOR medidos con calibre, en metros): el 5x4 solo se detecta
         hasta ~0,7 m y el 7x5 llega a la distancia de trabajo (~1 m).
 
-  Guarda: nada en datos/. Al final escribe el valor de AUTONOMO_CAM_ESCALA_PROF (o de
-  AUTONOMO_CAM_A_ESCALA_PROF) y hay que copiarlo a config.py.
+  Guarda: nada en datos/. Al final escribe el valor de AUTONOMO_CAM_ESCALA_PROF (o de AUTONOMO_CAM_A_ESCALA_PROF)
+  y hay que copiarlo a config.py.
 
 
-4. calibrar_manus.py · GUANTE MANUS → ORCAHAND
+6. calibrar_manus.py · GUANTE MANUS → ORCAHAND
 ----------------------------------------------
-  Qué calcula: con 9 poses de tu mano (abierta, puño, abanico, pulgar…) mide el cero de cada sensor
-  del guante, el sentido de cada canal y el desfase del pulgar.
+  Qué calcula: con 9 poses de tu mano (abierta, puño, abanico, pulgar…) mide el cero de cada sensor del guante, el
+  sentido de cada canal y el desfase del pulgar.
 
-  Para qué lo usamos: para que los dedos de la OrcaHand copien los tuyos en la teleoperación y en la
-  grabación con guante (FUENTE_DEDOS = "manus").
+  Para qué lo usamos: para que los dedos de la OrcaHand copien los tuyos en la teleoperación y en la grabación con
+  guante (FUENTE_DEDOS = "manus").
 
   Cuándo: con un operario nuevo, al cambiar de guante o si la mano del robot no cierra como la tuya.
 
@@ -133,8 +285,48 @@ Los dos tableros
   Guarda en datos/: manus_calibracion.json.
 
 
+Qué ha cambiado en esta carpeta el 10-dic (brida intermedia + cámara en la muñeca) y por qué
+--------------------------------------------------------------------------------------------
+  Nuevos
+    comprobar_zonas_j5j6.py             las zonas prohibidas J5-J6 tienen que proteger ahora también la brida
+                                        intermedia y la cámara, que sobresalen 11-14 cm del eje de la brida.
+    tableros/tablero_calib_muneca.png   el tablero de la cámara de la muñeca: fijo en la mesa, más grande, y con
+                                        otros marcadores (30-46) para no confundirlo con el de la cabeza ni con las
+                                        herramientas si se ven a la vez.
+  Cambiados
+    calibrar_camara_robot.py            --camara muneca: la calibración «ojo en la mano» (cámara en el brazo,
+                                        tablero fijo), con sus archivos, su tablero, sus distancias y la mano que no
+                                        tape el tablero; el tablero fijo es un obstáculo. --camara a pasa a ser la
+                                        de la muñeca (con AUTONOMO_CAM_A_MONTAJE = "mesa", la de la mesa, como antes).
+    calibrar_escala_profundidad.py      --camara muneca: la A con su tablero y a su distancia de trabajo.
+    calibrar_extrinseca.py              por defecto la pareja de la teleoperación (B y C), nunca la de la muñeca;
+                                        admite tableros con marcadores que no empiezan en 0.
+    datos/camara_robot.json             T_brida_tablero +8 mm en z de la brida: el tablero va en la mano y la mano
+                                        está 8 mm más lejos. La cámara de cabeza (T_mundo_cam) no cambia.
+    Leeme.txt                           este archivo: el orden de las calibraciones tras montar la cámara.
+  Borrados
+    datos/camara_a_robot.json           la calibración de la cámara A FIJA en la mesa: la cámara ya no está ahí y
+                                        con ella el modo autónomo la habría seguido tratando como una cámara fija
+                                        (y como un obstáculo al lado de la zona de agarre). La de la muñeca es
+                                        datos/camara_muneca.json (la crea el paso 3).
+    datos/calib_posturas_a.json         posturas en las que la cámara A de la mesa veía el tablero de la mano: no
+    datos/calib_muestras_a.json         valen para nada con la cámara en la muñeca. (Una copia de la calibración de
+                                        la mesa queda en tests/datos/camara_a_mesa_9dic.json para las pruebas de
+                                        los casos grabados con ella.)
+  Sin cambios: calibrar_manus.py, identificar_carga.py, ajustar_gemelo.py, medir_punto_pinza.py, estimar_cdm_mano.py
+  (ya leen el gemelo con la brida intermedia), datos/manus_calibracion.json, datos/calib_posturas.json y
+  datos/calib_muestras.json (los de la cabeza). datos/fr5_controladora.json lo reescribe fr5_servo al conectar.
+
+
 Otras calibraciones que no están en esta carpeta
 ------------------------------------------------
   orca_mano/calibration.yaml          topes de los motores de la OrcaHand. La hace el SDK de la mano
                                       (orca_core), no un script de aquí; la lee
                                       skill_shield/hardware/orca_hardware.py.
+  fairino_description/mjcf/           el gemelo de la brida intermedia y la cámara (brida_camara.xml) lo genera
+    crear_brida_camara.py             crear_brida_camara.py; con --desde-calibracion, donde dice la calibración de
+                                      la muñeca (paso 4).
+  curobo_fr5/fr5_orca.yml             las esferas de colisión de cuRobo. Con el gemelo nuevo (la mano 8 mm más lejos
+                                      y la cámara) hay que volver a ajustarlas: ./arrancar_nivel6.sh lo hace solo en
+                                      el PC de la GPU (ve que el MJCF es más nuevo). Después:
+                                      python -m pytest -q tests/test_curobo_propias.py

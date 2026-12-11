@@ -435,7 +435,7 @@ class DetectorYOLO(ConCorreccion):
             return
         self._t_dado = ahora
         self._entrada = (img_bgr.copy(), None if prof_mm is None else prof_mm.copy(), np.asarray(K, float),
-                         None if dist is None else np.asarray(dist, float), tam_ref)
+                         None if dist is None else np.asarray(dist, float), tam_ref, self.generacion)
         self._ev.set()
 
     def _bucle(self):
@@ -450,9 +450,11 @@ class DetectorYOLO(ConCorreccion):
             if e is None:
                 continue
             t0 = time.perf_counter()
-            img, prof, K, dist, tam_ref = e
+            img, prof, K, dist, tam_ref, gen = e
+            if gen != self.generacion:                  # de antes de olvidar(): la cámara se ha movido
+                continue
             try:
-                self.paso(img, prof, K, dist, tam_ref=tam_ref)
+                self.paso(img, prof, K, dist, tam_ref=tam_ref, generacion=gen)
             except Exception as ex:                      # nunca debe tirar la cámara
                 print(f"⚠️  [autónomo] YOLO de herramientas: {ex}")
             ms = 1000.0 * (time.perf_counter() - t0)
@@ -463,8 +465,20 @@ class DetectorYOLO(ConCorreccion):
         return self.modelo is not None and self.error is None
 
     # ── calibración ──
+    calib_externa = False            # True: T_mundo_cam la pone quien lo usa (la cámara de la muñeca, en cada parada)
+    generacion = 0                   # sube con olvidar(): una imagen dada antes ya no se procesa
+
+    def olvidar(self):
+        """Olvida todo lo visto y las imágenes pendientes (la cámara de la muñeca se ha movido: lo seguido en su marco
+        ya no vale, ni una imagen de antes con la pose de ahora)."""
+        with self._lock:
+            self.generacion += 1
+            self._entrada = None
+            self.pistas.clear()
+            self.ultimas = []
+
     def _recargar(self, ahora):
-        if ahora - self._t_calib < 1.0:
+        if self.calib_externa or ahora - self._t_calib < 1.0:
             return
         self._t_calib = ahora
         try:
@@ -499,7 +513,7 @@ class DetectorYOLO(ConCorreccion):
         return float(np.mean(m))
 
     # ── una imagen ──
-    def paso(self, img_bgr, prof_mm, K, dist=None, ahora=None, tam_ref=None):
+    def paso(self, img_bgr, prof_mm, K, dist=None, ahora=None, tam_ref=None, generacion=None):
         ahora = time.monotonic() if ahora is None else ahora
         self._recargar(time.monotonic())
         # la imagen de YOLO puede ser la HD: las cuentas en píxeles, en los de la imagen pequeña
@@ -543,6 +557,8 @@ class DetectorYOLO(ConCorreccion):
             a = geo["agarre"]
             d["agarre_px"] = (int(round(K[0][0] * a[0] / a[2] + K[0][2])), int(round(K[1][1] * a[1] / a[2] + K[1][2])))
         with self._lock:
+            if generacion is not None and generacion != self.generacion:
+                return                                   # se ha olvidado todo mientras se procesaba esta imagen
             usadas = set()
             for c, conf, geo, d in sorted(vistas, key=lambda v: -v[1]):
                 # la pista más cercana, sea de la clase que sea (YOLO a veces duda entre dos clases en imágenes

@@ -75,7 +75,7 @@ class ServicioWeb:
                  canal_img_a=None, canal_info_a=None):
         self._nombres = dict(img=canal_img, info=canal_info, estado=canal_estado, mando=canal_mando,
                              sim=canal_sim, simcam=canal_simcam, herr=canal_herramientas,
-                             img_a=canal_img_a, info_a=canal_info_a)        # cámara A (mesa)
+                             img_a=canal_img_a, info_a=canal_info_a)        # cámara A (la de la muñeca)
         self.objetivo_id = None
         self._vista_inicial = dict(vista or VISTA_INICIAL)
         self.vista = dict(self._vista_inicial)
@@ -303,7 +303,7 @@ class ServicioWeb:
         if info is not None:
             info["edad_s"] = round(ahora - ti, 2) if ti else None
         e["camara"] = info or {}
-        if self._nombres.get("info_a"):                  # cámara A (mesa)
+        if self._nombres.get("info_a"):                  # cámara A (la de la muñeca)
             info_a, ta = self._json("info_a")
             if info_a is not None:
                 info_a["edad_s"] = round(ahora - ta, 2) if ta else None
@@ -414,7 +414,7 @@ def crear_app(servicio):
         return _mjpeg(request, "img")
 
     @app.get("/video_a.mjpg")
-    async def video_a(request: Request):                 # cámara A (mesa)
+    async def video_a(request: Request):                 # cámara A (la de la muñeca)
         return _mjpeg(request, "img_a")
 
     @app.get("/sim.mjpg")
